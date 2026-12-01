@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
+import '@fontsource-variable/figtree';
 import '../../styles/portal.css';
 import '../../styles/portal-v2.css';
 import PortalLayout from './PortalLayout.jsx';
