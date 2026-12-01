@@ -1487,7 +1487,7 @@ export function createApp(
   }
 
   /**
-   * Antes de ler o corpo (server.js/netlify): decide o teto de leitura.
+   * Antes de ler o corpo (server.js): decide o teto de leitura.
    * Em /api/service/* a chave é conferida AQUI, sem ler nada; sem chave válida
    * devolve `reject: true` e o corpo nem é lido (quem chamar responde via
    * `handle` com corpo vazio, que devolve 401/503/403/429 pelo porteiro normal).

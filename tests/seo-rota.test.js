@@ -35,10 +35,10 @@ test('seoHeadFor devolve título, descrição, robots e URL (canonical e og:url)
 
 test('ALLOWED_ORIGINS: tira barra final, espaços e duplicatas; produção sem origem falha fechado', () => {
   assert.deepEqual(parseAllowedOrigins({ ALLOWED_ORIGINS: ' https://a.com/ , https://a.com,https://b.com// ' }), ['https://a.com', 'https://b.com']);
-  assert.deepEqual(parseAllowedOrigins({ ALLOWED_ORIGINS: 'https://a.com', RENDER_EXTERNAL_URL: 'https://r.onrender.com/' }), ['https://a.com', 'https://r.onrender.com']);
+  assert.deepEqual(parseAllowedOrigins({ ALLOWED_ORIGINS: 'https://a.com', RENDER_EXTERNAL_URL: 'https://r.onrender.com/' }), ['https://a.com'], 'variável do Render não vale mais');
   assert.deepEqual(parseAllowedOrigins({}), []);
   assert.deepEqual(parseAllowedOrigins({ NODE_ENV: 'production' }, { exigir: true }), ['https://todaibusiness.com', 'https://www.todaibusiness.com', 'https://todai.com.br', 'https://www.todai.com.br']);
-  assert.deepEqual(parseAllowedOrigins({ NODE_ENV: 'production', RENDER_EXTERNAL_URL: 'https://r.onrender.com' }), ['https://r.onrender.com']);
+  assert.deepEqual(parseAllowedOrigins({ NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://a.com' }), ['https://a.com', 'https://todaibusiness.com', 'https://www.todaibusiness.com', 'https://todai.com.br', 'https://www.todai.com.br']);
 });
 
 test('limitador: janelas vencidas são varridas e o teto de chaves vale', async (t) => {

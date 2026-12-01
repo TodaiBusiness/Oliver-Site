@@ -1,8 +1,7 @@
 /* =========================================================================
    Servidor de API para desenvolvimento local.
 
-   Em produção quem atende /api é o próprio `server.js` (hoje no Render; no
-   plano, na VPS da Hostinger). Localmente subimos a MESMA aplicação
+   Em produção quem atende /api é o próprio `server.js`, na VPS da Hostinger. Localmente subimos a MESMA aplicação
    (`server/app.js`) num servidor http comum, para o front funcionar de verdade
    durante o desenvolvimento.
 

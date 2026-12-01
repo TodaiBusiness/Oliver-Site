@@ -1,9 +1,8 @@
 /* =========================================================================
    Cabeçalhos de segurança do site — fonte única.
 
-   `server.js` os envia; `netlify.toml` repete os mesmos valores (o Netlify os
-   aplica por conta própria) e o teste tests/server/headers.test.js falha se os
-   dois divergirem.
+   `server.js` os envia em toda resposta; o teste tests/server/headers.test.js
+   confere os valores.
 
    · script-src 'self' sem 'unsafe-inline': o build gera um <script src> só.
    · style-src 'self' SEM 'unsafe-inline': o CSS sai todo em arquivo e o React

@@ -15,7 +15,7 @@
 
 export const STREAM_URL = '/api/events';
 /* Depois de tantas falhas seguidas, desiste do stream por um tempo e deixa o
-   polling trabalhar (ex.: 429 por excesso de abas, 501 no Netlify, proxy que segura). */
+   polling trabalhar (ex.: 429 por excesso de abas, 501, proxy que segura). */
 export const FALHAS_ATE_POLLING = 6;
 export const RETENTAR_POLLING_MS = 60_000;
 
