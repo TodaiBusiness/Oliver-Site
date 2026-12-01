@@ -79,7 +79,7 @@ export function PortalFiado() {
                   <p className="p-line__name">{e.descricao || 'Movimento'}</p>
                   <p className="p-muted p-small">
                     {formatDate(e.data)}
-                    {e.vencimento ? ` · vence em ${formatDate(e.vencimento)}` : ''}
+                    {e.vencimento ? `. Vence em ${formatDate(e.vencimento)}` : ''}
                   </p>
                 </div>
                 <strong className={e.valor < 0 ? 'p-credit' : undefined}>
@@ -129,7 +129,7 @@ function Enderecos({ account }) {
         </h2>
         {!novo && lista.length < 6 ? (
           <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => setNovo(END_VAZIO)}>
-            <PIcon name="plus" size={16} /> Novo endereço
+            Adicionar endereço
           </button>
         ) : null}
       </div>
@@ -138,21 +138,19 @@ function Enderecos({ account }) {
       <ul className="pv-addrs">
         {principal ? (
           <li className="pv-addr">
-            <PIcon name="home" size={20} />
             <span className="pv-addr__text">
               <strong>Endereço do cadastro</strong>
-              <small>{enderecoEmLinha(principal)}</small>
+              <small>{enderecoEmLinha(principal, ', ')}</small>
             </span>
           </li>
         ) : null}
         {lista.map((e, i) => (
           <li key={chaveEndereco(e)} className="pv-addr">
-            <PIcon name="pin" size={20} />
             <span className="pv-addr__text">
               <strong>{e.apelido || [e.rua, e.numero].filter(Boolean).join(', ')}</strong>
-              <small>{enderecoEmLinha(e)}</small>
+              <small>{enderecoEmLinha(e, ', ')}</small>
             </span>
-            <button type="button" className="pv-iconbtn" onClick={() => salvar(lista.filter((_, j) => j !== i))} disabled={salvando} aria-label={`Remover o endereço ${enderecoEmLinha(e)}`}>
+            <button type="button" className="pv-iconbtn" onClick={() => salvar(lista.filter((_, j) => j !== i))} disabled={salvando} aria-label={`Remover o endereço ${enderecoEmLinha(e, ', ')}`}>
               <PIcon name="trash" size={18} />
             </button>
           </li>
@@ -235,9 +233,9 @@ function CriarSenha() {
     );
   }
   return (
-    <section className="pv-sec pv-sec--accent" aria-labelledby="a-senha">
+    <section className="pv-sec" aria-labelledby="a-senha">
       <h2 className="pv-h3" id="a-senha">
-        <PIcon name="lock" size={18} /> Crie uma senha
+        Crie uma senha
       </h2>
       <p className="p-muted p-small">Você pediu sem cadastro e este aparelho está lembrado. Com uma senha, entra de qualquer celular ou computador e não perde o histórico.</p>
       <form className="p-form" onSubmit={submit}>
@@ -284,7 +282,7 @@ function PedidosRecentes() {
             <Link className="pv-mini__link" to={path(`pedidos/${p.id}`)}>
               <strong>{p.referencia}</strong>
               <span className="p-muted p-small">
-                {formatDate(p.criadoEm)} · {brl(p.total)}
+                {formatDate(p.criadoEm)}, {brl(p.total)}
               </span>
               <span className="p-small pv-mini__items">{p.itens.map((i) => i.nome).join(', ')}</span>
             </Link>
@@ -315,10 +313,11 @@ export function PortalAccount() {
         </span>
         <div className="pv-profile__id">
           <strong>{a.nome}</strong>
-          <span className="p-muted p-small">{[a.email, a.telefone].filter(Boolean).join(' · ')}</span>
-          {a.estabelecimento ? <span className="p-muted p-small">{a.estabelecimento}</span> : null}
+          {a.email ? <span className="p-muted">{a.email}</span> : null}
+          {a.telefone ? <span className="p-muted">{a.telefone}</span> : null}
+          {a.estabelecimento ? <span className="p-muted">{a.estabelecimento}</span> : null}
+          {isGuest ? <span className="pv-profile__tag">Pedindo sem cadastro</span> : conta?.estado === 'ativa' ? <span className="pv-profile__tag">Preços de {String(TABELAS[conta.tabela] ?? conta.tabela ?? '').toLowerCase()}</span> : null}
         </div>
-        {isGuest ? <span className="p-badge p-badge--info">Sem cadastro</span> : conta?.estado === 'ativa' ? <span className="p-badge p-badge--ok">{TABELAS[conta.tabela] ?? conta.tabela}</span> : null}
       </section>
 
       {conta?.estado === 'pendente' ? (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { estadoInfo } from './format.js';
+import { estadoInfo, fraseDoStatus } from './format.js';
 
 /* Peças pequenas e reutilizadas do portal. Sem estilo inline (CSP): só classes. */
 
@@ -97,13 +97,13 @@ export function EmptyState({ icon = 'bag', title, children, action }) {
   );
 }
 
-/** Selo "Aberto agora" (verde, com ícone) ou "Fechado agora · abre ..." (neutro: fechado é informação, não erro). */
+/** "Aberto agora" ou "Fechado agora. Abre ..." com um ponto de cor parado (fechado é informação, não erro). */
 export function StoreStatus({ status, className = '' }) {
   if (!status) return null;
   return (
     <span className={`p-open p-open--${status.aberto ? 'on' : 'off'} ${className}`.trim()}>
-      <PIcon name={status.aberto ? 'check' : 'clock'} size={16} />
-      <span>{status.texto}</span>
+      <i className="p-open__dot" aria-hidden="true" />
+      <span>{fraseDoStatus(status)}</span>
     </span>
   );
 }
@@ -237,7 +237,7 @@ export function voarAteCarrinho(origem, alvoSeletor = '.pv-cartbar') {
  * Tela de sucesso do pedido: círculo e check que se desenham (SVG + stroke-dashoffset) e confete de CSS.
  * Foco no título ao abrir; Esc ou o botão fecham.
  */
-export function SuccessOverlay({ title, children, actionLabel = 'Acompanhar o pedido', onClose }) {
+export function SuccessOverlay({ title, children, actionLabel = 'Acompanhar pedido', onClose }) {
   const ref = useRef(null);
   const [pecas] = useState(() =>
     Array.from({ length: 26 }, (_, i) => ({
@@ -288,16 +288,5 @@ export function SuccessOverlay({ title, children, actionLabel = 'Acompanhar o pe
       </div>
     </div>,
     document.body
-  );
-}
-
-/** Desenho do produto sem foto: gradiente no tom da categoria + inicial (nunca um quadrado vazio). */
-export function ArteDoProduto({ nome, tom = 0, className = '' }) {
-  const inicial = (nome ?? '').trim().charAt(0).toUpperCase() || '•';
-  return (
-    <span className={`pv-art pv-art--${tom} ${className}`.trim()} aria-hidden="true">
-      <span className="pv-art__ring" />
-      <span className="pv-art__mono">{inicial}</span>
-    </span>
   );
 }

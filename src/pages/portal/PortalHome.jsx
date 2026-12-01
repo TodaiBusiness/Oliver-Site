@@ -47,19 +47,19 @@ export default function PortalHome() {
         <div className="pv-hero__actions">
           {signedIn ? (
             <>
-              <Link className="p-btn p-btn--onaccent p-btn--lg" to={path('agendar')}>
+              <Link className="p-btn p-btn--primary p-btn--lg" to={path('agendar')}>
                 <PIcon name="calendar" size={18} /> Agendar horário
               </Link>
-              <Link className="p-btn p-btn--glass p-btn--lg" to={path('agendamentos')}>
+              <Link className="p-btn p-btn--ghost p-btn--lg" to={path('agendamentos')}>
                 Meus agendamentos
               </Link>
             </>
           ) : (
             <>
-              <Link className="p-btn p-btn--onaccent p-btn--lg" to={path('entrar')}>
+              <Link className="p-btn p-btn--primary p-btn--lg" to={path('entrar')}>
                 Entrar
               </Link>
-              <Link className="p-btn p-btn--glass p-btn--lg" to={path('cadastro')}>
+              <Link className="p-btn p-btn--ghost p-btn--lg" to={path('cadastro')}>
                 Criar conta
               </Link>
             </>

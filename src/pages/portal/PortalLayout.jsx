@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
-import { buildPortalTheme } from '../../../shared/portalTheme.js';
+import { buildStorePageTheme } from '../../../shared/portalTheme.js';
 import { PortalProvider, usePortal } from './PortalContext.jsx';
 import { PIcon, Spinner, StoreStatus } from './ui.jsx';
 import { statusDaLoja } from './format.js';
@@ -42,9 +42,10 @@ function Shell() {
   const { pathname } = useLocation();
   const dados = loja.data;
 
-  const theme = useMemo(() => buildPortalTheme(dados?.cores), [dados]);
+  /* Página sempre clara: a cor da loja dirige botões e abas, o resto é a paleta neutra. */
+  const theme = useMemo(() => buildStorePageTheme(dados?.cores), [dados]);
 
-  /* Cores e fundo da loja no <html>; ao sair do portal, tudo volta ao site. */
+  /* Cores da loja no <html>; ao sair do portal, tudo volta ao site. */
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add('portal-on');
@@ -158,8 +159,7 @@ function Shell() {
             </>
           ) : null}
           <span className="p-footer__brand">Feito com TODAI</span>
-          {' · '}
-          <a href="/privacidade" target="_blank" rel="noopener noreferrer">
+          <a className="p-footer__link" href="/privacidade" target="_blank" rel="noopener noreferrer">
             Privacidade
           </a>
         </p>

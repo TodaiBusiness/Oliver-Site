@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { EmptyState, Notice, PIcon, PageTitle, Spinner, StatusBadge, SuccessOverlay, menosMovimento, usePolling, useLoad } from './ui.jsx';
+import { EmptyState, Notice, PIcon, PageTitle, Spinner, StatusBadge, SuccessOverlay, usePolling, useLoad } from './ui.jsx';
 import {
   ESTADOS_FINAIS,
   ETAPAS,
@@ -54,7 +54,7 @@ const horaDe = (iso) => {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
 };
 
-/** Progresso de 0 a 1 do pedido (barra pequena da lista). */
+/** Progresso de 0 a 1 do pedido (barra da lista e do acompanhamento). */
 const progresso = (estado) => Math.max(0, ETAPAS.indexOf(estado)) / (ETAPAS.length - 1);
 
 /* ------------------------------------------------------------ lista */
@@ -135,13 +135,11 @@ export function PortalOrders() {
                   </span>
                   <span className="pv-order__bottom">
                     <span className="p-muted p-small">
-                      {formatDateTime(p.criadoEm)} · {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
+                      Feito em {formatDateTime(p.criadoEm)}, {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
                     </span>
                     <strong>{brl(p.total)}</strong>
                   </span>
-                  <span className="pv-order__cta">
-                    Acompanhar <PIcon name="chevron" size={16} />
-                  </span>
+                  <span className="pv-order__cta">Acompanhar pedido</span>
                 </Link>
               </li>
             ))}
@@ -192,81 +190,31 @@ function ProgressBar({ valor }) {
 /* ---------------------------------------------------------- detalhe */
 
 /**
- * Mapa ilustrado (SVG, sem serviço de mapas): a loja, a casa e a rota. Quando o pedido sai para entrega o
- * entregador anda pela rota; entregue, ele chega. É ilustração: não é a posição real do entregador.
+ * Barra grande do andamento (largura pelo CSSOM: sem style inline). Só em "saiu para entrega" a moto anda
+ * pela barra; nos outros estados a barra só preenche. É ilustração: não é a posição real do entregador.
  */
-function MapaEntrega({ estado }) {
-  const rota = useRef(null);
-  const moto = useRef(null);
-  const indo = estado === 'pronto';
-  const fim = estado === 'entregue' ? 1 : 0;
+function BarraDoPedido({ estado, entrega }) {
+  const ref = useRef(null);
+  const valor = progresso(estado);
   useEffect(() => {
-    const path = rota.current;
-    const g = moto.current;
-    if (!path || !g) return undefined;
-    const total = path.getTotalLength();
-    const por = (t) => {
-      const pt = path.getPointAtLength(total * t);
-      g.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
-    };
-    if (!indo || menosMovimento()) {
-      por(indo ? 0.6 : fim);
-      return undefined;
-    }
-    let raf = 0;
-    let t0 = null;
-    const DUR = 9000;
-    const passo = (ts) => {
-      t0 ??= ts;
-      /* Vai até perto da casa e recomeça devagar (é uma ilustração de "a caminho"). */
-      const p = ((ts - t0) % (DUR + 1500)) / DUR;
-      por(Math.min(p, 1) * 0.88);
-      raf = requestAnimationFrame(passo);
-    };
-    raf = requestAnimationFrame(passo);
-    return () => cancelAnimationFrame(raf);
-  }, [indo, fim]);
-
+    ref.current?.style.setProperty('--v', String(valor));
+  }, [valor]);
+  const indo = entrega && estado === 'pronto';
   return (
-    <div className={`pv-map${indo ? ' pv-map--go' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 320 170" preserveAspectRatio="xMidYMid slice">
-        <rect className="pv-map__ground" width="320" height="170" />
-        <g className="pv-map__blocks">
-          <rect x="96" y="70" width="128" height="36" rx="6" />
-          <rect x="250" y="12" width="62" height="36" rx="6" />
-          <rect x="8" y="12" width="62" height="36" rx="6" />
-          <rect x="250" y="122" width="62" height="40" rx="6" />
-          <rect x="96" y="122" width="128" height="40" rx="6" />
-        </g>
-        <circle className="pv-map__tree" cx="120" cy="88" r="9" />
-        <circle className="pv-map__tree" cx="140" cy="94" r="6" />
-        <circle className="pv-map__tree" cx="280" cy="30" r="8" />
-        <g className="pv-map__streets">
-          <path d="M-10 58 H330" />
-          <path d="M-10 114 H330" />
-          <path d="M84 -10 V180" />
-          <path d="M238 -10 V180" />
-        </g>
-        <path ref={rota} className="pv-map__route" d="M40 114 H84 V58 H238 V96" />
-        <g className="pv-map__store">
-          <circle cx="40" cy="114" r="13" className="pv-map__halo" />
-          <circle cx="40" cy="114" r="9" />
-          <path d="M35 112 h10 v6 h-10z M34 112 l2 -4 h8 l2 4" className="pv-map__glyph" />
-        </g>
-        <g className="pv-map__home">
-          <circle cx="238" cy="100" r="11" />
-          <path d="M232 101 l6 -5 l6 5 v6 h-12z" className="pv-map__glyph" />
-        </g>
-        <g ref={moto} className="pv-map__moto" transform="translate(40 114)">
-          <circle r="12" />
-          <path d="M-6 3 h12 M-3 -3 l6 0 M5 -3 l2 6" className="pv-map__glyph" />
-        </g>
-      </svg>
+    <div className={`pv-ride${indo ? ' pv-ride--go' : ''}${valor >= 1 ? ' pv-ride--end' : ''}`} ref={ref} aria-hidden="true">
+      <span className="pv-ride__track">
+        <span className="pv-ride__fill" />
+      </span>
+      {indo ? (
+        <span className="pv-ride__moto">
+          <PIcon name="bike" size={18} />
+        </span>
+      ) : null}
     </div>
   );
 }
 
-/** Linha do tempo dos status: os feitos com check, o atual pulsando, os próximos apagados. */
+/** Linha do tempo dos status: os feitos com check, o atual marcado, os próximos apagados. */
 function Timeline({ pedido }) {
   if (pedido.estado === 'recusado' || pedido.estado === 'cancelado') return null;
   const atual = ETAPAS.indexOf(pedido.estado);
@@ -377,6 +325,9 @@ export function PortalOrder() {
   const entrega = pedido.entrega?.tipo === 'entrega';
   const titulo =
     pedido.estado === 'pronto' && !pedido.estadoNome ? rotuloEtapa('pronto', pedido.entrega?.tipo) : info.label;
+  const encerrado = pedido.estado === 'recusado' || pedido.estado === 'cancelado';
+  const explicacao =
+    pedido.estado === 'pronto' ? (entrega ? 'O pedido está a caminho do seu endereço.' : 'O pedido está pronto. Pode buscar na loja.') : info.hint;
   const subtotal = pedido.itens.reduce((s, i) => s + (i.quantidade ?? 0) * (i.precoUnitario ?? 0), 0);
 
   return (
@@ -392,22 +343,22 @@ export function PortalOrder() {
         {announce}
       </p>
 
-      <section className="pv-trackcard" aria-label="Situação do pedido">
-        {entrega && !['recusado', 'cancelado'].includes(pedido.estado) ? <MapaEntrega estado={pedido.estado} /> : null}
-        <div className="pv-trackcard__body">
-          <div className="pv-trackcard__head">
-            <strong className="pv-trackcard__status">{titulo}</strong>
-            {pedido.previsao ? <span className="p-muted p-small">Previsão: {pedido.previsao}</span> : null}
-          </div>
-          <p className="p-muted p-small">{pedido.estado === 'pronto' && entrega ? 'O pedido está a caminho do seu endereço.' : info.hint}</p>
-          {pedido.estado === 'recusado' && pedido.motivoRecusa ? (
-            <Notice tone="danger" title="Motivo informado pela loja">
-              {pedido.motivoRecusa}
-            </Notice>
-          ) : null}
-          {pedido.estado === 'cancelado' ? <Notice tone="warn">Este pedido foi cancelado.</Notice> : null}
-          <Timeline pedido={pedido} />
-        </div>
+      <section className="pv-status" aria-label="Situação do pedido">
+        <p className="pv-status__now">{titulo}</p>
+        <p className="pv-status__hint">{explicacao}</p>
+        {encerrado ? null : <BarraDoPedido estado={pedido.estado} entrega={entrega} />}
+        {pedido.previsao && !encerrado && pedido.estado !== 'entregue' ? (
+          <p className="pv-status__eta">
+            Previsão de {entrega ? 'entrega' : 'retirada'}: <strong>{pedido.previsao}</strong>
+          </p>
+        ) : null}
+        {pedido.estado === 'recusado' && pedido.motivoRecusa ? (
+          <Notice tone="danger" title="Motivo informado pela loja">
+            {pedido.motivoRecusa}
+          </Notice>
+        ) : null}
+        {pedido.estado === 'cancelado' ? <Notice tone="warn">Este pedido foi cancelado.</Notice> : null}
+        <Timeline pedido={pedido} />
       </section>
 
       <section className="pv-sec" aria-labelledby="o-itens">
@@ -437,7 +388,7 @@ export function PortalOrder() {
           {entrega ? (
             <div>
               <dt>
-                Entrega{Number.isFinite(pedido.entrega?.distanciaKm) ? <small> · {kmTexto(pedido.entrega.distanciaKm)}</small> : null}
+                Entrega{Number.isFinite(pedido.entrega?.distanciaKm) ? <small> ({kmTexto(pedido.entrega.distanciaKm)})</small> : null}
               </dt>
               <dd>{pedido.entrega?.taxa > 0 ? brl(pedido.entrega.taxa) : 'Grátis'}</dd>
             </div>
@@ -468,7 +419,7 @@ export function PortalOrder() {
               <dt>
                 <PIcon name="pin" size={18} /> Endereço
               </dt>
-              <dd>{enderecoEmLinha(pedido.entrega.endereco)}</dd>
+              <dd>{enderecoEmLinha(pedido.entrega.endereco, ', ')}</dd>
             </div>
           ) : null}
           <div>
@@ -477,7 +428,7 @@ export function PortalOrder() {
             </dt>
             <dd>
               {pedido.formaPagamento ? `${FORMAS[pedido.formaPagamento].label} ${entrega ? 'na entrega' : 'na retirada'}` : PAGAMENTOS[pedido.pagamento] ?? pedido.pagamento}
-              {pedido.formaPagamento === 'dinheiro' && pedido.trocoPara ? ` · troco para ${brl(pedido.trocoPara)}` : ''}
+              {pedido.formaPagamento === 'dinheiro' && pedido.trocoPara ? `. Troco para ${brl(pedido.trocoPara)}.` : ''}
             </dd>
           </div>
           {pedido.observacao ? (
