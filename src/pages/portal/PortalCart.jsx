@@ -57,21 +57,16 @@ function NotaDoItem({ nome, value, onChange }) {
   }
   return (
     <button type="button" className="p-note__btn" onClick={() => setEditing(true)} aria-label={value ? `Mudar a observação de ${nome}` : `Escrever uma observação para ${nome}`}>
-      {value ? <span className="p-note__text">“{value}”</span> : <span>+ Observação</span>}
+      {value ? <span className="p-note__text">“{value}”</span> : <span>Adicionar observação</span>}
     </button>
   );
 }
 
-/** Cartão de opção (como receber, pagamento): rádio de verdade por baixo, cartão grande por cima. */
-function Opcao({ name, checked, onChange, icon, title, hint, aside, children }) {
+/** Opção em linha (como receber, pagamento, endereço): o rádio à esquerda, a linha inteira é clicável. */
+function Opcao({ name, checked, onChange, title, hint, aside, children }) {
   return (
     <label className={`pv-opt${checked ? ' pv-opt--on' : ''}`}>
-      <input type="radio" name={name} checked={checked} onChange={onChange} />
-      {icon ? (
-        <span className="pv-opt__icon" aria-hidden="true">
-          <PIcon name={icon} size={20} />
-        </span>
-      ) : null}
+      <input className="pv-radio" type="radio" name={name} checked={checked} onChange={onChange} />
       <span className="pv-opt__text">
         <strong>{title}</strong>
         {hint ? <small>{hint}</small> : null}
@@ -307,7 +302,7 @@ export default function PortalCart() {
       ? 'A loja não está recebendo pedidos'
       : freteTrava && quote.status === 'ok' && quote.foraDaArea
         ? 'Fora da área de entrega'
-        : `Fazer pedido · ${brl(total)}`;
+        : 'Fazer pedido';
 
   return (
     <div className="pv-checkout">
@@ -351,7 +346,7 @@ export default function PortalCart() {
                 Seu pedido
               </h2>
               <Link className="p-link p-small" to={path()}>
-                + Adicionar mais
+                Adicionar mais itens
               </Link>
             </div>
             {carregando ? <Spinner label="Conferindo os preços" /> : null}
@@ -365,16 +360,16 @@ export default function PortalCart() {
             ) : null}
             <ul className="pv-lines" aria-label="Itens do carrinho">
               {lines.map((l) => (
-                <li key={l.id} className={`pv-line${l.ok ? '' : ' pv-line--off'}`}>
-                  {l.produto ? <ProductImage produto={l.produto} /> : <span className="p-thumb pv-art pv-art--0" aria-hidden="true" />}
+                <li key={l.id} className={`pv-line${l.produto?.imagemUrl ? ' pv-line--foto' : ''}${l.ok ? '' : ' pv-line--off'}`}>
+                  {l.produto ? <ProductImage produto={l.produto} /> : null}
                   <div className="pv-line__body">
                     <p className="pv-line__name">{l.produto?.nome ?? 'Produto que saiu do cardápio'}</p>
                     {l.ok ? (
                       <>
-                        <p className="p-muted p-small">
-                          {brl(l.produto.preco)} / {l.produto.unidade}
-                        </p>
-                        <NotaDoItem nome={l.produto.nome} value={l.obs} onChange={(v) => setNote(l.id, v)} />
+                          <p className="p-muted p-small">
+                            {brl(l.produto.preco)} / {l.produto.unidade}
+                          </p>
+                          <NotaDoItem nome={l.produto.nome} value={l.obs} onChange={(v) => setNote(l.id, v)} />
                       </>
                     ) : (
                       <p className="p-line__warn">{carregando || semCatalogo ? 'Conferindo…' : 'Indisponível agora. Remova para continuar.'}</p>
@@ -405,21 +400,26 @@ export default function PortalCart() {
             </h2>
             <div className="pv-opts" role="radiogroup" aria-labelledby="c-receber">
               {d.entrega ? (
-                <Opcao name="tipo" checked={tipo === 'entrega'} onChange={() => trocarTipo('entrega')} icon="bike" title="Entrega" hint={porKm && d.entregaKm ? `${brl(d.entregaKm.base)} + ${brl(d.entregaKm.porKm)}/km${d.entregaKm.maxKm ? ` · até ${kmTexto(d.entregaKm.maxKm)}` : ''}` : 'No seu endereço'} aside={tipo === 'entrega' ? taxaTexto : porKm ? 'por km' : d.taxaEntrega > 0 ? brl(d.taxaEntrega) : 'grátis'} />
+                <Opcao name="tipo" checked={tipo === 'entrega'} onChange={() => trocarTipo('entrega')} title="Entrega" hint={porKm && d.entregaKm ? `${brl(d.entregaKm.base)} mais ${brl(d.entregaKm.porKm)} por km${d.entregaKm.maxKm ? `, até ${kmTexto(d.entregaKm.maxKm)}` : ''}` : 'No seu endereço'} aside={tipo === 'entrega' ? taxaTexto : porKm ? 'Por km' : d.taxaEntrega > 0 ? brl(d.taxaEntrega) : 'Grátis'} />
               ) : null}
-              {d.retirada ? <Opcao name="tipo" checked={tipo === 'retirada'} onChange={() => trocarTipo('retirada')} icon="bag" title="Retirar na loja" hint="Você busca quando estiver pronto" aside="grátis" /> : null}
+              {d.retirada ? <Opcao name="tipo" checked={tipo === 'retirada'} onChange={() => trocarTipo('retirada')} title="Retirar na loja" hint="Você busca quando estiver pronto" aside="Grátis" /> : null}
               {!d.retirada && !d.entrega ? <Notice tone="warn">A loja não configurou retirada nem entrega. Fale com a loja.</Notice> : null}
             </div>
 
             {tipo === 'entrega' ? (
               <div className="pv-address">
                 {salvos.length ? (
-                  <div className="pv-opts pv-opts--compact" role="radiogroup" aria-label="Endereço de entrega">
-                    {salvos.map((e, i) => (
-                      <Opcao key={chaveEndereco(e)} name="endereco" checked={escolhido === i} onChange={() => setEscolhido(i)} icon={i === 0 ? 'home' : 'pin'} title={e.apelido || [e.rua, e.numero].join(', ')} hint={e.apelido ? enderecoEmLinha(e) : [e.complemento, e.bairro, e.cidade].filter(Boolean).join(' · ')} />
-                    ))}
-                    <Opcao name="endereco" checked={escolhido === 'novo'} onChange={() => setEscolhido('novo')} icon="plus" title="Outro endereço" />
-                  </div>
+                  <>
+                    <p className="pv-sublabel" id="c-end-t">
+                      Entregar em
+                    </p>
+                    <div className="pv-opts pv-opts--compact" role="radiogroup" aria-labelledby="c-end-t">
+                      {salvos.map((e, i) => (
+                        <Opcao key={chaveEndereco(e)} name="endereco" checked={escolhido === i} onChange={() => setEscolhido(i)} title={e.apelido || [e.rua, e.numero].join(', ')} hint={e.apelido ? enderecoEmLinha(e, ', ') : [e.complemento, e.bairro, e.cidade].filter(Boolean).join(', ')} />
+                      ))}
+                      <Opcao name="endereco" checked={escolhido === 'novo'} onChange={() => setEscolhido('novo')} title="Outro endereço" />
+                    </div>
+                  </>
                 ) : null}
                 {escolhido === 'novo' ? (
                   <fieldset className="p-fieldset pv-fieldset">
@@ -461,18 +461,15 @@ export default function PortalCart() {
                     {quote.status === 'loading' ? <span>Calculando a distância…</span> : null}
                     {quote.status === 'ok' && !quote.foraDaArea ? (
                       <span>
-                        {quote.distanciaKm !== null ? (
-                          <>
-                            <strong>{kmTexto(quote.distanciaKm)}</strong> da loja ·{' '}
-                          </>
-                        ) : null}
-                        taxa de <strong>{brl(quote.taxa)}</strong>
+                        {quote.distanciaKm !== null ? `A ${kmTexto(quote.distanciaKm)} da loja. ` : ''}
+                        Taxa de entrega de <strong>{brl(quote.taxa)}</strong>.
                       </span>
                     ) : null}
                     {quote.status === 'ok' && quote.foraDaArea ? (
                       <span>
-                        <strong>Fora da área de entrega</strong>
-                        {quote.distanciaKm !== null ? ` (${kmTexto(quote.distanciaKm)}; a loja entrega até ${kmTexto(d.entregaKm?.maxKm)})` : ''}. Escolha retirar na loja ou outro endereço.
+                        <strong>Este endereço fica fora da área de entrega.</strong>{' '}
+                        {quote.distanciaKm !== null && d.entregaKm?.maxKm ? `Ele está a ${kmTexto(quote.distanciaKm)} e a loja entrega até ${kmTexto(d.entregaKm.maxKm)}. ` : ''}
+                        Escolha retirar na loja ou outro endereço.
                       </span>
                     ) : null}
                     {quote.status === 'naoachado' || quote.status === 'indisponivel' ? <span>{quote.message}</span> : null}
@@ -504,11 +501,11 @@ export default function PortalCart() {
             </h2>
             <div className="pv-opts" role="radiogroup" aria-labelledby="c-pag">
               {formas ? (
-                formas.map((f) => <Opcao key={f} name="forma" checked={forma === f} onChange={() => setForma(f)} icon={FORMAS[f].icon} title={FORMAS[f].label} hint={FORMAS[f].hint} />)
+                formas.map((f) => <Opcao key={f} name="forma" checked={forma === f} onChange={() => setForma(f)} title={FORMAS[f].label} hint={FORMAS[f].hint} />)
               ) : (
-                <Opcao name="forma" checked={forma !== 'fiado'} onChange={() => setForma(null)} icon="cash" title={tipo === 'entrega' ? 'Pagar na entrega' : 'Pagar na retirada'} hint="Não há pagamento online. Você paga à loja quando receber." />
+                <Opcao name="forma" checked={forma !== 'fiado'} onChange={() => setForma(null)} title={tipo === 'entrega' ? 'Pagar na entrega' : 'Pagar na retirada'} hint="Não há pagamento online. Você paga à loja quando receber." />
               )}
-              {d.fiadoAtivo ? <Opcao name="forma" checked={forma === 'fiado'} onChange={() => setForma('fiado')} icon="wallet" title="Fiado" hint="Só para quem a loja autorizou." /> : null}
+              {d.fiadoAtivo ? <Opcao name="forma" checked={forma === 'fiado'} onChange={() => setForma('fiado')} title="Fiado" hint="Só para quem a loja autorizou." /> : null}
             </div>
             {forma === 'dinheiro' ? (
               <Field id="c-troco" label="Troco para quanto?" optional error={fe('trocoPara')} hint={`Deixe vazio se não precisar. O total é ${brl(total)}.`}>
@@ -526,7 +523,7 @@ export default function PortalCart() {
               {aceitaConvidado ? (
                 <>
                   <p className="p-muted p-small pv-sec__lead">
-                    <PIcon name="lock" size={16} /> Pedido sem cadastro: sem senha. A loja usa o WhatsApp para falar sobre o pedido.
+                    Sem cadastro e sem senha. A loja usa o seu WhatsApp para falar sobre o pedido.
                   </p>
                   <div className="p-grid2">
                     <Field id="c-nome" label="Seu nome" error={fe('nome')}>
@@ -584,7 +581,7 @@ export default function PortalCart() {
                 <div>
                   <dt>
                     Entrega
-                    {porKm && quote.status === 'ok' && quote.distanciaKm !== null && !quote.foraDaArea ? <small> · {kmTexto(quote.distanciaKm)}</small> : null}
+                    {porKm && quote.status === 'ok' && quote.distanciaKm !== null && !quote.foraDaArea ? <small> ({kmTexto(quote.distanciaKm)})</small> : null}
                   </dt>
                   <dd>{taxaTexto}</dd>
                 </div>

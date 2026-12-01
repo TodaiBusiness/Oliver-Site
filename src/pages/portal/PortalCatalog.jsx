@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { ArteDoProduto, EmptyState, Notice, PIcon, Spinner, voarAteCarrinho } from './ui.jsx';
+import { EmptyState, Notice, PIcon, Spinner, voarAteCarrinho } from './ui.jsx';
 import {
   brl,
   formatDateTime,
+  fraseDoStatus,
   kmTexto,
   mascaraTelefone,
   parseQtd,
@@ -19,27 +20,29 @@ import { OBS_ITEM_MAX } from './cartStorage.js';
 
 const norm = (s) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Tom do desenho de quem não tem foto: o mesmo para a categoria inteira (fica organizado na lista). */
-export function tomDoProduto(produto) {
-  const base = norm(produto.categoria || produto.nome || '');
-  let h = 0;
-  for (const ch of base) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return h % 6;
-}
-
-/** Miniatura (carrinho, pedido): foto do produto ou o desenho com a inicial. */
+/** Miniatura (carrinho): a foto do produto; sem foto, nada (a linha fica só com o texto). */
 export function ProductImage({ produto }) {
   const [failed, setFailed] = useState(false);
-  if (!produto.imagemUrl || failed) return <ArteDoProduto nome={produto.nome} tom={tomDoProduto(produto)} className="p-thumb" />;
-  return <img className="p-thumb" src={produto.imagemUrl} alt="" width="96" height="96" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+  if (!produto.imagemUrl || failed) return null;
+  return <img className="p-thumb" src={produto.imagemUrl} alt="" width="64" height="64" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
 
-/** Foto grande (lista e janela do produto); sem foto, o desenho com a inicial no tom da categoria. */
+/** Foto da lista (pequena, à direita) e da janela do produto (grande); sem foto, nada. */
 export function ProductPhoto({ produto, big = false }) {
   const [failed, setFailed] = useState(false);
-  const cls = `pv-photo${big ? ' pv-photo--big' : ''}`;
-  if (!produto.imagemUrl || failed) return <ArteDoProduto nome={produto.nome} tom={tomDoProduto(produto)} className={cls} />;
-  return <img className={cls} src={produto.imagemUrl} alt="" loading={big ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} />;
+  if (!produto.imagemUrl || failed) return null;
+  return (
+    <img
+      className={`pv-photo${big ? ' pv-photo--big' : ''}`}
+      src={produto.imagemUrl}
+      alt=""
+      width={big ? undefined : 72}
+      height={big ? undefined : 72}
+      loading={big ? 'eager' : 'lazy'}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /** Controle de quantidade no passo do múltiplo; digitar também vale (ajusta ao múltiplo ao sair do campo). */
@@ -75,7 +78,7 @@ export function Stepper({ produto, value, onChange, compact = false, big = false
 
 /* ------------------------------------------------------------------ capa */
 
-/** Capa da loja na cor dela: logo, nome, "Aberto agora" pulsando e o essencial (entrega, mínimo). */
+/** Abertura da página: logo e nome da loja, se está aberta e o essencial (entrega, retirada, mínimo) em frases curtas. */
 export function StoreHero({ loja, children }) {
   const [logoFailed, setLogoFailed] = useState(false);
   const status = statusDaLoja(loja);
@@ -83,48 +86,47 @@ export function StoreHero({ loja, children }) {
   const fatos = [];
   if (loja.aceitaPedidos) {
     if (loja.entrega) {
-      if (loja.entregaModo === 'km' && loja.entregaKm) fatos.push(['bike', `Entrega a partir de ${brl(loja.entregaKm.base)}`]);
-      else fatos.push(['bike', loja.taxaEntrega > 0 ? `Entrega ${brl(loja.taxaEntrega)}` : 'Entrega grátis']);
+      if (loja.entregaModo === 'km' && loja.entregaKm) {
+        fatos.push(['bike', `Entrega a partir de ${brl(loja.entregaKm.base)}${loja.entregaKm.maxKm ? `, até ${kmTexto(loja.entregaKm.maxKm)}` : ''}`]);
+      } else fatos.push(['bike', loja.taxaEntrega > 0 ? `Entrega por ${brl(loja.taxaEntrega)}` : 'Entrega grátis']);
     }
     if (loja.retirada) fatos.push(['bag', 'Retirada na loja']);
-    if (loja.pedidoMinimo > 0) fatos.push(['receipt', `Mínimo ${brl(loja.pedidoMinimo)}`]);
+    if (loja.pedidoMinimo > 0) fatos.push(['receipt', `Pedido mínimo de ${brl(loja.pedidoMinimo)}`]);
   }
   return (
     <section className="pv-hero" aria-labelledby="pv-hero-t">
-      <div className="pv-hero__in">
-        <div className="pv-hero__top">
-          {loja.logoUrl && !logoFailed ? (
-            <img className="pv-hero__logo" src={loja.logoUrl} alt="" width="56" height="56" onError={() => setLogoFailed(true)} />
-          ) : (
-            <span className="pv-hero__logo pv-hero__logo--mono" aria-hidden="true">
-              {nome.trim().charAt(0).toUpperCase()}
-            </span>
-          )}
-          <div className="pv-hero__id">
-            <h1 className="pv-hero__title" id="pv-hero-t" tabIndex={-1}>
-              {nome}
-            </h1>
-            {status ? (
-              <span className={`pv-live${status.aberto ? ' pv-live--on' : ''}`}>
-                <i aria-hidden="true" />
-                {status.texto}
-              </span>
-            ) : null}
-          </div>
+      <div className="pv-hero__top">
+        {loja.logoUrl && !logoFailed ? (
+          <img className="pv-hero__logo" src={loja.logoUrl} alt="" width="64" height="64" onError={() => setLogoFailed(true)} />
+        ) : (
+          <span className="pv-hero__logo pv-hero__logo--mono" aria-hidden="true">
+            {nome.trim().charAt(0).toUpperCase()}
+          </span>
+        )}
+        <div className="pv-hero__id">
+          <h1 className="pv-hero__title" id="pv-hero-t" tabIndex={-1}>
+            {nome}
+          </h1>
+          {status ? (
+            <p className={`pv-live${status.aberto ? ' pv-live--on' : ''}`}>
+              <i aria-hidden="true" />
+              {fraseDoStatus(status)}
+            </p>
+          ) : null}
         </div>
-        {loja.mensagemAviso ? <p className="pv-hero__msg">{loja.mensagemAviso}</p> : null}
-        {fatos.length ? (
-          <ul className="pv-hero__facts" aria-label="Como a loja atende">
-            {fatos.map(([icone, texto]) => (
-              <li key={texto}>
-                <PIcon name={icone} size={16} />
-                {texto}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {children}
       </div>
+      {loja.mensagemAviso ? <p className="pv-hero__msg">{loja.mensagemAviso}</p> : null}
+      {fatos.length ? (
+        <ul className="pv-hero__facts" aria-label="Como a loja atende">
+          {fatos.map(([icone, texto]) => (
+            <li key={texto}>
+              <PIcon name={icone} size={18} />
+              {texto}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {children}
     </section>
   );
 }
@@ -135,35 +137,37 @@ export function StoreHero({ loja, children }) {
 const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, semPreco }) {
   const step = produto.multiplo || 1;
   const off = !produto.disponivel;
+  const unidade = produto.unidade && produto.unidade !== 'un' ? produto.unidade : null;
+  const temNota = off || inCart > 0 || produto.economia || step !== 1;
   return (
-    <li className={`pv-item${off ? ' pv-item--off' : ''}${inCart > 0 ? ' pv-item--in' : ''}`}>
+    <li className={`pv-item${off ? ' pv-item--off' : ''}`}>
       <button
         type="button"
         className="pv-item__open"
         onClick={() => onOpen(produto)}
         aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
       >
-        <span className="pv-item__media">
-          <ProductPhoto produto={produto} />
-          {off ? <span className="pv-item__flag">Esgotado</span> : null}
-          {inCart > 0 ? (
-            <span className="pv-item__qty" aria-hidden="true">
-              {qty(inCart)}
+        <span className="pv-item__body">
+          <span className="pv-item__line">
+            <span className="pv-item__name">{produto.nome}</span>
+            {semPreco ? null : (
+              <span className="pv-item__price">
+                {brl(produto.preco)}
+                {unidade ? <span className="pv-item__unit"> /{unidade}</span> : null}
+              </span>
+            )}
+          </span>
+          {produto.descricao ? <span className="pv-item__desc">{produto.descricao}</span> : null}
+          {temNota ? (
+            <span className="pv-item__notes">
+              {off ? <span className="pv-item__off">Esgotado agora</span> : null}
+              {inCart > 0 ? <span className="pv-item__in">{qty(inCart)} no carrinho</span> : null}
+              {produto.economia ? <span className="p-save">{brl(produto.economia)} a menos que no varejo</span> : null}
+              {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
             </span>
           ) : null}
         </span>
-        <span className="pv-item__body">
-          <span className="pv-item__name">{produto.nome}</span>
-          {produto.descricao ? <span className="pv-item__desc">{produto.descricao}</span> : null}
-          {semPreco ? null : (
-            <span className="pv-item__price">
-              <strong>{brl(produto.preco)}</strong>
-              {produto.unidade && produto.unidade !== 'un' ? <span className="p-muted"> / {produto.unidade}</span> : null}
-            </span>
-          )}
-          {produto.economia ? <span className="p-save">{brl(produto.economia)} a menos que no varejo</span> : null}
-          {step !== 1 ? <span className="pv-item__meta">De {qty(step)} em {qty(step)}</span> : null}
-        </span>
+        <ProductPhoto produto={produto} />
       </button>
       {!off && !semPreco ? (
         <button
@@ -172,7 +176,7 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
           onClick={(e) => onQuickAdd(produto, e.currentTarget)}
           aria-label={inCart > 0 ? `Mais ${qty(step)} de ${produto.nome} (tem ${qty(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
         >
-          <PIcon name="plus" size={22} />
+          <PIcon name="plus" size={20} />
         </button>
       ) : null}
     </li>
@@ -197,7 +201,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
 
   const total = produto.preco * value;
   const remover = inCart > 0 && value === 0;
-  const label = off ? 'Esgotado agora' : remover ? 'Tirar do carrinho' : `${inCart > 0 ? 'Atualizar' : 'Adicionar'} · ${brl(total)}`;
+  const label = off ? 'Esgotado agora' : remover ? 'Tirar do carrinho' : inCart > 0 ? 'Atualizar o carrinho' : 'Adicionar ao carrinho';
 
   return (
     <dialog ref={ref} className="p-sheet" aria-labelledby="p-sheet-title" onCancel={(e) => (e.preventDefault(), onClose())} onClick={(e) => e.target === ref.current && onClose()}>
@@ -234,7 +238,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
                 <Stepper produto={produto} value={value} onChange={setValue} big />
                 {produto.caixaQtd && produto.caixaQtd !== step ? (
                   <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => setValue(snapQty(value + produto.caixaQtd, step))}>
-                    + 1 caixa ({qty(produto.caixaQtd)})
+                    Mais 1 caixa ({qty(produto.caixaQtd)})
                   </button>
                 ) : null}
               </div>
@@ -252,6 +256,12 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
           {!accepting && !off ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
         </div>
         <div className="p-sheet__foot">
+          {!off && !remover && value > 0 ? (
+            <p className="pv-sheet__total">
+              <span>Total</span>
+              <strong>{brl(total)}</strong>
+            </p>
+          ) : null}
           <button
             type="button"
             className={`p-btn ${remover ? 'p-btn--ghost' : 'p-btn--primary'} p-btn--lg p-btn--block`}
@@ -266,37 +276,18 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
   );
 }
 
-/** Faixa que rola para o lado ("Pedir de novo", "Mais pedidos"): um toque no + põe no carrinho. */
+/** Seção de destaque ("Pedir de novo", "Mais pedidos"): a mesma lista do cardápio, com o + de um toque. */
 function FaixaProdutos({ id, titulo, produtos, itemOf, onOpen, onQuickAdd }) {
   if (produtos.length === 0) return null;
   return (
-    <section className="pv-strip" id={id} aria-labelledby={`${id}-t`}>
+    <section className="pv-extra" id={id} aria-labelledby={`${id}-t`}>
       <h2 className="pv-h2" id={`${id}-t`}>
         {titulo}
       </h2>
-      <ul className="pv-strip__list">
-        {produtos.map((p) => {
-          const inCart = itemOf.get(p.id)?.qty ?? 0;
-          return (
-            <li key={p.id} className={`pv-card${inCart > 0 ? ' pv-card--in' : ''}`}>
-              <button type="button" className="pv-card__open" onClick={() => onOpen(p)} aria-label={`${p.nome}, ${brl(p.preco)}. Ver detalhes`}>
-                <span className="pv-card__media">
-                  <ProductPhoto produto={p} />
-                </span>
-                <span className="pv-card__name">{p.nome}</span>
-                <strong className="pv-card__price">{brl(p.preco)}</strong>
-              </button>
-              <button
-                type="button"
-                className="pv-add pv-add--sm"
-                onClick={(e) => onQuickAdd(p, e.currentTarget)}
-                aria-label={inCart > 0 ? `Mais ${qty(p.multiplo || 1)} de ${p.nome} (tem ${qty(inCart)} no carrinho)` : `Adicionar ${p.nome} ao carrinho`}
-              >
-                <PIcon name="plus" size={18} />
-              </button>
-            </li>
-          );
-        })}
+      <ul className="pv-items">
+        {produtos.map((p) => (
+          <MenuItem key={p.id} produto={p} inCart={itemOf.get(p.id)?.qty ?? 0} onOpen={onOpen} onQuickAdd={onQuickAdd} />
+        ))}
       </ul>
     </section>
   );
@@ -654,7 +645,7 @@ export default function PortalCatalog() {
   );
 }
 
-/** Barra do carrinho: sobe quando entra o primeiro item e dá um pulo a cada item novo. */
+/** Barra do carrinho: sobe quando entra o primeiro item e dá um pulo a cada item novo (resposta ao toque). */
 export function CartBar({ count, total, pulo = 0, to, taxaKm = null }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -670,7 +661,7 @@ export function CartBar({ count, total, pulo = 0, to, taxaKm = null }) {
         <span className="pv-cartbar__count">{count}</span>
         <span className="pv-cartbar__label">
           Ver carrinho
-          {taxaKm ? <small>Entrega por distância{taxaKm.maxKm ? ` · até ${kmTexto(taxaKm.maxKm)}` : ''}</small> : null}
+          {taxaKm ? <small>{taxaKm.maxKm ? `Entrega até ${kmTexto(taxaKm.maxKm)}` : 'Taxa de entrega pela distância'}</small> : null}
         </span>
         <strong className="pv-cartbar__total">{brl(total)}</strong>
         <span className="sr-only">

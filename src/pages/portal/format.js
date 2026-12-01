@@ -121,6 +121,9 @@ export function statusDaLoja(loja, nowMs = Date.now()) {
   return { aberto: false, texto: quando ? `Fechado agora · abre ${quando}` : 'Fechado agora' };
 }
 
+/** O selo em frase curta, para a tela: "Fechado agora. Abre amanhã às 08:00". */
+export const fraseDoStatus = (status) => (status ? status.texto.replace(' · abre ', '. Abre ') : '');
+
 /** Cliente pode cancelar? Prazo 0 = a loja não permite; senão vale o que a API disse (`podeCancelar`) ou a conta do prazo. */
 export function podeCancelarPedido(pedido, prazoMin, nowMs = Date.now()) {
   if (!pedido || pedido.estado !== 'recebido' || prazoMin === 0) return false;
@@ -321,12 +324,12 @@ export const FORMAS = {
 /** 3.7 → "3,7 km". */
 export const kmTexto = (km) => (Number.isFinite(km) ? `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km` : '');
 
-/** Endereço em uma linha para mostrar ("Rua das Flores, 120 · Centro · São Paulo/SP"). */
-export function enderecoEmLinha(e) {
+/** Endereço em uma linha para mostrar ("Rua das Flores, 120 · Centro · São Paulo/SP"); a tela usa vírgulas (`sep`). */
+export function enderecoEmLinha(e, sep = ' · ') {
   if (!e || typeof e !== 'object') return typeof e === 'string' ? e : '';
   return [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, [e.cidade, e.uf].filter(Boolean).join('/')]
     .filter(Boolean)
-    .join(' · ');
+    .join(sep);
 }
 
 /** Endereço com o mínimo para entrega (rua, número, bairro e cidade). */
