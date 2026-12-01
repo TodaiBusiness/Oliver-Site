@@ -4,6 +4,9 @@ import { usePortal } from './PortalContext.jsx';
 import { useRepeat } from './PortalOrders.jsx';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
 import { TABELAS, brl, chaveEndereco, enderecoCompleto, enderecoEmLinha, formatDate, formatDateTime } from './format.js';
+import EnderecoCampos, { ENDERECO_VAZIO, errosEndereco, partesDe } from './EnderecoCampos.jsx';
+import { enderecoInteiro } from '../../../shared/endereco.js';
+import { partesDoEndereco } from '../../api/portal.js';
 
 /* ------------------------------------------------------------- fiado */
 export function PortalFiado() {
@@ -97,29 +100,39 @@ export function PortalFiado() {
 
 /* ------------------------------------------------------------- conta */
 
-const END_VAZIO = { apelido: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', cep: '' };
-
-/** Endereços salvos: escolher no finalizar; aqui dá para apelidar, incluir e remover. */
+/** Endereços salvos: escolher no finalizar; aqui dá para incluir, completar (os salvos antes do CEP) e remover. */
 function Enderecos({ account }) {
   const { api, setAccount } = usePortal();
   const lista = account.enderecos ?? [];
-  const [novo, setNovo] = useState(null);
+  /* null = sem formulário; { indice: null } = novo; { indice: n } = completando o n-ésimo. */
+  const [edicao, setEdicao] = useState(null);
+  const [partes, setPartes] = useState(ENDERECO_VAZIO);
+  const [apelido, setApelido] = useState('');
   const [erro, setErro] = useState(null);
+  const [campos, setCampos] = useState({});
   const [salvando, setSalvando] = useState(false);
+  const fechar = () => (setEdicao(null), setErro(null), setCampos({}));
+  const abrir = (indice) => {
+    const base = indice === null ? null : lista[indice];
+    setPartes(partesDe(base));
+    setApelido(base?.apelido ?? '');
+    setErro(null);
+    setCampos({});
+    setEdicao({ indice });
+  };
   const salvar = async (proxima) => {
     setErro(null);
     setSalvando(true);
     try {
       const { enderecos } = await api.salvarEnderecos(proxima);
       setAccount({ enderecos });
-      setNovo(null);
+      fechar();
     } catch (e) {
       setErro(e.message);
     } finally {
       setSalvando(false);
     }
   };
-  const set = (k) => (e) => setNovo((v) => ({ ...v, [k]: e.target.value }));
   const principal = enderecoCompleto(account.endereco) ? account.endereco : null;
   return (
     <section className="pv-sec" aria-labelledby="a-end">
@@ -127,20 +140,20 @@ function Enderecos({ account }) {
         <h2 className="pv-h3" id="a-end">
           Endereços
         </h2>
-        {!novo && lista.length < 6 ? (
-          <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => setNovo(END_VAZIO)}>
+        {!edicao && lista.length < 6 ? (
+          <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => abrir(null)}>
             Adicionar endereço
           </button>
         ) : null}
       </div>
-      {erro ? <Notice tone="danger">{erro}</Notice> : null}
-      {!principal && !lista.length && !novo ? <p className="p-muted">Nenhum endereço salvo. O endereço de cada entrega fica guardado aqui para o próximo pedido.</p> : null}
+      {erro && !edicao ? <Notice tone="danger">{erro}</Notice> : null}
+      {!principal && !lista.length && !edicao ? <p className="p-muted">Nenhum endereço salvo. O endereço de cada entrega fica guardado aqui para o próximo pedido.</p> : null}
       <ul className="pv-addrs">
         {principal ? (
           <li className="pv-addr">
             <span className="pv-addr__text">
               <strong>Endereço do cadastro</strong>
-              <small>{enderecoEmLinha(principal, ', ')}</small>
+              <small>{enderecoEmLinha(principal)}</small>
             </span>
           </li>
         ) : null}
@@ -148,50 +161,42 @@ function Enderecos({ account }) {
           <li key={chaveEndereco(e)} className="pv-addr">
             <span className="pv-addr__text">
               <strong>{e.apelido || [e.rua, e.numero].filter(Boolean).join(', ')}</strong>
-              <small>{enderecoEmLinha(e, ', ')}</small>
+              <small>{enderecoEmLinha(e)}</small>
+              {!enderecoInteiro(e) ? (
+                <button type="button" className="p-link pv-addr__fix" onClick={() => abrir(i)} disabled={salvando || Boolean(edicao)}>
+                  Completar o endereço
+                </button>
+              ) : null}
             </span>
-            <button type="button" className="pv-iconbtn" onClick={() => salvar(lista.filter((_, j) => j !== i))} disabled={salvando} aria-label={`Remover o endereço ${enderecoEmLinha(e, ', ')}`}>
+            <button type="button" className="pv-iconbtn" onClick={() => salvar(lista.filter((_, j) => j !== i))} disabled={salvando} aria-label={`Remover o endereço ${enderecoEmLinha(e)}`}>
               <PIcon name="trash" size={18} />
             </button>
           </li>
         ))}
       </ul>
-      {novo ? (
+      {edicao ? (
         <form
           className="pv-addform"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!enderecoCompleto(novo)) return setErro('Preencha rua, número, bairro e cidade.');
-            salvar([novo, ...lista]);
+            const faltas = errosEndereco(partes);
+            setCampos(faltas);
+            if (Object.keys(faltas).length) return setErro('Preencha CEP, rua, número, bairro, UF e cidade.');
+            const pronto = { ...partesDoEndereco(partes), ...(apelido.trim() ? { apelido: apelido.trim() } : {}) };
+            salvar(edicao.indice === null ? [pronto, ...lista] : lista.map((x, j) => (j === edicao.indice ? pronto : x)));
           }}
         >
+          {erro ? <Notice tone="danger">{erro}</Notice> : null}
           <Field id="a-apelido" label="Nome do endereço" optional hint="Ex.: Casa, Trabalho">
-            <input id="a-apelido" className="p-input" value={novo.apelido} onChange={set('apelido')} maxLength={30} aria-describedby="a-apelido-hint" />
+            <input id="a-apelido" className="p-input" value={apelido} onChange={(e) => setApelido(e.target.value)} maxLength={30} aria-describedby="a-apelido-hint" />
           </Field>
-          <div className="pv-grid-rua">
-            <Field id="a-rua" label="Rua">
-              <input id="a-rua" className="p-input" value={novo.rua} onChange={set('rua')} autoComplete="address-line1" maxLength={120} required />
-            </Field>
-            <Field id="a-num" label="Número">
-              <input id="a-num" className="p-input" value={novo.numero} onChange={set('numero')} maxLength={20} required />
-            </Field>
-          </div>
-          <Field id="a-comp" label="Complemento" optional>
-            <input id="a-comp" className="p-input" value={novo.complemento} onChange={set('complemento')} maxLength={80} />
-          </Field>
-          <div className="p-grid2">
-            <Field id="a-bairro" label="Bairro">
-              <input id="a-bairro" className="p-input" value={novo.bairro} onChange={set('bairro')} maxLength={80} required />
-            </Field>
-            <Field id="a-cidade" label="Cidade">
-              <input id="a-cidade" className="p-input" value={novo.cidade} onChange={set('cidade')} maxLength={80} required />
-            </Field>
-          </div>
+          <EnderecoCampos id="a" value={partes} onChange={setPartes} erro={(k) => campos[k]} legend="Endereço" />
           <div className="p-actions">
             <button type="submit" className="p-btn p-btn--primary" disabled={salvando}>
               {salvando ? 'Salvando…' : 'Salvar endereço'}
             </button>
-            <button type="button" className="p-btn p-btn--ghost" onClick={() => (setNovo(null), setErro(null))}>
+            <button type="button" className="p-btn p-btn--ghost" onClick={fechar}>
               Cancelar
             </button>
           </div>

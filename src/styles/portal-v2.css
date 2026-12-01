@@ -1115,6 +1115,112 @@ html.portal-on {
   margin-top: 0.25rem;
 }
 
+/* Endereço em partes (EnderecoCampos.jsx). No celular: CEP e número lado a lado, rua inteira,
+   complemento e bairro, UF e cidade. Com espaço (o formulário, não a tela, decide): CEP, rua e número
+   numa linha. A ordem no HTML é a do preenchimento (CEP, rua, número...). */
+.pv-end {
+  container-type: inline-size;
+  min-width: 0;
+}
+.pv-end__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'cep num'
+    'msg msg'
+    'rua rua'
+    'comp bairro'
+    'uf cidade';
+  align-items: start;
+  gap: 0.75rem;
+}
+.pv-end__grid .p-field {
+  margin: 0;
+  min-width: 0;
+}
+.pv-end__cep {
+  grid-area: cep;
+}
+.pv-end__rua {
+  grid-area: rua;
+}
+.pv-end__num {
+  grid-area: num;
+}
+.pv-end__comp {
+  grid-area: comp;
+}
+.pv-end__bairro {
+  grid-area: bairro;
+}
+.pv-end__uf {
+  grid-area: uf;
+}
+.pv-end__cidade {
+  grid-area: cidade;
+}
+.pv-end__cepinput {
+  font-variant-numeric: tabular-nums;
+}
+/* Situação da consulta do CEP: some do fluxo quando vazia, mas continua sendo região anunciada. */
+.pv-end__msg {
+  grid-area: msg;
+  margin: -0.25rem 0 0;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-end__msg:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pv-end__msg--naoachado,
+.pv-end__msg--erro {
+  color: var(--p-warn-fg, #8a5a00);
+}
+.pv .pv-end select.p-input {
+  text-overflow: ellipsis;
+}
+.pv .pv-end select.p-input:disabled {
+  background-color: var(--pv-surface);
+  color: var(--pv-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+.pv-end__aviso {
+  margin: 0;
+  font-size: var(--pv-14);
+  color: var(--p-warn-fg, #8a5a00);
+}
+@container (min-width: 34rem) {
+  .pv-end__grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      'cep cep rua rua rua num'
+      'msg msg msg msg msg msg'
+      'comp comp comp bairro bairro bairro'
+      'uf uf cidade cidade cidade cidade';
+  }
+}
+.pv-addr__fix {
+  justify-self: start;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--pv-14);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pv-addr__fix:focus-visible {
+  outline: 2px solid var(--pv-ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* Taxa por km: uma linha de texto; fora da área e endereço não achado em vermelho. */
 .pv-fee {
   display: flex;
@@ -1130,6 +1236,12 @@ html.portal-on {
 }
 .pv-fee--ok {
   color: var(--pv-ink);
+}
+.pv-fee__nota {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
 }
 .pv-fee--fora,
 .pv-fee--naoachado {

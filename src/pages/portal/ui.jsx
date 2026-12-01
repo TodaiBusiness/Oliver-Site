@@ -114,9 +114,9 @@ export function StatusBadge({ estado, nome = null }) {
 }
 
 /** Campo de formulário com rótulo, ajuda e erro ligados por aria. */
-export function Field({ id, label, error, hint, children, optional = false }) {
+export function Field({ id, label, error, hint, children, optional = false, className = '' }) {
   return (
-    <div className={`p-field${error ? ' p-field--error' : ''}`}>
+    <div className={`p-field${error ? ' p-field--error' : ''}${className ? ` ${className}` : ''}`}>
       <label className="p-field__label" htmlFor={id}>
         {label}
         {optional ? <span className="p-field__optional"> (opcional)</span> : null}

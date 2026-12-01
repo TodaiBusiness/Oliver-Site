@@ -4,6 +4,9 @@ import { usePortal } from './PortalContext.jsx';
 import { Stepper, ProductImage } from './PortalCatalog.jsx';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, describedBy } from './ui.jsx';
 import { OBS_ITEM_MAX, OBS_PEDIDO_MAX, juntarObservacao } from './cartStorage.js';
+import EnderecoCampos, { ENDERECO_VAZIO, errosEndereco, partesDe } from './EnderecoCampos.jsx';
+import { comporEndereco, enderecoInteiro } from '../../../shared/endereco.js';
+import { partesDoEndereco } from '../../api/portal.js';
 import {
   FORMAS,
   brl,
@@ -23,8 +26,7 @@ import {
 const newKey = () =>
   globalThis.crypto?.randomUUID?.().replace(/-/g, '') ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
-const VAZIO = { rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', cep: '' };
-const doEndereco = (e) => ({ ...VAZIO, ...Object.fromEntries(Object.entries(e ?? {}).filter(([k]) => k in VAZIO).map(([k, v]) => [k, String(v ?? '')])) });
+const doEndereco = (e) => ({ ...partesDe(e), ...(e?.apelido ? { apelido: e.apelido } : {}) });
 
 /** Observação de um item no carrinho: mostra o texto; tocar abre um campo para mudar. */
 function NotaDoItem({ nome, value, onChange }) {
@@ -83,7 +85,8 @@ const pagamentoPadrao = (tipo) => (tipo === 'entrega' ? 'na_entrega' : 'na_retir
 function useFrete(api, ativo, endereco) {
   const [quote, setQuote] = useState({ status: 'idle' });
   const cache = useRef(new Map());
-  const chave = enderecoCompleto(endereco) ? chaveEndereco(endereco) : null;
+  /* A taxa por km precisa do endereço inteiro (com CEP e UF): a API localiza melhor e não cobra errado. */
+  const chave = enderecoInteiro(endereco) ? comporEndereco(endereco) : null;
   useEffect(() => {
     if (!ativo || !chave) {
       setQuote({ status: 'idle' });
@@ -141,24 +144,36 @@ export default function PortalCart() {
   const [guestNome, setGuestNome] = useState('');
   const [guestTel, setGuestTel] = useState('');
 
-  /* Endereços: o do cadastro e os salvos (sem repetir); um deles já vem escolhido. */
+  /* Endereços: o do cadastro e os salvos (sem repetir; entre dois iguais fica o que tem CEP e UF); um deles já vem escolhido. */
   const salvos = useMemo(() => {
     const lista = [];
-    const vistos = new Set();
+    const pos = new Map();
     for (const e of [session.account?.endereco, ...(session.account?.enderecos ?? [])]) {
-      if (!enderecoCompleto(e) || vistos.has(chaveEndereco(e))) continue;
-      vistos.add(chaveEndereco(e));
+      if (!enderecoCompleto(e)) continue;
+      const chave = chaveEndereco(e);
+      if (pos.has(chave)) {
+        if (enderecoInteiro(e) && !enderecoInteiro(lista[pos.get(chave)])) lista[pos.get(chave)] = doEndereco(e);
+        continue;
+      }
+      pos.set(chave, lista.length);
       lista.push(doEndereco(e));
-      if (e.apelido) lista[lista.length - 1].apelido = e.apelido;
     }
     return lista;
   }, [session.account]);
   const [escolhido, setEscolhido] = useState(salvos.length ? 0 : 'novo');
-  const [novo, setNovo] = useState(VAZIO);
+  const [novo, setNovo] = useState(ENDERECO_VAZIO);
+  /* Endereço salvo antes do CEP (sem CEP ou UF): com taxa por km, a pessoa completa aqui antes de pedir. */
+  const [ajuste, setAjuste] = useState(ENDERECO_VAZIO);
   useEffect(() => {
     if (escolhido !== 'novo' && !salvos[escolhido]) setEscolhido(salvos.length ? 0 : 'novo');
   }, [salvos, escolhido]);
-  const endereco = escolhido === 'novo' ? novo : salvos[escolhido];
+  const salvo = escolhido === 'novo' ? null : (salvos[escolhido] ?? null);
+  const completarSalvo = Boolean(salvo && porKm && tipo === 'entrega' && !enderecoInteiro(salvo));
+  useEffect(() => {
+    if (completarSalvo) setAjuste(partesDe(salvo));
+  }, [completarSalvo, salvo]);
+  const endereco = escolhido === 'novo' ? novo : completarSalvo ? ajuste : (salvo ?? ENDERECO_VAZIO);
+  const editandoEndereco = escolhido === 'novo' || completarSalvo;
 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -217,8 +232,12 @@ export default function PortalCart() {
     if (semCatalogo) return fail({ message: 'Não foi possível conferir os produtos agora. Toque em "Tentar de novo".' });
     if (temProblema) return fail({ message: 'Remova os itens indisponíveis do carrinho para continuar.' });
     if (falta > 0) return fail({ message: `Faltam ${brl(falta)} para o pedido mínimo de ${brl(minimo)}.` });
-    if (tipo === 'entrega' && !enderecoCompleto(endereco)) {
-      return fail({ message: 'Complete o endereço de entrega: rua, número, bairro e cidade.', details: { 'endereco.rua': endereco.rua ? undefined : 'Informe a rua.' } });
+    if (tipo === 'entrega') {
+      const erros = editandoEndereco ? errosEndereco(endereco) : enderecoCompleto(endereco) ? {} : { 'endereco.rua': 'Confira o endereço.' };
+      if (Object.keys(erros).length) {
+        const falta = editandoEndereco ? 'CEP, rua, número, bairro, UF e cidade' : 'rua, número, bairro e cidade';
+        return fail({ message: `Complete o endereço de entrega: ${falta}.`, details: erros });
+      }
     }
     if (freteTrava) return fail({ message: quote.foraDaArea ? 'Este endereço fica fora da área de entrega. Escolha retirar na loja ou outro endereço.' : quote.message ?? 'Aguarde o cálculo da taxa de entrega.' });
     if (forma === 'dinheiro' && trocoValor !== null) {
@@ -238,10 +257,12 @@ export default function PortalCart() {
     keyRef.current ??= newKey();
     setSending(true);
     try {
-      if (pedeDados) await startGuest({ nome: guestNome.trim(), telefone: guestTel, ...(tipo === 'entrega' ? { endereco } : {}) });
+      const partes = partesDoEndereco(endereco);
+      if (pedeDados) await startGuest({ nome: guestNome.trim(), telefone: guestTel, ...(tipo === 'entrega' ? { endereco: partes } : {}) });
       const { pedido } = await api.criarPedido({
         itens: lines.map((l) => ({ produtoId: l.id, quantidade: l.qty })),
-        entrega: { tipo, data, faixa, ...(tipo === 'entrega' ? { endereco } : {}) },
+        /* Texto como a loja lê + as partes (a API antiga ignora `enderecoPartes`). */
+        entrega: { tipo, data, faixa, ...(tipo === 'entrega' ? { endereco: comporEndereco(partes), enderecoPartes: partes } : {}) },
         pagamento: forma === 'fiado' ? 'fiado' : pagamentoPadrao(tipo),
         ...(forma && forma !== 'fiado' ? { formaPagamento: forma } : {}),
         ...(forma === 'dinheiro' && Number.isFinite(trocoValor) && trocoValor > 0 ? { trocoPara: trocoValor } : {}),
@@ -278,7 +299,6 @@ export default function PortalCart() {
   }
 
   const fe = (name) => fields[name];
-  const setEnd = (name) => (e) => setNovo((v) => ({ ...v, [name]: e.target.value }));
   const trocarTipo = (t) => setTipo(t);
 
   const taxaTexto =
@@ -415,43 +435,18 @@ export default function PortalCart() {
                     </p>
                     <div className="pv-opts pv-opts--compact" role="radiogroup" aria-labelledby="c-end-t">
                       {salvos.map((e, i) => (
-                        <Opcao key={chaveEndereco(e)} name="endereco" checked={escolhido === i} onChange={() => setEscolhido(i)} title={e.apelido || [e.rua, e.numero].join(', ')} hint={e.apelido ? enderecoEmLinha(e, ', ') : [e.complemento, e.bairro, e.cidade].filter(Boolean).join(', ')} />
+                        <Opcao key={chaveEndereco(e)} name="endereco" checked={escolhido === i} onChange={() => setEscolhido(i)} title={e.apelido || [e.rua, e.numero].join(', ')} hint={enderecoEmLinha(e.apelido ? e : { ...e, rua: '', numero: '' })} />
                       ))}
                       <Opcao name="endereco" checked={escolhido === 'novo'} onChange={() => setEscolhido('novo')} title="Outro endereço" />
                     </div>
                   </>
                 ) : null}
-                {escolhido === 'novo' ? (
-                  <fieldset className="p-fieldset pv-fieldset">
-                    <legend className="sr-only">Endereço de entrega</legend>
-                    <div className="pv-grid-rua">
-                      <Field id="c-rua" label="Rua" error={fe('endereco.rua')}>
-                        <input id="c-rua" className="p-input" value={novo.rua} onChange={setEnd('rua')} autoComplete="address-line1" required maxLength={120} />
-                      </Field>
-                      <Field id="c-num" label="Número" error={fe('endereco.numero')}>
-                        <input id="c-num" className="p-input" value={novo.numero} onChange={setEnd('numero')} required maxLength={20} inputMode="numeric" />
-                      </Field>
-                    </div>
-                    <Field id="c-comp" label="Complemento" optional>
-                      <input id="c-comp" className="p-input" value={novo.complemento} onChange={setEnd('complemento')} autoComplete="address-line2" maxLength={80} />
-                    </Field>
-                    <div className="p-grid2">
-                      <Field id="c-bairro" label="Bairro" error={fe('endereco.bairro')}>
-                        <input id="c-bairro" className="p-input" value={novo.bairro} onChange={setEnd('bairro')} required maxLength={80} />
-                      </Field>
-                      <Field id="c-cidade" label="Cidade" error={fe('endereco.cidade')}>
-                        <input id="c-cidade" className="p-input" value={novo.cidade} onChange={setEnd('cidade')} autoComplete="address-level2" required maxLength={80} />
-                      </Field>
-                    </div>
-                    <div className="p-grid2">
-                      <Field id="c-uf" label="UF" optional>
-                        <input id="c-uf" className="p-input" value={novo.uf} onChange={setEnd('uf')} maxLength={2} autoCapitalize="characters" autoComplete="address-level1" />
-                      </Field>
-                      <Field id="c-cep" label="CEP" optional error={fe('endereco.cep')}>
-                        <input id="c-cep" className="p-input" value={novo.cep} onChange={setEnd('cep')} inputMode="numeric" autoComplete="postal-code" maxLength={9} />
-                      </Field>
-                    </div>
-                  </fieldset>
+                {escolhido === 'novo' ? <EnderecoCampos id="c" value={novo} onChange={setNovo} erro={fe} /> : null}
+                {completarSalvo ? (
+                  <>
+                    <p className="pv-end__aviso">Este endereço foi salvo sem CEP. Confira os dados abaixo para calcularmos a taxa.</p>
+                    <EnderecoCampos id="c" value={ajuste} onChange={setAjuste} erro={fe} />
+                  </>
                 ) : null}
 
                 {porKm ? (
@@ -463,6 +458,7 @@ export default function PortalCart() {
                       <span>
                         {quote.distanciaKm !== null ? `A ${kmTexto(quote.distanciaKm)} da loja. ` : ''}
                         Taxa de entrega de <strong>{brl(quote.taxa)}</strong>.
+                        {quote.aproximado ? <small className="pv-fee__nota">Taxa calculada pelo bairro (não achamos o número no mapa).</small> : null}
                       </span>
                     ) : null}
                     {quote.status === 'ok' && quote.foraDaArea ? (

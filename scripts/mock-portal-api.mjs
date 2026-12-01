@@ -249,12 +249,18 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return Math.round((0.8 + (h % 67) / 10) * 10) / 10;
   }
-  function cotacao(loja, endereco) {
+  /**
+   * Cotação. Com `enderecoPartes` (site novo) a resposta traz `aproximado`: número sem dígito ("s/n")
+   * não acha a casa no mapa e a distância sai pelo bairro. Sem as partes (site antigo), como antes.
+   */
+  function cotacao(loja, endereco, partes) {
     if (loja.entregaModo !== 'km') return { modo: 'fixa', taxa: loja.taxaEntrega, distanciaKm: null, foraDaArea: false };
     const km = geo(endereco);
     if (km === null) return null;
     const k = loja.entregaKm;
-    return { modo: 'km', distanciaKm: km, taxa: round2(k.base + k.porKm * km), foraDaArea: km > k.maxKm };
+    const r = { modo: 'km', distanciaKm: km, taxa: round2(k.base + k.porKm * km), foraDaArea: km > k.maxKm };
+    if (partes && typeof partes === 'object') r.aproximado = !/\d/.test(String(partes.numero ?? ''));
+    return r;
   }
   const agendamentos = new Map(); // id -> agendamento
   const idemAg = new Map(); // `${slug}|${key}` -> agendamento
@@ -536,7 +542,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
 
     /* v2 §3. cotação do frete */
     if (method === 'POST' && parts[0] === 'frete') {
-      const r = cotacao(loja, body.endereco);
+      const r = cotacao(loja, body.endereco, body.enderecoPartes);
       return r ? json(200, r) : problem(422, 'address_not_found', 'Endereço não encontrado.');
     }
     if (method === 'GET' && parts[0] === 'logo' && loja.logo) return { status: 200, binary: loja.logo, contentType: 'image/png' };
@@ -674,7 +680,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     let taxa = body.entrega?.tipo === 'entrega' ? loja.taxaEntrega : 0;
     let distanciaKm;
     if (body.entrega?.tipo === 'entrega' && loja.entregaModo === 'km') {
-      const r = cotacao(loja, body.entrega.endereco);
+      const r = cotacao(loja, body.entrega.endereco, body.entrega.enderecoPartes);
       if (!r) return problem(422, 'address_not_found', 'Endereço não encontrado.');
       if (r.foraDaArea) return problem(409, 'out_of_delivery_area', 'Fora da área de entrega.');
       taxa = r.taxa;

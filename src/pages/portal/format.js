@@ -1,4 +1,5 @@
 /* Formatação e rótulos do portal (pt-BR). */
+import { comporEndereco } from '../../../shared/endereco.js';
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const QTY = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -324,13 +325,11 @@ export const FORMAS = {
 /** 3.7 → "3,7 km". */
 export const kmTexto = (km) => (Number.isFinite(km) ? `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km` : '');
 
-/** Endereço em uma linha para mostrar ("Rua das Flores, 120 · Centro · São Paulo/SP"); a tela usa vírgulas (`sep`). */
-export function enderecoEmLinha(e, sep = ' · ') {
-  if (!e || typeof e !== 'object') return typeof e === 'string' ? e : '';
-  return [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, [e.cidade, e.uf].filter(Boolean).join('/')]
-    .filter(Boolean)
-    .join(sep);
-}
+/**
+ * Endereço em uma linha para mostrar, no mesmo formato enviado à loja:
+ * "Rua das Flores, 120 - apto 3, Centro, São Paulo - SP, 01001-000". Texto (endereço antigo ou da API) sai como veio.
+ */
+export const enderecoEmLinha = (e) => comporEndereco(e);
 
 /** Endereço com o mínimo para entrega (rua, número, bairro e cidade). */
 export const enderecoCompleto = (e) => Boolean(e && e.rua?.trim() && e.numero?.trim() && e.bairro?.trim() && e.cidade?.trim());

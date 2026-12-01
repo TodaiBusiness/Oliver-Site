@@ -419,7 +419,7 @@ export function PortalOrder() {
               <dt>
                 <PIcon name="pin" size={18} /> Endereço
               </dt>
-              <dd>{enderecoEmLinha(pedido.entrega.endereco, ', ')}</dd>
+              <dd>{enderecoEmLinha(pedido.entrega.endereco)}</dd>
             </div>
           ) : null}
           <div>

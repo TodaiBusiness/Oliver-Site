@@ -33,7 +33,8 @@ test('endereço: completo com rua, número, bairro e cidade; linha e chave para 
   const e = { rua: 'Rua A', numero: '1', bairro: 'Centro', cidade: 'SP', uf: 'SP' };
   assert.equal(enderecoCompleto(e), true);
   assert.equal(enderecoCompleto({ ...e, numero: ' ' }), false);
-  assert.equal(enderecoEmLinha(e), 'Rua A, 1 · Centro · SP/SP');
+  assert.equal(enderecoEmLinha(e), 'Rua A, 1, Centro, SP - SP');
+  assert.equal(enderecoEmLinha('Rua B, 2 - Centro'), 'Rua B, 2 - Centro', 'texto antigo sai como veio');
   assert.equal(chaveEndereco(e), chaveEndereco({ ...e, rua: ' rua a ' }));
   assert.equal(kmTexto(3.75), '3,8 km');
 });

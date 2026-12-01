@@ -22,6 +22,7 @@ import { createValidator, normalizeEmail } from '../http/validation.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import { createSessionToken, hashToken } from '../security/tokens.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
+import { comporEndereco, normalizarNome, ufValida } from '../../shared/endereco.js';
 import { cleanDisplayName } from './mailer.js';
 import { eventMessage, agendamentoMessage, resetMessage, duplicateMessage } from './portalMail.js';
 
@@ -166,17 +167,20 @@ export function portalService(
       }
     }
     if (address.cep && address.cep.length !== 8) validator.fail('endereco.cep', 'O CEP precisa ter 8 números.');
-    if (address.uf && !/^[A-Z]{2}$/.test(address.uf)) validator.fail('endereco.uf', 'Use a sigla do estado, como SP.');
+    if (address.uf && !ufValida(address.uf)) validator.fail('endereco.uf', 'Use a sigla do estado, como SP.');
     return address;
   }
 
-  /** O endereço de entrega do pedido segue como UMA linha de texto (contrato da API: texto de até 400), no formato que o PDV lê. */
+  /**
+   * O endereço de entrega segue como UMA linha de texto (contrato da API: texto de até 400) no formato
+   * "Rua, 120 - apto 3, Bairro, Cidade - UF, 00000-000" (shared/endereco.js); as partes vão junto em `enderecoPartes`.
+   */
   function addressLine(a) {
-    const street = [a.rua, a.numero].filter(Boolean).join(', ');
-    const city = [a.cidade, a.uf].filter(Boolean).join('/');
     /* A API aceita até 400 caracteres: com todos os campos no máximo, passaria disso. */
-    return [street, a.complemento, a.bairro, city, a.cep ? `CEP ${a.cep}` : ''].filter(Boolean).join(' - ').slice(0, 400);
+    return comporEndereco(a).slice(0, 400);
   }
+
+  const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
   /** Só navegador do próprio site escreve: cabeçalho próprio (cross-origin exigiria CORS, que não existe). */
   function assertWrite(headers) {
@@ -463,7 +467,10 @@ export function portalService(
 
   /* ---------------------------------------------------- endereços salvos */
 
-  const sameAddress = (a, b) => addressLine(a).toLowerCase() === addressLine(b).toLowerCase();
+  /* Mesmo lugar = mesma rua, número, complemento, bairro e cidade (sem acento/maiúscula). CEP e UF ficam de fora:
+     completar um endereço antigo (sem CEP/UF) substitui o antigo em vez de duplicar. */
+  const placeKey = (a) => ['rua', 'numero', 'complemento', 'bairro', 'cidade'].map((k) => normalizarNome(a?.[k])).join('|');
+  const sameAddress = (a, b) => placeKey(a) === placeKey(b);
 
   function cleanSavedAddress(raw, v, index) {
     const sub = createValidator();
@@ -497,7 +504,8 @@ export function portalService(
     try {
       const list = parseAddresses(account.addresses);
       const main = parseAddress(account.address);
-      if (main.rua && sameAddress(main, address)) return;
+      /* O do cadastro já é este (inclusive CEP e UF): nada a guardar. */
+      if (main.rua && addressLine(main).toLowerCase() === addressLine(address).toLowerCase()) return;
       const old = list.find((a) => sameAddress(a, address));
       const next = [{ ...address, ...(old?.apelido ? { apelido: old.apelido } : {}) }, ...list.filter((a) => !sameAddress(a, address))];
       await ctx.portal.updateAddresses(slug, account.id, next.slice(0, PORTAL.ADDRESSES_MAX));
@@ -514,14 +522,18 @@ export function portalService(
     hit('write', ip);
     const v = createValidator();
     let endereco = '';
-    if (input.endereco && typeof input.endereco === 'object') {
-      endereco = addressLine(cleanAddress(input.endereco, v, { required: true }));
+    let partes = null;
+    /* Tela nova: texto + partes (o texto é recomposto aqui, das partes já limpas). Tela antiga: objeto ou só texto. */
+    const raw = isObject(input.enderecoPartes) ? input.enderecoPartes : isObject(input.endereco) ? input.endereco : null;
+    if (raw) {
+      partes = cleanAddress(raw, v, { required: true });
+      endereco = addressLine(partes);
     } else {
       endereco = line(input.endereco, 400);
       if (endereco.length < 8) v.fail('endereco', 'Informe o endereço de entrega.');
     }
     v.assert();
-    return api.frete(slug, endereco);
+    return api.frete(slug, endereco, partes);
   }
 
   async function logout(slug, headers) {
@@ -701,7 +713,8 @@ export function portalService(
     const delivery = input.entrega && typeof input.entrega === 'object' ? input.entrega : {};
     if (!['retirada', 'entrega'].includes(delivery.tipo)) v.fail('entrega.tipo', 'Escolha retirada ou entrega.');
     let address = null;
-    if (delivery.tipo === 'entrega') address = cleanAddress(delivery.endereco, v, { required: true });
+    /* Partes do endereço: `enderecoPartes` (tela nova, junto do texto) ou o objeto em `endereco` (tela antiga). */
+    if (delivery.tipo === 'entrega') address = cleanAddress(isObject(delivery.enderecoPartes) ? delivery.enderecoPartes : delivery.endereco, v, { required: true });
 
     let date = null;
     if (typeof delivery.data !== 'string' || !DATE.test(delivery.data) || Number.isNaN(Date.parse(delivery.data))) {
@@ -746,7 +759,12 @@ export function portalService(
     return {
       order: {
         itens: [...items].map(([produtoId, quantidade]) => ({ produtoId, quantidade })),
-        entrega: { tipo: delivery.tipo, ...(address ? { endereco: addressLine(address) } : {}), data: date, ...(band ? { faixa: band } : {}) },
+        entrega: {
+          tipo: delivery.tipo,
+          ...(address ? { endereco: addressLine(address), enderecoPartes: address } : {}),
+          data: date,
+          ...(band ? { faixa: band } : {}),
+        },
         pagamento: payment,
         ...(method ? { formaPagamento: method } : {}),
         ...(change ? { trocoPara: change } : {}),
