@@ -85,20 +85,16 @@ export function analyticsConsented(cookieHeader) {
 
 export const portalCookieName = (slug) => `${PORTAL.COOKIE_PREFIX}${slug}`;
 
+/* `maxAgeSeconds` nulo = cookie de sessão do navegador (some ao fechá-lo): quem desmarcou "Continuar conectado". */
 const portalCookie = (slug, value, maxAgeSeconds) => {
-  const parts = [
-    `${portalCookieName(slug)}=${value}`,
-    `Path=/api/portal/${slug}`,
-    'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${maxAgeSeconds}`,
-  ];
+  const parts = [`${portalCookieName(slug)}=${value}`, `Path=/api/portal/${slug}`, 'HttpOnly', 'SameSite=Lax'];
+  if (maxAgeSeconds !== null) parts.push(`Max-Age=${maxAgeSeconds}`);
   if (config.isProduction) parts.push('Secure');
   return parts.join('; ');
 };
 
 export function serializePortalCookie(slug, token, { maxAgeMs }) {
-  return portalCookie(slug, encodeURIComponent(token), Math.floor(maxAgeMs / 1000));
+  return portalCookie(slug, encodeURIComponent(token), maxAgeMs === null ? null : Math.floor(maxAgeMs / 1000));
 }
 
 export function serializeClearedPortalCookie(slug) {

@@ -24,6 +24,26 @@ Lado SITE do portal `/l/:slug` (contrato PDV, API e site: Parte 3). A API da loj
 | POST/GET `/pedidos`, GET `/pedidos/:id`, POST `/pedidos/:id/cancelar` | sessão | `contaId` SEMPRE o da sessão |
 | GET `/fiado` | sessão | 404 se a loja não usa fiado |
 
+## Portal v2 (contrato-portal-v2, seções 2 a 6)
+
+Tudo aditivo: sem os campos novos na vitrine, o site se comporta como antes.
+
+| Método e rota | Auth | Nota |
+|---|---|---|
+| GET `/vitrine` | pública | + `entregaModo` (`fixa`/`km`), `entregaKm {base, porKm, maxKm}` (nunca as coordenadas da loja), `aceitaSemCadastro`, `formasPagamento` (só `pix`, `cartao`, `dinheiro`; ausente = `null`, sem escolha na tela) |
+| POST `/frete` `{endereco}` | pública (escrita: `X-Portal-Request` e teto de escrita por IP) | repassa `POST /api/v1/site/portal/{slug}/frete`; endereço em objeto vira a mesma linha do pedido. `address_not_found` → 400 `ADDRESS_NOT_FOUND` com texto próprio |
+| GET `/cardapio` | pública | só loja com `aceitaSemCadastro`: catálogo de varejo pedido à API **sem `contaId`**. Se a API não responder assim, 404 `CARDAPIO_FECHADO` e a tela pede nome e WhatsApp (ou login) antes dos preços. **Depende da API** (fora do contrato v2) |
+| POST `/convidado` `{nome, telefone, endereco?, acceptPrivacy, remember?}` | pública | conta de convidado: aqui com e-mail interno `<id>@convidado.invalid` e senha impossível; na API `POST /contas` com `convidado: true` e `contaId` `g-<uuid>`. Abre a sessão (lembrada por padrão). Loja sem convidado: 403 `GUEST_NOT_ALLOWED` |
+| POST `/conta/senha` `{email, password}` | sessão de convidado | convidado vira conta com senha (mesmo `contaId`). E-mail já usado na loja: 409 `EMAIL_EM_USO`. Na API a conta continua `convidado` (o contrato não tem rota para promover) |
+| POST `/enderecos` `{enderecos:[...]}` | sessão | troca a lista de endereços salvos (até 6, com `apelido` opcional). O endereço de cada pedido com entrega entra sozinho no topo da lista |
+| POST `/pedidos` | sessão | + `formaPagamento` (`pix`/`cartao`/`dinheiro`; ignorada no fiado) e `trocoPara` (só com dinheiro; a API confere ≥ total). A taxa é sempre a da API; o detalhe traz `formaPagamento`, `trocoPara`, `entrega.distanciaKm` |
+| POST `/login` | pública | + `remember`: `true` = sessão de 60 dias renovada a cada uso (cookie reenviado com o prazo novo, no máximo 1x/min); `false` = cookie sem `Max-Age` (some ao fechar o navegador); ausente = como antes |
+
+- Sessão lembrada (`portal_sessions.remember = 1`) não cai pelos 7 dias de inatividade; só pelo prazo, que cada uso renova. A faxina também respeita isso.
+- Convidado não recebe e-mail de evento (o aviso é pelo WhatsApp, no PDV) e não pode pedir link de senha nem entrar pelo login.
+- Banco: colunas novas `portal_accounts.addresses` (lista JSON) e `portal_sessions.remember` (migração automática nos dois bancos).
+- Teste: `tests/server/portal-v2.test.js`. API falsa: loja `pizzaria-demo` em `scripts/mock-portal-api.mjs`.
+
 ## Loja aberta ou fechada
 
 A API calcula (`abertoAgora` booleano; `proximaAbertura` `yyyy-MM-ddTHH:mm` em hora de Brasília ou `null`); o site só mostra. Lista branca no BFF: `abertoAgora` que não for booleano vira `null` (sem selo) e `proximaAbertura` fora do formato vira `null`.
