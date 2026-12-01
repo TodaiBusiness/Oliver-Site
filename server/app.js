@@ -392,7 +392,22 @@ export function createApp(
      X-Portal-Request (e, com origens configuradas, Origin do próprio site). */
 
   const portalIp = (headers, remoteAddress) => clientAddress(headers, remoteAddress);
-  const portalAccount = ({ params, headers }) => portal.requireAccount(params.slug, headers);
+  /* Sessão lembrada renovada neste uso: guarda no próprio pedido para a resposta reenviar o cookie (ver `portalRoute`). */
+  const portalAccount = async (request) => {
+    const account = await portal.requireAccount(request.params.slug, request.headers);
+    if (account.renew) request.portalRenew = account.renew;
+    return account;
+  };
+  /* Rotas com sessão: "Continuar conectado" vale 60 dias renovados a cada uso, então o cookie volta com o prazo novo. */
+  const portalRoute = (handler) => async (request) => {
+    const result = await handler(request);
+    if (request.portalRenew) {
+      const cookie = serializePortalCookie(request.params.slug, request.portalRenew.token, { maxAgeMs: request.portalRenew.maxAgeMs });
+      result.cookies = [...(result.cookies ?? []), cookie];
+    }
+    return result;
+  };
+  const sessionCookie = (slug, session) => serializePortalCookie(slug, session.token, { maxAgeMs: session.cookieMaxAgeMs });
 
   router.get('/api/portal/:slug/vitrine', async ({ params, headers, remoteAddress }) => ({
     status: 200,
@@ -436,7 +451,7 @@ export function createApp(
   });
 
   router.post('/api/portal/:slug/login', async ({ params, body, headers, remoteAddress }) => {
-    const input = pick(body, ['email', 'password']);
+    const input = pick(body, ['email', 'password', 'remember']);
     const result = await portal.login(params.slug, input, {
       ip: portalIp(headers, remoteAddress),
       userAgent: clipUserAgent(headers['user-agent']),
@@ -445,9 +460,49 @@ export function createApp(
     return {
       status: 200,
       body: { account: result.account },
-      cookies: [serializePortalCookie(params.slug, result.token, { maxAgeMs: PORTAL.SESSION_TTL_MS })],
+      cookies: [sessionCookie(params.slug, result)],
     };
   });
+
+  /* Pedido sem cadastro (contrato v2 §5): cria a conta de convidado e já abre a sessão neste aparelho. */
+  router.post('/api/portal/:slug/convidado', async ({ params, body, headers, remoteAddress }) => {
+    const input = pick(body, ['nome', 'telefone', 'endereco', 'acceptPrivacy', 'remember']);
+    const result = await portal.guest(params.slug, input, {
+      ip: portalIp(headers, remoteAddress),
+      userAgent: clipUserAgent(headers['user-agent']),
+      headers,
+    });
+    return { status: 201, body: { account: result.account }, cookies: [sessionCookie(params.slug, result)] };
+  });
+
+  /* Cotação do frete (contrato v2 §3): pública, com o teto das escritas. */
+  router.post('/api/portal/:slug/frete', async ({ params, body, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.frete(params.slug, pick(body, ['endereco']), { ip: portalIp(headers, remoteAddress), headers }),
+  }));
+
+  /* Cardápio com preço de varejo sem conta: só loja que aceita pedido sem cadastro (e se a API responder sem contaId). */
+  router.get('/api/portal/:slug/cardapio', async ({ params, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.cardapio(params.slug, portalIp(headers, remoteAddress)),
+  }));
+
+  router.post('/api/portal/:slug/conta/senha', portalRoute(async (request) => {
+    const account = await portalAccount(request);
+    const input = pick(request.body, ['email', 'password']);
+    return { status: 200, body: await portal.upgradeGuest(request.params.slug, account, input, { headers: request.headers }) };
+  }));
+
+  router.post('/api/portal/:slug/enderecos', portalRoute(async (request) => {
+    const account = await portalAccount(request);
+    const input = pick(request.body, ['enderecos']);
+    if (Array.isArray(input.enderecos)) {
+      input.enderecos = input.enderecos
+        .slice(0, 20)
+        .map((e) => pick(e && typeof e === 'object' ? e : {}, ['apelido', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep']));
+    }
+    return { status: 200, body: await portal.saveAddresses(request.params.slug, account, input, { headers: request.headers }) };
+  }));
 
   router.post('/api/portal/:slug/logout', async ({ params, headers }) => ({
     status: 200,
@@ -472,96 +527,96 @@ export function createApp(
     };
   });
 
-  router.get('/api/portal/:slug/me', async (request) => {
+  router.get('/api/portal/:slug/me', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.me(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/catalogo', async (request) => {
+  router.get('/api/portal/:slug/catalogo', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.catalogo(request.params.slug, account) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/pedidos', async (request) => {
+  router.post('/api/portal/:slug/pedidos', portalRoute(async (request) => {
     const account = await portalAccount(request);
-    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'observacao', 'idempotencyKey']);
+    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'formaPagamento', 'trocoPara', 'observacao', 'idempotencyKey']);
     if (input.entrega && typeof input.entrega === 'object') {
       input.entrega = pick(input.entrega, ['tipo', 'endereco', 'data', 'faixa']);
     }
     if (Array.isArray(input.itens)) input.itens = input.itens.map((item) => pick(item, ['produtoId', 'quantidade']));
     const pedido = await portal.createOrder(request.params.slug, account, input, { headers: request.headers });
     return { status: 201, body: { pedido } };
-  });
+  }));
 
-  router.get('/api/portal/:slug/pedidos', async (request) => {
+  router.get('/api/portal/:slug/pedidos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.listOrders(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/pedidos/:id', async (request) => {
+  router.get('/api/portal/:slug/pedidos/:id', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.getOrder(request.params.slug, account, request.params.id) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/pedidos/:id/cancelar', async (request) => {
+  router.post('/api/portal/:slug/pedidos/:id/cancelar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return {
       status: 200,
       body: await portal.cancelOrder(request.params.slug, account, request.params.id, { headers: request.headers }),
     };
-  });
+  }));
 
   /* Agenda (Parte 5): sessão da conta; `contaId` SEMPRE o da sessão. */
-  router.get('/api/portal/:slug/agenda', async (request) => {
+  router.get('/api/portal/:slug/agenda', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.agenda(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agenda/horarios', async (request) => {
+  router.get('/api/portal/:slug/agenda/horarios', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const query = pick(request.query, ['servicos', 'profissionalId', 'data', 'porte']);
     return { status: 200, body: await portal.horarios(request.params.slug, account, query) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos', async (request) => {
+  router.post('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const input = pick(request.body, ['servicos', 'profissionalId', 'inicio', 'pet', 'porte', 'observacao', 'idempotencyKey']);
     if (input.pet && typeof input.pet === 'object') input.pet = pick(input.pet, ['nome', 'especie', 'raca', 'porte']);
     const agendamento = await portal.createBooking(request.params.slug, account, input, { headers: request.headers });
     return { status: 201, body: { agendamento } };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agendamentos', async (request) => {
+  router.get('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.listBookings(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agendamentos/:id', async (request) => {
+  router.get('/api/portal/:slug/agendamentos/:id', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.getBooking(request.params.slug, account, request.params.id) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos/:id/cancelar', async (request) => {
+  router.post('/api/portal/:slug/agendamentos/:id/cancelar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return {
       status: 200,
       body: await portal.cancelBooking(request.params.slug, account, request.params.id, { headers: request.headers }),
     };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos/:id/remarcar', async (request) => {
+  router.post('/api/portal/:slug/agendamentos/:id/remarcar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const input = pick(request.body, ['novoInicio', 'profissionalId']);
     return {
       status: 200,
       body: await portal.rescheduleBooking(request.params.slug, account, request.params.id, input, { headers: request.headers }),
     };
-  });
+  }));
 
-  router.get('/api/portal/:slug/fiado', async (request) => {
+  router.get('/api/portal/:slug/fiado', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.fiado(request.params.slug, account) };
-  });
+  }));
 
   /* --------------------------------------------------------- autenticação */
 

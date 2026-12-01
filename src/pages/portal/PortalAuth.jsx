@@ -56,22 +56,23 @@ function ErrorSummary({ error, summary }) {
 
 /* --------------------------------------------------------------- entrar */
 export function PortalLogin() {
-  const { signIn, signedIn, path, flash, clearFlash } = usePortal();
+  const { signIn, signedIn, path, flash, clearFlash, aceitaConvidado } = usePortal();
   const location = useLocation();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: location.state?.email ?? '', password: '' });
+  /* "Continuar conectado" vem marcado: no mesmo aparelho a pessoa não precisa entrar de novo (até sair). */
+  const [form, setForm] = useState({ email: location.state?.email ?? '', password: '', remember: true });
   const [sending, setSending] = useState(false);
   const errors = useFormErrors();
 
-  if (signedIn) return <Navigate to={location.state?.from ?? path('catalogo')} replace />;
+  if (signedIn) return <Navigate to={location.state?.from ?? path()} replace />;
 
   const submit = async (event) => {
     event.preventDefault();
     errors.clear();
     setSending(true);
     try {
-      await signIn({ email: form.email.trim(), password: form.password });
-      navigate(location.state?.from ?? path('catalogo'), { replace: true });
+      await signIn({ email: form.email.trim(), password: form.password, remember: form.remember });
+      navigate(location.state?.from ?? path(), { replace: true });
     } catch (e) {
       errors.fail(e);
       setForm((f) => ({ ...f, password: '' }));
@@ -117,6 +118,13 @@ export function PortalLogin() {
         <Field id="p-senha" label="Senha">
           <PasswordInput id="p-senha" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" />
         </Field>
+        <label className="p-check pv-remember">
+          <input type="checkbox" checked={form.remember} onChange={(e) => setForm({ ...form, remember: e.target.checked })} />
+          <span>
+            Continuar conectado
+            <small>Neste aparelho você entra sozinho por 60 dias. Desmarque em computador de outra pessoa.</small>
+          </span>
+        </label>
         <button className="p-btn p-btn--primary p-btn--lg p-btn--block" type="submit" disabled={sending}>
           {sending ? 'Entrando…' : 'Entrar'}
         </button>
@@ -133,6 +141,14 @@ export function PortalLogin() {
           Criar conta
         </Link>
       </p>
+      {aceitaConvidado ? (
+        <p className="p-center-text p-muted">
+          Prefere não criar conta?{' '}
+          <Link className="p-link" to={path()}>
+            Peça sem cadastro
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -164,7 +180,7 @@ export function PortalRegister() {
   const errors = useFormErrors();
   const revenda = form.type === 'revenda';
 
-  if (signedIn) return <Navigate to={path('catalogo')} replace />;
+  if (signedIn) return <Navigate to={path()} replace />;
 
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
   const err = (field) => errors.fields[field];
@@ -426,10 +442,12 @@ export function PortalReset() {
 }
 
 /** Páginas que exigem conta: sem sessão, vão para "entrar" e voltam depois. */
-export function RequireLogin({ children }) {
-  const { session, path } = usePortal();
+export function RequireLogin({ children, allowGuest = false }) {
+  const { session, path, aceitaConvidado } = usePortal();
   const location = useLocation();
   if (session.status === 'loading') return <div className="p-loading" role="status">Verificando a sua conta…</div>;
+  /* Loja que aceita pedido sem cadastro: o carrinho abre sem conta (a pessoa informa nome e WhatsApp ao pedir). */
+  if (session.status !== 'in' && allowGuest && aceitaConvidado) return children;
   if (session.status !== 'in') return <Navigate to={path('entrar')} replace state={{ from: location.pathname }} />;
   return children;
 }

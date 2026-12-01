@@ -308,3 +308,59 @@ export function parseQtd(text, step = 1) {
   return Number(step < 1 ? t : t.replace(/\./g, ''));
 }
 
+
+/* ------------------------------------------------------------ portal v2 */
+
+/** Formas de pagamento (contrato v2): paga na entrega ou na retirada; nada é cobrado online. */
+export const FORMAS = {
+  pix: { label: 'Pix', hint: 'Na entrega ou na retirada', icon: 'pix' },
+  cartao: { label: 'Cartão', hint: 'Crédito ou débito na maquininha', icon: 'card' },
+  dinheiro: { label: 'Dinheiro', hint: 'Diga se precisa de troco', icon: 'cash' },
+};
+
+/** 3.7 → "3,7 km". */
+export const kmTexto = (km) => (Number.isFinite(km) ? `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km` : '');
+
+/** Endereço em uma linha para mostrar ("Rua das Flores, 120 · Centro · São Paulo/SP"). */
+export function enderecoEmLinha(e) {
+  if (!e || typeof e !== 'object') return typeof e === 'string' ? e : '';
+  return [[e.rua, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro, [e.cidade, e.uf].filter(Boolean).join('/')]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Endereço com o mínimo para entrega (rua, número, bairro e cidade). */
+export const enderecoCompleto = (e) => Boolean(e && e.rua?.trim() && e.numero?.trim() && e.bairro?.trim() && e.cidade?.trim());
+
+/** Chave de comparação de dois endereços (para não repetir na lista). */
+export const chaveEndereco = (e) =>
+  [e?.rua, e?.numero, e?.complemento, e?.bairro, e?.cidade].map((x) => String(x ?? '').trim().toLowerCase()).join('|');
+
+/** Rótulo de uma etapa na linha do tempo: o "pronto" de entrega é "Saiu para entrega" (se a loja não deu outro nome). */
+export function rotuloEtapa(etapa, tipo) {
+  if (etapa === 'pronto' && !nomesDaLoja?.pronto) return tipo === 'entrega' ? 'Saiu para entrega' : 'Pronto para retirar';
+  return estadoInfo(etapa).label;
+}
+
+/** Telefone digitado → só números com DDD (10 ou 11 dígitos) ou null. */
+export function telefoneValido(text) {
+  const d = String(text ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  return d.length === 10 || d.length === 11 ? d : null;
+}
+
+/** "(11) 98888-7777" enquanto digita. */
+export function mascaraTelefone(text) {
+  const d = String(text ?? '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+/** "100", "100,50", "R$ 100" → 100.5; vazio → null; inválido → NaN. */
+export function parseDinheiro(text) {
+  const t = String(text ?? '').replace(/[R$\s]/g, '');
+  if (!t) return null;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}

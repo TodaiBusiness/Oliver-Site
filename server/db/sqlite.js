@@ -37,6 +37,9 @@ const COLUNAS_NOVAS = [
   ['users', 'decided_at', 'INTEGER'],
   ['users', 'decided_by', 'TEXT'],
   ['users', 'decision_note', 'TEXT'],
+  /* Portal v2: endereços salvos e sessão "continuar conectado". */
+  ['portal_accounts', 'addresses', "TEXT NOT NULL DEFAULT '[]'"],
+  ['portal_sessions', 'remember', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export function aplicarMigracoesSqlite(db) {

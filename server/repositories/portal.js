@@ -52,26 +52,43 @@ export function portalRepository(db) {
       );
     },
 
+    /** Endereços salvos (lista JSON já validada pelo serviço). */
+    async updateAddresses(slug, id, addresses) {
+      await db.execute(
+        'UPDATE portal_accounts SET addresses = ?, updated_at = ? WHERE store_slug = ? AND id = ?',
+        [JSON.stringify(addresses ?? []), Date.now(), slug, id]
+      );
+    },
+
+    /** Conta de convidado que cria senha: ganha e-mail e senha (o id, que a API conhece, continua o mesmo). */
+    async updateCredentials(slug, id, { email, passwordHash }) {
+      const { affectedRows } = await db.execute(
+        'UPDATE portal_accounts SET email = ?, password_hash = ?, updated_at = ? WHERE store_slug = ? AND id = ?',
+        [email, passwordHash, Date.now(), slug, id]
+      );
+      return affectedRows === 1;
+    },
+
     async deleteAccount(slug, id) {
       await db.execute('DELETE FROM portal_accounts WHERE store_slug = ? AND id = ?', [slug, id]);
     },
 
     /* ----------------------------------------------------------- sessões */
-    async createSession({ id, slug, accountId, expiresAt, ip = null, userAgent = null }) {
+    async createSession({ id, slug, accountId, expiresAt, ip = null, userAgent = null, remember = false }) {
       const now = Date.now();
       await db.execute(
-        `INSERT INTO portal_sessions (id, store_slug, account_id, expires_at, created_at, last_seen_at, ip, user_agent)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, slug, accountId, expiresAt, now, now, ip, userAgent]
+        `INSERT INTO portal_sessions (id, store_slug, account_id, expires_at, created_at, last_seen_at, ip, user_agent, remember)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, slug, accountId, expiresAt, now, now, ip, userAgent, remember ? 1 : 0]
       );
     },
 
     /** A sessão só vale na loja em que nasceu: `store_slug` das DUAS tabelas confere. */
     async findValidSession(id, slug, now = Date.now()) {
       return db.queryOne(
-        `SELECT s.id AS session_id, s.expires_at, s.last_seen_at,
+        `SELECT s.id AS session_id, s.expires_at, s.last_seen_at, s.remember,
                 a.id AS account_id, a.name, a.email, a.phone, a.document,
-                a.business_name, a.address
+                a.business_name, a.address, a.addresses
            FROM portal_sessions s
            JOIN portal_accounts a ON a.id = s.account_id AND a.store_slug = s.store_slug
           WHERE s.id = ? AND s.store_slug = ? AND s.expires_at > ?`,
@@ -79,8 +96,13 @@ export function portalRepository(db) {
       );
     },
 
-    async touchSession(id, now = Date.now()) {
-      await db.execute('UPDATE portal_sessions SET last_seen_at = ? WHERE id = ?', [now, id]);
+    /** Marca o uso; com `expiresAt`, a sessão lembrada ganha mais prazo (renovada a cada uso). */
+    async touchSession(id, now = Date.now(), expiresAt = null) {
+      if (expiresAt) {
+        await db.execute('UPDATE portal_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?', [now, expiresAt, id]);
+      } else {
+        await db.execute('UPDATE portal_sessions SET last_seen_at = ? WHERE id = ?', [now, id]);
+      }
     },
 
     async deleteSession(id) {
@@ -97,7 +119,8 @@ export function portalRepository(db) {
 
     async deleteExpiredSessions(now = Date.now(), idleBefore = 0) {
       const { affectedRows } = await db.execute(
-        'DELETE FROM portal_sessions WHERE expires_at <= ? OR last_seen_at <= ?',
+        /* Sessão lembrada não cai por inatividade curta: só pelo prazo (que cada uso renova). */
+        'DELETE FROM portal_sessions WHERE expires_at <= ? OR (remember = 0 AND last_seen_at <= ?)',
         [now, idleBefore]
       );
       return affectedRows;

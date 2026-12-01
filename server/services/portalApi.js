@@ -49,6 +49,13 @@ const BUSINESS_MESSAGES = {
   cancel_window_closed: 'O prazo para cancelar este pedido já passou. Fale com a loja.',
   invalid_state: 'Este pedido não pode mais ser cancelado.',
   payment_unavailable: 'Esta forma de pagamento não está liberada para a sua conta.',
+  /* Portal v2: frete por km, forma de pagamento e pedido sem cadastro. */
+  address_not_found: 'Não achamos este endereço. Confira rua, número e CEP.',
+  out_of_delivery_area: 'Este endereço fica fora da área de entrega da loja. Escolha retirar na loja ou outro endereço.',
+  payment_method_unavailable: 'A loja não aceita esta forma de pagamento agora. Escolha outra.',
+  invalid_change: 'O troco precisa ser para um valor igual ou maior que o total do pedido.',
+  change_too_low: 'O troco precisa ser para um valor igual ou maior que o total do pedido.',
+  guest_not_allowed: 'Esta loja pede cadastro para fazer pedidos. Crie a sua conta ou entre.',
   /* Agenda (Parte 5) */
   slot_taken: 'Esse horário acabou de ser ocupado. Escolha outro horário.',
   too_soon: 'Esse horário está muito próximo. Escolha um horário mais adiante.',
@@ -66,6 +73,23 @@ const num = (value) => (Number.isFinite(Number(value)) && value !== null && valu
 /** Posição no ranking de mais vendidos: inteiro de 1 a 10; qualquer outra coisa vira null. */
 const posicao = (value) => (Number.isInteger(value) && value >= 1 && value <= 10 ? value : null);
 const bool = (value) => value === true;
+/* Formas de pagamento que o contrato v2 conhece (na entrega ou na retirada; nada é pago online). */
+export const FORMAS_PAGAMENTO = ['pix', 'cartao', 'dinheiro'];
+/** Lista da loja: só as conhecidas, sem repetir; ausente ou vazia = null (comportamento de antes: sem escolha). */
+function pickFormas(value) {
+  if (!Array.isArray(value)) return null;
+  const lista = FORMAS_PAGAMENTO.filter((f) => value.includes(f));
+  return lista.length ? lista : null;
+}
+/** Taxa por km (sem as coordenadas da loja: elas nunca vão ao navegador). */
+function pickEntregaKm(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const base = num(value.base);
+  const porKm = num(value.porKm);
+  const maxKm = num(value.maxKm);
+  if (base === null || porKm === null || base < 0 || porKm < 0) return null;
+  return { base, porKm, maxKm: maxKm !== null && maxKm > 0 ? maxKm : null };
+}
 /* Próxima abertura da API: yyyy-MM-ddTHH:mm em hora de Brasília (sem fuso). */
 const ISO_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
@@ -157,7 +181,7 @@ export function portalApiClient({
     }
     if (response.status === 404) return new AppError(404, 'NAO_ENCONTRADO', 'Não encontrado.');
     /* 403 de regra (conta bloqueada, fiado não liberado) é recusa do pedido, não loja fora do ar. */
-    const recusa403 = response.status === 403 && ['account_blocked', 'account_pending', 'fiado_not_authorized'].includes(code);
+    const recusa403 = response.status === 403 && ['account_blocked', 'account_pending', 'fiado_not_authorized', 'guest_not_allowed'].includes(code);
     if (business && ([400, 409, 422].includes(response.status) || recusa403)) {
       const message =
         (code && BUSINESS_MESSAGES[code]) ?? businessMessage(body) ?? 'Não foi possível concluir. Confira os dados e tente de novo.';
@@ -214,6 +238,11 @@ export function portalApiClient({
       temAgenda: bool(body.temAgenda),
       emailContato: clip(body.emailContato ?? body.email, 190),
       nomesEstados: pickNomesEstados(body.nomesEstados),
+      /* Portal v2 (todos opcionais: ausentes = comportamento de antes). */
+      entregaModo: body.entregaModo === 'km' && pickEntregaKm(body.entregaKm) ? 'km' : 'fixa',
+      entregaKm: body.entregaModo === 'km' ? pickEntregaKm(body.entregaKm) : null,
+      aceitaSemCadastro: bool(body.aceitaSemCadastro),
+      formasPagamento: pickFormas(body.formasPagamento),
     };
   }
 
@@ -249,6 +278,8 @@ export function portalApiClient({
       atualizadoEm: clip(p.atualizadoEm, 40),
       total: num(p.total),
       pagamento: clip(p.pagamento, 20),
+      formaPagamento: FORMAS_PAGAMENTO.includes(p.formaPagamento) ? p.formaPagamento : null,
+      trocoPara: num(p.trocoPara) > 0 ? num(p.trocoPara) : null,
       observacao: clip(p.observacao, 600),
       motivoRecusa: clip(p.motivoRecusa, 300),
       previsao: clip(p.previsao, 60),
@@ -260,6 +291,7 @@ export function portalApiClient({
             data: clip(p.entrega.data, 20),
             faixa: clip(p.entrega.faixa, 40),
             taxa: num(p.entrega.taxa),
+            distanciaKm: num(p.entrega.distanciaKm) >= 0 ? num(p.entrega.distanciaKm) : null,
             endereco: cleanJsonish(p.entrega.endereco, 1024),
           }
         : null,
@@ -424,6 +456,18 @@ export function portalApiClient({
       await json('POST', `${seg(slug)}/contas`, { body: conta, business: true });
     },
 
+    /** Portal v2 §3: cotação do frete (a API localiza o endereço; a taxa do pedido é sempre a da API). */
+    async frete(slug, endereco) {
+      const body = await json('POST', `${seg(slug)}/frete`, { body: { endereco }, business: true });
+      const distancia = num(body.distanciaKm);
+      return {
+        modo: body.modo === 'km' ? 'km' : 'fixa',
+        distanciaKm: distancia !== null && distancia >= 0 ? distancia : null,
+        taxa: num(body.taxa) >= 0 ? num(body.taxa) : null,
+        foraDaArea: bool(body.foraDaArea),
+      };
+    },
+
     /** 11. Estado e tabela da conta. */
     async conta(slug, contaId) {
       const body = await json('GET', `${seg(slug)}/contas/${seg(contaId)}`);
@@ -495,6 +539,7 @@ export function portalApiClient({
         referencia: clip(body.referencia, 40),
         estado: clip(body.estado, 20) ?? 'recebido',
         total: num(body.total),
+        taxaEntrega: num(body.entrega?.taxa ?? body.taxaEntrega),
       };
     },
 

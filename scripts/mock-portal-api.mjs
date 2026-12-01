@@ -19,7 +19,7 @@
      POST /__mock/agenda/ocupacao {slug,profissionalId,inicio,fim}  ocupa um horário (como o PDV)
    Agenda (Parte 5, B1 a B4): lojas `barbearia-demo` (preset Barbearia) e `petshop-demo` (preset Pet shop,
    serviços por porte); as demais dão 404 portal_agenda_inactive. Horários em Brasília (-03:00).
-   Lojas prontas: `loja-demo` (fiado ligado, atacado), `so-retirada` (sem entrega,
+   Lojas prontas: `pizzaria-demo` (v2: taxa por km, pedido sem cadastro, Pix/cartão/dinheiro), `loja-demo` (fiado ligado, atacado), `so-retirada` (sem entrega,
    sem fiado), `loja-inativa` (404 portal_inactive) e `cor-ruim` (cores com
    contraste insuficiente, para testar o recálculo) e `loja-fechada` (fechada agora, abre amanhã às 08:00; prazo de cancelar 0).
    ========================================================================= */
@@ -225,8 +225,37 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       logo: null,
       agenda: AGENDA_PET,
     },
+    /* Portal v2: taxa por km, pedido sem cadastro e forma de pagamento (Pix, cartão, dinheiro). */
+    'pizzaria-demo': {
+      ...BASE_LOJA,
+      nomePublico: 'Pizzaria Bella Massa',
+      cores: { primaria: '#c2410c', secundaria: '#ffedd5', fundo: '#ffffff' },
+      pedidoMinimo: 30,
+      mensagemAviso: 'Entregamos em até 50 minutos.',
+      logo: null,
+      entregaModo: 'km',
+      entregaKm: { base: 5, porKm: 1.2, maxKm: 8, lat: -23.55, lon: -46.63 },
+      aceitaSemCadastro: true,
+      formasPagamento: ['pix', 'cartao', 'dinheiro'],
+    },
     'loja-inativa': { inativa: true },
   };
+  /** Distância falsa (e estável) de um endereço: "Inexistente" não acha; "Longe" fica fora da área. */
+  function geo(endereco) {
+    const t = String(endereco ?? '');
+    if (/inexistente/i.test(t)) return null;
+    if (/longe/i.test(t)) return 12.4;
+    let h = 0;
+    for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return Math.round((0.8 + (h % 67) / 10) * 10) / 10;
+  }
+  function cotacao(loja, endereco) {
+    if (loja.entregaModo !== 'km') return { modo: 'fixa', taxa: loja.taxaEntrega, distanciaKm: null, foraDaArea: false };
+    const km = geo(endereco);
+    if (km === null) return null;
+    const k = loja.entregaKm;
+    return { modo: 'km', distanciaKm: km, taxa: round2(k.base + k.porKm * km), foraDaArea: km > k.maxKm };
+  }
   const agendamentos = new Map(); // id -> agendamento
   const idemAg = new Map(); // `${slug}|${key}` -> agendamento
   const ocupacao = []; // {slug, profissionalId, ini, fim} (ms) — o que o PDV publica
@@ -254,6 +283,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       total: p.total,
       entrega: p.entrega,
       pagamento: p.pagamento,
+      formaPagamento: p.formaPagamento ?? null,
+      trocoPara: p.trocoPara ?? null,
       observacao: p.observacao,
       motivoRecusa: p.motivoRecusa ?? null,
       podeCancelar: cancelavel,
@@ -497,7 +528,16 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
         fiadoAtivo: loja.fiadoAtivo,
         emailContato: loja.emailContato,
         temAgenda: Boolean(loja.agenda),
+        ...(loja.entregaModo ? { entregaModo: loja.entregaModo, entregaKm: { base: loja.entregaKm.base, porKm: loja.entregaKm.porKm, maxKm: loja.entregaKm.maxKm } } : {}),
+        ...(loja.aceitaSemCadastro !== undefined ? { aceitaSemCadastro: loja.aceitaSemCadastro } : {}),
+        ...(loja.formasPagamento ? { formasPagamento: loja.formasPagamento } : {}),
       });
+    }
+
+    /* v2 §3. cotação do frete */
+    if (method === 'POST' && parts[0] === 'frete') {
+      const r = cotacao(loja, body.endereco);
+      return r ? json(200, r) : problem(422, 'address_not_found', 'Endereço não encontrado.');
     }
     if (method === 'GET' && parts[0] === 'logo' && loja.logo) return { status: 200, binary: loja.logo, contentType: 'image/png' };
 
@@ -514,6 +554,13 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     /* 10 e 11. contas */
     if (parts[0] === 'contas') {
       if (method === 'POST' && parts.length === 1) {
+        /* v2 §5: convidado só com nome e telefone; nasce "convidado" (varejo), fora da fila de aprovação. */
+        if (body.convidado === true) {
+          if (!loja.aceitaSemCadastro) return problem(403, 'guest_not_allowed', 'A loja não aceita pedido sem cadastro.');
+          if (!String(body.contaId ?? '').startsWith('g-') || !body.nome || !body.telefone) return problem(400, 'invalid_account', 'Dados do convidado incompletos.');
+          contas.set(`${slug}|${body.contaId}`, { ...body, estado: 'convidado', tabela: 'varejo' });
+          return json(201, { estado: 'convidado' });
+        }
         if (!body.contaId || !body.nome || !body.email) return problem(400, 'invalid_account', 'Dados da conta incompletos.');
         contas.set(`${slug}|${body.contaId}`, { ...body, estado: 'pendente', tabela: 'varejo' });
         return json(202, { estado: 'pendente' });
@@ -527,9 +574,11 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     /* 12. catálogo (um único preço) */
     if (method === 'GET' && parts[0] === 'catalogo') {
       const c = contas.get(`${slug}|${query.contaId}`);
-      if (!c) return problem(404, 'account_not_found');
-      const ativa = c.estado === 'ativa';
+      /* Sem contaId: cardápio de varejo, só em loja que aceita pedido sem cadastro (proposta para a API v2). */
+      if (!c && !(query.contaId === undefined && loja.aceitaSemCadastro)) return problem(404, 'account_not_found');
+      const ativa = c?.estado === 'ativa';
       const tabela = ativa ? c.tabela : 'varejo';
+      if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: PRODUTOS.map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: `h-${p.id}` })) });
       return json(200, {
         versao: '7',
         atualizadoEm: loja.catalogoAtualizadoEm,
@@ -618,7 +667,22 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     if (subtotal < loja.pedidoMinimo) return problem(409, 'min_order', 'Abaixo do mínimo.');
     if (body.entrega?.tipo === 'entrega' && !loja.entrega) return problem(409, 'delivery_unavailable');
     if (body.entrega?.tipo === 'retirada' && !loja.retirada) return problem(409, 'pickup_unavailable');
-    const taxa = body.entrega?.tipo === 'entrega' ? loja.taxaEntrega : 0;
+    /* v2 §4: forma de pagamento da loja, troco ≥ total e taxa por km calculada AQUI (nunca a do site). */
+    if (body.formaPagamento !== undefined && loja.formasPagamento && !loja.formasPagamento.includes(body.formaPagamento)) {
+      return problem(409, 'payment_method_unavailable', 'Forma de pagamento indisponível.');
+    }
+    let taxa = body.entrega?.tipo === 'entrega' ? loja.taxaEntrega : 0;
+    let distanciaKm;
+    if (body.entrega?.tipo === 'entrega' && loja.entregaModo === 'km') {
+      const r = cotacao(loja, body.entrega.endereco);
+      if (!r) return problem(422, 'address_not_found', 'Endereço não encontrado.');
+      if (r.foraDaArea) return problem(409, 'out_of_delivery_area', 'Fora da área de entrega.');
+      taxa = r.taxa;
+      distanciaKm = r.distanciaKm;
+    }
+    if (body.trocoPara !== undefined && (body.formaPagamento !== 'dinheiro' || body.trocoPara < round2(subtotal + taxa))) {
+      return problem(400, 'invalid_change', 'Troco inválido.');
+    }
     const pedido = {
       id: randomUUID(),
       slug,
@@ -629,8 +693,10 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       atualizadoMs: now(),
       itens,
       total: round2(subtotal + taxa),
-      entrega: { ...body.entrega, taxa },
+      entrega: { ...body.entrega, taxa, ...(distanciaKm !== undefined ? { distanciaKm } : {}) },
       pagamento: body.pagamento,
+      formaPagamento: body.formaPagamento ?? null,
+      trocoPara: body.trocoPara ?? null,
       observacao: body.observacao ?? '',
       idempotencyKey: body.idempotencyKey,
     };

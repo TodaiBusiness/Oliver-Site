@@ -331,6 +331,10 @@ CREATE TABLE IF NOT EXISTS portal_sessions (
   CONSTRAINT fk_portal_sessions_account FOREIGN KEY (account_id) REFERENCES portal_accounts(id) ON DELETE CASCADE
 );
 
+/* Portal v2: endereços salvos da conta (lista JSON) e sessão "continuar conectado" (60 dias, renovada a cada uso). */
+ALTER TABLE portal_accounts ADD COLUMN IF NOT EXISTS addresses TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE portal_sessions ADD COLUMN IF NOT EXISTS remember SMALLINT NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS ix_portal_sessions_account ON portal_sessions (account_id);
 CREATE INDEX IF NOT EXISTS ix_portal_sessions_expires ON portal_sessions (expires_at);
 

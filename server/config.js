@@ -126,6 +126,13 @@ export const SECURITY = Object.freeze({
   }),
   /** Renovar o `last_seen_at` no máximo uma vez por este intervalo (poupa escrita). */
   SESSION_TOUCH_MS: 60 * 1000,
+  /** "Continuar conectado": 60 dias, renovados a cada uso (o cookie é reenviado com o prazo novo). */
+  SESSION_REMEMBER_MS: 1000 * 60 * 60 * 24 * 60,
+  /** Conta de convidado (pedido sem cadastro): id com prefixo `g-` e e-mail interno que nunca recebe nada. */
+  GUEST_PREFIX: 'g-',
+  GUEST_EMAIL_DOMAIN: 'convidado.invalid',
+  /** Endereços salvos por conta. */
+  ADDRESSES_MAX: 6,
 
   /* Bloqueio por tentativas de login: por (e-mail + IP), não pela conta inteira
      (senão qualquer um negaria o login de terceiros). Depois de
@@ -170,6 +177,13 @@ export const PORTAL = Object.freeze({
   SESSION_TTL_MS: 1000 * 60 * 60 * 24 * 30,
   SESSION_IDLE_MS: 1000 * 60 * 60 * 24 * 7,
   SESSION_TOUCH_MS: 60 * 1000,
+  /** "Continuar conectado": 60 dias, renovados a cada uso (o cookie é reenviado com o prazo novo). */
+  SESSION_REMEMBER_MS: 1000 * 60 * 60 * 24 * 60,
+  /** Conta de convidado (pedido sem cadastro): id com prefixo `g-` e e-mail interno que nunca recebe nada. */
+  GUEST_PREFIX: 'g-',
+  GUEST_EMAIL_DOMAIN: 'convidado.invalid',
+  /** Endereços salvos por conta. */
+  ADDRESSES_MAX: 6,
   RESET_TTL_MS: 1000 * 60 * 30,
   /** Corpo máximo das rotas do portal (pedido com muitos itens). */
   MAX_BODY_BYTES: 32 * 1024,
