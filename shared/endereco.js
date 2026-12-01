@@ -107,3 +107,27 @@ export function comporEndereco(partes) {
 export function enderecoInteiro(e) {
   return Boolean(e && cepValido(e.cep) && limpo(e.rua) && limpo(e.numero) && limpo(e.bairro) && ufValida(e.uf) && limpo(e.cidade));
 }
+
+/** As partes do endereço, na ordem do formulário (é também o formato que o servidor e a API leem). */
+export const PARTES_ENDERECO = ['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+
+/** Só as partes conhecidas, em texto aparado (o servidor limpa de novo: CEP só com números, UF em maiúscula). */
+export const partesDoEndereco = (e) => Object.fromEntries(PARTES_ENDERECO.map((k) => [k, limpo(e?.[k])]));
+
+/** Alguma parte preenchida? (UF e cidade contam: o CEP as preenche sozinho.) */
+export const enderecoIniciado = (e) => PARTES_ENDERECO.some((k) => limpo(e?.[k]));
+
+/**
+ * O que falta para o endereço valer, com chaves no formato do servidor ("endereco.rua") e mensagens
+ * que dizem o que fazer. Pede o mesmo que o finalizar: CEP, rua, número, bairro, UF e cidade.
+ */
+export function errosEndereco(e) {
+  const erros = {};
+  if (!cepValido(e?.cep)) erros['endereco.cep'] = limpo(e?.cep) ? 'O CEP tem 8 números.' : 'Informe o CEP.';
+  if (!limpo(e?.rua)) erros['endereco.rua'] = 'Informe a rua.';
+  if (!limpo(e?.numero)) erros['endereco.numero'] = 'Informe o número ou s/n.';
+  if (!limpo(e?.bairro)) erros['endereco.bairro'] = 'Informe o bairro.';
+  if (!ufValida(e?.uf)) erros['endereco.uf'] = 'Escolha a UF.';
+  else if (!limpo(e?.cidade)) erros['endereco.cidade'] = 'Escolha a cidade.';
+  return erros;
+}
