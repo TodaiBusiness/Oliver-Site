@@ -72,22 +72,30 @@ export function PortalProvider({ slug, children }) {
   }, [slug]);
 
   /* ----------------------------------------------------------- catálogo */
+  /* Com sessão: o catálogo da conta (a tabela dela). Sem sessão, em loja que aceita pedido sem cadastro: o cardápio de
+     varejo (se a API souber servir); se não houver, `locked` e a tela pede nome e WhatsApp (ou login) antes dos preços. */
+  const signedIn = session.status === 'in';
+  const aceitaConvidado = Boolean(loja.data?.aceitaSemCadastro);
   const loadCatalog = useCallback(
     async ({ force = false } = {}) => {
       if (catalogRequest.current) return catalogRequest.current;
       if (!force && catalog.status === 'ready') return catalog.data;
+      if (!signedIn && !aceitaConvidado) {
+        setCatalog({ status: 'locked', data: null, error: null });
+        return null;
+      }
       setCatalog((c) => ({ ...c, status: c.data ? 'ready' : 'loading', error: null }));
       const minha = geracao.current;
-      const request = api
-        .catalogo()
+      const request = (signedIn ? api.catalogo() : api.cardapio())
         .then((data) => {
           if (minha !== geracao.current) return null;
-          setCatalog({ status: 'ready', data, error: null });
+          setCatalog({ status: 'ready', data, error: null, publico: !signedIn });
           return data;
         })
         .catch((error) => {
           if (minha !== geracao.current) return null;
-          setCatalog((c) => ({ status: 'error', data: c.data, error }));
+          if (!signedIn && (error.status === 404 || error.status === 401)) setCatalog({ status: 'locked', data: null, error: null });
+          else setCatalog((c) => ({ status: 'error', data: c.data, error }));
           return null;
         })
         .finally(() => {
@@ -96,8 +104,15 @@ export function PortalProvider({ slug, children }) {
       catalogRequest.current = request;
       return request;
     },
-    [api, catalog.status, catalog.data]
+    [api, catalog.status, catalog.data, signedIn, aceitaConvidado]
   );
+
+  /* Entrou, saiu ou virou convidado: o preço pode mudar (tabela da conta). */
+  const resetCatalog = useCallback(() => {
+    geracao.current += 1;
+    catalogRequest.current = null;
+    setCatalog({ status: 'idle', data: null, error: null });
+  }, []);
 
   /* ----------------------------------------------------------- carrinho */
   useEffect(() => {
@@ -145,9 +160,21 @@ export function PortalProvider({ slug, children }) {
     async (credentials) => {
       await api.login(credentials);
       setFlash(null);
+      resetCatalog();
       await refreshSession();
     },
-    [api, refreshSession]
+    [api, refreshSession, resetCatalog]
+  );
+
+  /** Pedido sem cadastro: cria a conta de convidado (sessão neste aparelho) e recarrega o catálogo com a conta. */
+  const startGuest = useCallback(
+    async (dados) => {
+      await api.convidado({ ...dados, acceptPrivacy: true, remember: true });
+      setFlash(null);
+      resetCatalog();
+      await refreshSession();
+    },
+    [api, refreshSession, resetCatalog]
   );
 
   const signOut = useCallback(async () => {
@@ -169,7 +196,9 @@ export function PortalProvider({ slug, children }) {
       api,
       loja,
       session,
-      signedIn: session.status === 'in',
+      signedIn,
+      isGuest: signedIn && Boolean(session.account?.convidado),
+      aceitaConvidado,
       catalog,
       loadCatalog,
       productOf,
@@ -182,14 +211,16 @@ export function PortalProvider({ slug, children }) {
       clearCart,
       replaceCart,
       signIn,
+      startGuest,
       signOut,
       refreshSession,
+      setAccount: (account) => setSession((s) => ({ ...s, account: { ...s.account, ...account } })),
       reloadLoja: loadLoja,
       flash,
       clearFlash: () => setFlash(null),
       path: (sub = '') => `/l/${slug}${sub ? `/${sub}` : ''}`,
     }),
-    [slug, api, loja, session, catalog, loadCatalog, productOf, cart, setQty, addItem, setNote, removeItem, clearCart, replaceCart, signIn, signOut, refreshSession, loadLoja, flash]
+    [slug, api, loja, session, signedIn, aceitaConvidado, catalog, loadCatalog, productOf, cart, setQty, addItem, setNote, removeItem, clearCart, replaceCart, signIn, startGuest, signOut, refreshSession, loadLoja, flash]
   );
 
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;

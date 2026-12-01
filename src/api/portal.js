@@ -9,6 +9,9 @@ import { ApiError } from './client.js';
 
 export const PORTAL_SESSION_EXPIRED = 'todai:portal-session-expired';
 
+/* Rotas públicas: um 401 nelas nunca quer dizer "sua sessão caiu". */
+const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado']);
+
 async function request(slug, method, path, body) {
   let response;
   try {
@@ -37,7 +40,7 @@ async function request(slug, method, path, body) {
 
   if (!response.ok) {
     /* 401 em rota que exige sessão: a sessão caiu (inatividade, troca de senha). Login errado também é 401, mas aí a pessoa já está na tela de entrada. */
-    if (response.status === 401 && !path.startsWith('/login') && path !== '/me') {
+    if (response.status === 401 && !path.startsWith('/login') && path !== '/me' && !PUBLIC_PATHS.has(path)) {
       window.dispatchEvent(new CustomEvent(PORTAL_SESSION_EXPIRED, { detail: { slug } }));
     }
     throw new ApiError(
@@ -62,6 +65,12 @@ export function portalApi(slug) {
     forgot: (email) => post('/forgot', { email }),
     reset: (body) => post('/reset', body),
     catalogo: () => get('/catalogo'),
+    /* Portal v2 */
+    cardapio: () => get('/cardapio'),
+    frete: (endereco) => post('/frete', { endereco }),
+    convidado: (body) => post('/convidado', body),
+    criarSenha: (body) => post('/conta/senha', body),
+    salvarEnderecos: (enderecos) => post('/enderecos', { enderecos }),
     pedidos: () => get('/pedidos'),
     pedido: (id) => get(`/pedidos/${encodeURIComponent(id)}`),
     criarPedido: (body) => post('/pedidos', body),
