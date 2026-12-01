@@ -52,6 +52,7 @@ import { passwordResetService } from './services/passwordReset.js';
 import { maintenanceService } from './services/maintenance.js';
 import { portalApiClient } from './services/portalApi.js';
 import { portalService } from './services/portal.js';
+import { cepService, isCep } from './services/cep.js';
 import { createMailer } from './services/mailer.js';
 import { registrationAlertService } from './services/registrationAlert.js';
 import {
@@ -75,6 +76,9 @@ const JSON_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
+/** Partes do endereço que o portal aceita (o resto do corpo é descartado). */
+const ADDRESS_FIELDS = ['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+
 /** Métodos que alteram estado — só eles precisam de checagem de origem. */
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -93,6 +97,10 @@ const FORGOT_MAX_PER_IP = 5;
 const FORGOT_MAX_PER_EMAIL = 3;
 const FORGOT_EMAIL_WINDOW_MS = 60 * 60 * 1000;
 const RESET_MAX_PER_IP = 10;
+/* Consulta de CEP do formulário de endereço: quem digita faz poucas por pedido.
+   Teto por IP para ninguém usar o site como proxy grátis de ViaCEP/BrasilAPI. */
+const CEP_WINDOW_MS = 10 * 60 * 1000;
+const CEP_MAX_PER_IP = 60;
 
 /* Coleta de visitas: uma por página aberta. 30 por minuto por IP cobre quem
    navega rápido (uma página a cada 2 s, sustentado); o teto diário de 1500 por
@@ -174,6 +182,8 @@ export function createApp(
     subscribeQuote = subscribeQuoteService(),
     portalApi = portalApiClient(),
     portalOptions = {},
+    cep = cepService(),
+    cepMaxPerIp = CEP_MAX_PER_IP,
     account = accountService(),
     mailer = createMailer(),
     registrationAlert = registrationAlertService(),
@@ -475,11 +485,32 @@ export function createApp(
     return { status: 201, body: { account: result.account }, cookies: [sessionCookie(params.slug, result)] };
   });
 
-  /* Cotação do frete (contrato v2 §3): pública, com o teto das escritas. */
-  router.post('/api/portal/:slug/frete', async ({ params, body, headers, remoteAddress }) => ({
-    status: 200,
-    body: await portal.frete(params.slug, pick(body, ['endereco']), { ip: portalIp(headers, remoteAddress), headers }),
-  }));
+  /* Cotação do frete (contrato v2 §3): pública, com o teto das escritas. `enderecoPartes` vai junto para a API localizar melhor. */
+  router.post('/api/portal/:slug/frete', async ({ params, body, headers, remoteAddress }) => {
+    const input = pick(body, ['endereco', 'enderecoPartes']);
+    if (input.enderecoPartes && typeof input.enderecoPartes === 'object') input.enderecoPartes = pick(input.enderecoPartes, ADDRESS_FIELDS);
+    return { status: 200, body: await portal.frete(params.slug, input, { ip: portalIp(headers, remoteAddress), headers }) };
+  });
+
+  /* CEP do formulário de endereço: este servidor consulta ViaCEP (e BrasilAPI se cair); o navegador
+     nunca fala com terceiros (a CSP continua só com a própria origem). Pública, leitura, teto por IP. */
+  const cepLimiter = createRateLimiter({ max: cepMaxPerIp, windowMs: CEP_WINDOW_MS });
+  router.get('/api/cep/:cep', async ({ params, headers, remoteAddress }) => {
+    if (!isCep(params.cep)) {
+      return { status: 400, body: { error: 'cep_invalid', code: 'cep_invalid', message: 'O CEP precisa ter 8 números.' } };
+    }
+    if (!cepLimiter.hit(portalIp(headers, remoteAddress))) {
+      throw tooManyRequests('Muitas consultas de CEP. Aguarde alguns minutos ou preencha o endereço.');
+    }
+    let found;
+    try {
+      found = await cep.lookup(params.cep);
+    } catch {
+      return { status: 503, body: { error: 'cep_unavailable', code: 'cep_unavailable', message: 'Não deu para consultar o CEP agora.' } };
+    }
+    if (!found) return { status: 404, body: { error: 'cep_not_found', code: 'cep_not_found', message: 'CEP não encontrado.' } };
+    return { status: 200, body: found };
+  });
 
   /* Cardápio com preço de varejo sem conta: só loja que aceita pedido sem cadastro (e se a API responder sem contaId). */
   router.get('/api/portal/:slug/cardapio', async ({ params, headers, remoteAddress }) => ({
@@ -499,7 +530,7 @@ export function createApp(
     if (Array.isArray(input.enderecos)) {
       input.enderecos = input.enderecos
         .slice(0, 20)
-        .map((e) => pick(e && typeof e === 'object' ? e : {}, ['apelido', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep']));
+        .map((e) => pick(e && typeof e === 'object' ? e : {}, ['apelido', ...ADDRESS_FIELDS]));
     }
     return { status: 200, body: await portal.saveAddresses(request.params.slug, account, input, { headers: request.headers }) };
   }));
@@ -541,7 +572,10 @@ export function createApp(
     const account = await portalAccount(request);
     const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'formaPagamento', 'trocoPara', 'observacao', 'idempotencyKey']);
     if (input.entrega && typeof input.entrega === 'object') {
-      input.entrega = pick(input.entrega, ['tipo', 'endereco', 'data', 'faixa']);
+      input.entrega = pick(input.entrega, ['tipo', 'endereco', 'enderecoPartes', 'data', 'faixa']);
+      if (input.entrega.enderecoPartes && typeof input.entrega.enderecoPartes === 'object') {
+        input.entrega.enderecoPartes = pick(input.entrega.enderecoPartes, ADDRESS_FIELDS);
+      }
     }
     if (Array.isArray(input.itens)) input.itens = input.itens.map((item) => pick(item, ['produtoId', 'quantidade']));
     const pedido = await portal.createOrder(request.params.slug, account, input, { headers: request.headers });

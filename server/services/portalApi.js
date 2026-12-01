@@ -457,14 +457,16 @@ export function portalApiClient({
     },
 
     /** Portal v2 §3: cotação do frete (a API localiza o endereço; a taxa do pedido é sempre a da API). */
-    async frete(slug, endereco) {
-      const body = await json('POST', `${seg(slug)}/frete`, { body: { endereco }, business: true });
+    async frete(slug, endereco, enderecoPartes = null) {
+      const body = await json('POST', `${seg(slug)}/frete`, { body: { endereco, ...(enderecoPartes ? { enderecoPartes } : {}) }, business: true });
       const distancia = num(body.distanciaKm);
       return {
         modo: body.modo === 'km' ? 'km' : 'fixa',
         distanciaKm: distancia !== null && distancia >= 0 ? distancia : null,
         taxa: num(body.taxa) >= 0 ? num(body.taxa) : null,
         foraDaArea: bool(body.foraDaArea),
+        /* API nova: true quando localizou só pelo bairro (sem o número). API antiga não manda: false. */
+        aproximado: bool(body.aproximado),
       };
     },
 

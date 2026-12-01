@@ -134,7 +134,10 @@ test('frete: repassa a cotação da API sem exigir login; endereço não achado 
     assert.equal(ok.body.foraDaArea, false);
     const chamada = backend.calls.findLast((c) => c.path.endsWith('/frete'));
     assert.equal(chamada.method, 'POST');
-    assert.equal(chamada.body.endereco, 'Rua das Flores, 120 - Centro - São Paulo/SP - CEP 01000000');
+    assert.equal(chamada.body.endereco, 'Rua das Flores, 120, Centro, São Paulo - SP, 01000-000');
+    /* Tela antiga (objeto em `endereco`): as partes já limpas vão junto. */
+    assert.equal(chamada.body.enderecoPartes.cep, '01000000');
+    assert.equal(ok.body.aproximado, false);
 
     const texto = await portal(app, 'POST', SLUG, '/frete', { body: { endereco: 'Rua Y, 45, Bairro, Cidade - UF' } });
     assert.equal(texto.status, 200);
@@ -156,7 +159,56 @@ test('frete: repassa a cotação da API sem exigir login; endereço não achado 
 
     /* Loja de taxa fixa: a API responde o modo fixo, sem localizar. */
     const fixa = await portal(app, 'POST', 'loja-demo', '/frete', { body: { endereco: endereco() } });
-    assert.deepEqual(fixa.body, { modo: 'fixa', distanciaKm: null, taxa: 6, foraDaArea: false });
+    assert.deepEqual(fixa.body, { modo: 'fixa', distanciaKm: null, taxa: 6, foraDaArea: false, aproximado: false });
+  } finally {
+    close();
+  }
+});
+
+test('frete: tela nova manda texto + enderecoPartes; o servidor recompõe o texto, repassa as partes e devolve "aproximado"', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    const partes = { cep: '01001-000', rua: 'Praça da Sé', numero: '100', complemento: 'apto 3', bairro: 'Sé', cidade: 'São Paulo', uf: 'sp', lixo: 'x' };
+    const ok = await portal(app, 'POST', SLUG, '/frete', { body: { endereco: 'texto que o navegador montou', enderecoPartes: partes } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.aproximado, false);
+    const chamada = backend.calls.findLast((c) => c.path.endsWith('/frete')).body;
+    assert.equal(chamada.endereco, 'Praça da Sé, 100 - apto 3, Sé, São Paulo - SP, 01001-000');
+    assert.deepEqual(chamada.enderecoPartes, { cep: '01001000', rua: 'Praça da Sé', numero: '100', complemento: 'apto 3', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP' });
+
+    /* Sem número (s/n): a API acha só o bairro e avisa. */
+    const sn = await portal(app, 'POST', SLUG, '/frete', { body: { endereco: 'x', enderecoPartes: { ...partes, numero: 's/n' } } });
+    assert.equal(sn.status, 200);
+    assert.equal(sn.body.aproximado, true);
+
+    const ufRuim = await portal(app, 'POST', SLUG, '/frete', { body: { enderecoPartes: { ...partes, uf: 'XX' } } });
+    assert.equal(ufRuim.status, 400);
+    assert.ok(ufRuim.body.details['endereco.uf']);
+  } finally {
+    close();
+  }
+});
+
+test('pedido: entrega.enderecoPartes vai à API junto do texto; endereço completado substitui o antigo salvo', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    const { token } = await cadastrarEEntrar(app);
+    const antigo = { rua: 'Rua das Flores', numero: '120', bairro: 'Centro', cidade: 'Sao Paulo' };
+    await portal(app, 'POST', SLUG, '/enderecos', { token, body: { enderecos: [antigo] } });
+    const partes = { cep: '01000000', rua: 'Rua das Flores', numero: '120', complemento: '', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' };
+    const r = await portal(app, 'POST', SLUG, '/pedidos', {
+      token,
+      body: pedido({ entrega: { ...pedido().entrega, endereco: 'Rua das Flores, 120, Centro, São Paulo - SP, 01000-000', enderecoPartes: partes } }),
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const enviado = backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/pedidos')).body;
+    assert.equal(enviado.entrega.endereco, 'Rua das Flores, 120, Centro, São Paulo - SP, 01000-000');
+    assert.deepEqual(enviado.entrega.enderecoPartes, partes);
+
+    const me = await portal(app, 'GET', SLUG, '/me', { token });
+    assert.equal(me.body.account.enderecos.length, 1, 'o antigo (sem CEP/UF) deu lugar ao completo');
+    assert.equal(me.body.account.enderecos[0].uf, 'SP');
+    assert.equal(me.body.account.enderecos[0].cep, '01000000');
   } finally {
     close();
   }
