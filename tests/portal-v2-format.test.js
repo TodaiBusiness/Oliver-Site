@@ -48,3 +48,30 @@ test('etapa "pronto": "Saiu para entrega" na entrega, "Pronto para retirar" na r
   assert.equal(rotuloEtapa('em_preparo', 'entrega'), 'No forno');
   definirNomesEstados(null);
 });
+
+test('cadastro: corpo com as sete partes do endereço; estabelecimento sempre completa, cliente em branco ou completo', async () => {
+  const { corpoCadastro, errosEnderecoCadastro } = await import('../src/pages/portal/format.js');
+  const form = { type: 'revenda', name: 'Ana', email: ' ana@x.com ', phone: '11999990000', business: 'Bar', document: ' ', password: 'segredo1234', accept: true };
+  const partes = { cep: '01001-000', rua: ' Praça da Sé ', numero: '100', complemento: '', bairro: 'Sé', uf: 'SP', cidade: 'São Paulo', apelido: 'x' };
+  assert.deepEqual(corpoCadastro(form, partes), {
+    type: 'revenda',
+    name: 'Ana',
+    email: 'ana@x.com',
+    phone: '11999990000',
+    password: 'segredo1234',
+    business: 'Bar',
+    address: { cep: '01001-000', rua: 'Praça da Sé', numero: '100', complemento: '', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP' },
+    acceptPrivacy: true,
+  });
+  const cliente = corpoCadastro({ ...form, type: 'consumidor' }, {});
+  assert.equal(cliente.business, undefined);
+  assert.deepEqual(cliente.address, { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
+
+  assert.deepEqual(errosEnderecoCadastro(partes, true), {});
+  assert.deepEqual(errosEnderecoCadastro({}, false), {}, 'cliente pode deixar em branco');
+  assert.deepEqual(Object.keys(errosEnderecoCadastro({}, true)).sort(), ['endereco.bairro', 'endereco.cep', 'endereco.numero', 'endereco.rua', 'endereco.uf']);
+  const metade = errosEnderecoCadastro({ cep: '0100', rua: 'Rua A' }, false);
+  assert.equal(metade['endereco.cep'], 'O CEP tem 8 números.');
+  assert.equal(metade['endereco.numero'], 'Informe o número ou s/n.');
+  assert.equal(errosEnderecoCadastro({ ...partes, cidade: '' }, true)['endereco.cidade'], 'Escolha a cidade.');
+});

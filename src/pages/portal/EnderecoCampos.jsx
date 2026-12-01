@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buscarCep } from '../../api/portal.js';
-import { UFS, acharCidade, cepValido, mascaraCep, ufValida } from '../../../shared/endereco.js';
+import { UFS, acharCidade, cepValido, errosEndereco, mascaraCep, ufValida } from '../../../shared/endereco.js';
 import { Field, describedBy } from './ui.jsx';
 
 /* =========================================================================
@@ -11,6 +11,9 @@ import { Field, describedBy } from './ui.jsx';
    · UF numa lista das 27; cidade numa lista só das cidades da UF (IBGE), que
      chega por import dinâmico: o cardápio não carrega esse arquivo.
    · `onChange` recebe um atualizador (como o setState do React).
+   · Finalizar e endereços da conta: tudo obrigatório e o título fica só para
+     leitor de tela. Cadastro: `legendaVisivel` mostra o título e, para quem
+     não é estabelecimento, `obrigatorio={false}` deixa o endereço opcional.
    ========================================================================= */
 
 export const ENDERECO_VAZIO = { cep: '', rua: '', numero: '', complemento: '', bairro: '', uf: '', cidade: '' };
@@ -24,16 +27,7 @@ export const partesDe = (e) => ({
 });
 
 /** O que falta para o endereço valer (chaves no formato do servidor: "endereco.rua"). */
-export function errosEndereco(e) {
-  const erros = {};
-  if (!cepValido(e?.cep)) erros['endereco.cep'] = e?.cep?.trim() ? 'O CEP tem 8 números.' : 'Informe o CEP.';
-  if (!e?.rua?.trim()) erros['endereco.rua'] = 'Informe a rua.';
-  if (!e?.numero?.trim()) erros['endereco.numero'] = 'Informe o número ou s/n.';
-  if (!e?.bairro?.trim()) erros['endereco.bairro'] = 'Informe o bairro.';
-  if (!ufValida(e?.uf)) erros['endereco.uf'] = 'Escolha a UF.';
-  else if (!e?.cidade?.trim()) erros['endereco.cidade'] = 'Escolha a cidade.';
-  return erros;
-}
+export { errosEndereco };
 
 /* Lista do IBGE: carregada uma vez, na primeira vez que um formulário de endereço aparece. */
 let carga = null;
@@ -65,7 +59,16 @@ const MENSAGEM_CEP = {
   erro: 'Não deu para consultar o CEP agora. Preencha o endereço.',
 };
 
-export default function EnderecoCampos({ id, value, onChange, erro = () => undefined, legend = 'Endereço de entrega' }) {
+export default function EnderecoCampos({
+  id,
+  value,
+  onChange,
+  erro = () => undefined,
+  legend = 'Endereço de entrega',
+  legendaVisivel = false,
+  obrigatorio = true,
+  children = null,
+}) {
   const municipios = useMunicipios();
   const [cepStatus, setCepStatus] = useState('idle');
   const consultado = useRef(cepValido(value.cep));
@@ -167,7 +170,8 @@ export default function EnderecoCampos({ id, value, onChange, erro = () => undef
 
   return (
     <fieldset className="p-fieldset pv-fieldset pv-end">
-      <legend className="sr-only">{legend}</legend>
+      <legend className={legendaVisivel ? 'p-legend pv-end__legend' : 'sr-only'}>{legend}</legend>
+      {children}
       <div className="pv-end__grid">
         <Field id={ids.cep} label="CEP" error={c.cep.error} className="pv-end__cep">
           <input
@@ -179,7 +183,7 @@ export default function EnderecoCampos({ id, value, onChange, erro = () => undef
             autoComplete="postal-code"
             placeholder="00000-000"
             maxLength={9}
-            required
+            required={obrigatorio}
             aria-busy={cepStatus === 'buscando' || undefined}
             {...c.cep.aria}
             aria-describedby={[c.cep.aria['aria-describedby'], `${ids.cep}-status`].filter(Boolean).join(' ')}
@@ -189,19 +193,19 @@ export default function EnderecoCampos({ id, value, onChange, erro = () => undef
           {msgCep}
         </p>
         <Field id={ids.rua} label="Rua" error={c.rua.error} className="pv-end__rua">
-          <input id={ids.rua} ref={ruaRef} className="p-input" value={value.rua} onChange={set('rua')} autoComplete="address-line1" maxLength={120} required {...c.rua.aria} />
+          <input id={ids.rua} ref={ruaRef} className="p-input" value={value.rua} onChange={set('rua')} autoComplete="address-line1" maxLength={120} required={obrigatorio} {...c.rua.aria} />
         </Field>
         <Field id={ids.numero} label="Número" error={c.numero.error} className="pv-end__num">
-          <input id={ids.numero} ref={numeroRef} className="p-input" value={value.numero} onChange={set('numero')} maxLength={20} required autoComplete="off" {...c.numero.aria} />
+          <input id={ids.numero} ref={numeroRef} className="p-input" value={value.numero} onChange={set('numero')} maxLength={20} required={obrigatorio} autoComplete="off" {...c.numero.aria} />
         </Field>
         <Field id={ids.complemento} label="Complemento" optional className="pv-end__comp">
           <input id={ids.complemento} className="p-input" value={value.complemento} onChange={set('complemento')} autoComplete="address-line2" maxLength={80} />
         </Field>
         <Field id={ids.bairro} label="Bairro" error={c.bairro.error} className="pv-end__bairro">
-          <input id={ids.bairro} className="p-input" value={value.bairro} onChange={set('bairro')} autoComplete="address-level3" maxLength={80} required {...c.bairro.aria} />
+          <input id={ids.bairro} className="p-input" value={value.bairro} onChange={set('bairro')} autoComplete="address-level3" maxLength={80} required={obrigatorio} {...c.bairro.aria} />
         </Field>
         <Field id={ids.uf} label="UF" error={c.uf.error} className="pv-end__uf">
-          <select id={ids.uf} className="p-input" value={value.uf} onChange={mudarUf} autoComplete="address-level1" required {...c.uf.aria}>
+          <select id={ids.uf} className="p-input" value={value.uf} onChange={mudarUf} autoComplete="address-level1" required={obrigatorio} {...c.uf.aria}>
             <option value="">Escolha</option>
             {UFS.map((u) => (
               <option key={u.sigla} value={u.sigla}>
@@ -212,7 +216,7 @@ export default function EnderecoCampos({ id, value, onChange, erro = () => undef
         </Field>
         <Field id={ids.cidade} label="Cidade" error={c.cidade.error} className="pv-end__cidade">
           {municipios.status === 'erro' ? (
-            <input id={ids.cidade} className="p-input" value={value.cidade} onChange={set('cidade')} autoComplete="address-level2" maxLength={80} required {...c.cidade.aria} />
+            <input id={ids.cidade} className="p-input" value={value.cidade} onChange={set('cidade')} autoComplete="address-level2" maxLength={80} required={obrigatorio} {...c.cidade.aria} />
           ) : (
             <select
               id={ids.cidade}
@@ -220,7 +224,7 @@ export default function EnderecoCampos({ id, value, onChange, erro = () => undef
               value={listaDaUf?.includes(value.cidade) ? value.cidade : ''}
               onChange={set('cidade')}
               autoComplete="address-level2"
-              required
+              required={obrigatorio}
               disabled={!listaDaUf}
               {...c.cidade.aria}
             >

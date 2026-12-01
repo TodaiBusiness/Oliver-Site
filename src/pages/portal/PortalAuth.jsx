@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
 import { Field, Notice, PageTitle, describedBy } from './ui.jsx';
+import EnderecoCampos, { ENDERECO_VAZIO } from './EnderecoCampos.jsx';
+import { corpoCadastro, errosEnderecoCadastro } from './format.js';
 
 /* Telas de entrada do portal: entrar, criar conta, esqueci a senha e redefinir. */
 
@@ -33,10 +35,11 @@ function useFormErrors() {
   const [error, setError] = useState(null);
   const [fields, setFields] = useState({});
   const summary = useRef(null);
-  const fail = (e) => {
+  /* O foco vai ao resumo do erro; ou, quando a tela já sabe qual campo corrigir, direto a ele. */
+  const fail = (e, focusId = null) => {
     setError(e?.message ?? 'Algo deu errado. Tente de novo.');
     setFields(e?.details && typeof e.details === 'object' ? e.details : {});
-    setTimeout(() => summary.current?.focus(), 0);
+    setTimeout(() => (focusId ? document.getElementById(focusId) : summary.current)?.focus(), 0);
   };
   const clear = () => {
     setError(null);
@@ -162,20 +165,24 @@ const VAZIO = {
   business: '',
   document: '',
   password: '',
-  rua: '',
-  numero: '',
-  complemento: '',
-  bairro: '',
-  cidade: '',
-  uf: '',
-  cep: '',
   accept: false,
+};
+
+/* Ids dos campos do endereço (EnderecoCampos com id="p-end"), para levar o foco ao primeiro que falta. */
+const ID_DO_CAMPO = {
+  'endereco.cep': 'p-end-cep',
+  'endereco.rua': 'p-end-rua',
+  'endereco.numero': 'p-end-num',
+  'endereco.bairro': 'p-end-bairro',
+  'endereco.uf': 'p-end-uf',
+  'endereco.cidade': 'p-end-cidade',
 };
 
 export function PortalRegister() {
   const { api, signedIn, path } = usePortal();
   const navigate = useNavigate();
   const [form, setForm] = useState(VAZIO);
+  const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
   const [sending, setSending] = useState(false);
   const errors = useFormErrors();
   const revenda = form.type === 'revenda';
@@ -189,19 +196,18 @@ export function PortalRegister() {
   const submit = async (event) => {
     event.preventDefault();
     errors.clear();
+    /* O navegador já conferiu os outros campos; o endereço tem regra própria (completo ou, para cliente, em branco). */
+    const faltas = errosEnderecoCadastro(endereco, revenda);
+    if (Object.keys(faltas).length) {
+      errors.fail({
+        message: revenda ? 'Complete o endereço do estabelecimento nos campos marcados.' : 'Complete o endereço nos campos marcados ou deixe todos em branco.',
+        details: faltas,
+      }, ID_DO_CAMPO[Object.keys(faltas)[0]]);
+      return;
+    }
     setSending(true);
     try {
-      await api.register({
-        type: form.type,
-        name: form.name,
-        email: form.email.trim(),
-        phone: form.phone,
-        password: form.password,
-        ...(revenda ? { business: form.business } : {}),
-        ...(form.document.trim() ? { document: form.document } : {}),
-        address: { rua: form.rua, numero: form.numero, complemento: form.complemento, bairro: form.bairro, cidade: form.cidade, uf: form.uf, cep: form.cep },
-        acceptPrivacy: form.accept,
-      });
+      await api.register(corpoCadastro(form, endereco));
       navigate(path('entrar'), { state: { registered: true, email: form.email.trim() }, replace: true });
     } catch (e) {
       errors.fail(e);
@@ -255,36 +261,27 @@ export function PortalRegister() {
           <PasswordInput id="p-senha" value={form.password} onChange={set('password')} autoComplete="new-password" invalid={!!err('password')} describedby={aria('p-senha', 'password', true)} />
         </Field>
 
-        <fieldset className="p-fieldset">
-          <legend className="p-legend">{revenda ? 'Endereço de entrega' : 'Endereço de entrega (opcional)'}</legend>
-          <div className="p-grid2">
-            <Field id="p-rua" label="Rua" error={err('endereco.rua')}>
-              <input id="p-rua" className="p-input" value={form.rua} onChange={set('rua')} autoComplete="address-line1" required={revenda} maxLength={120} aria-invalid={!!err('endereco.rua') || undefined} aria-describedby={aria('p-rua', 'endereco.rua')} />
-            </Field>
-            <Field id="p-num" label="Número" error={err('endereco.numero')}>
-              <input id="p-num" className="p-input" value={form.numero} onChange={set('numero')} required={revenda} maxLength={20} aria-invalid={!!err('endereco.numero') || undefined} aria-describedby={aria('p-num', 'endereco.numero')} />
-            </Field>
-          </div>
-          <Field id="p-compl" label="Complemento" optional>
-            <input id="p-compl" className="p-input" value={form.complemento} onChange={set('complemento')} autoComplete="address-line2" maxLength={80} />
-          </Field>
-          <div className="p-grid2">
-            <Field id="p-bairro" label="Bairro" error={err('endereco.bairro')}>
-              <input id="p-bairro" className="p-input" value={form.bairro} onChange={set('bairro')} required={revenda} maxLength={80} aria-invalid={!!err('endereco.bairro') || undefined} aria-describedby={aria('p-bairro', 'endereco.bairro')} />
-            </Field>
-            <Field id="p-cidade" label="Cidade" error={err('endereco.cidade')}>
-              <input id="p-cidade" className="p-input" value={form.cidade} onChange={set('cidade')} autoComplete="address-level2" required={revenda} maxLength={80} aria-invalid={!!err('endereco.cidade') || undefined} aria-describedby={aria('p-cidade', 'endereco.cidade')} />
-            </Field>
-          </div>
-          <div className="p-grid2">
-            <Field id="p-uf" label="Estado (sigla)" error={err('endereco.uf')}>
-              <input id="p-uf" className="p-input" value={form.uf} onChange={set('uf')} maxLength={2} autoCapitalize="characters" autoComplete="address-level1" aria-invalid={!!err('endereco.uf') || undefined} aria-describedby={aria('p-uf', 'endereco.uf')} />
-            </Field>
-            <Field id="p-cep" label="CEP" optional error={err('endereco.cep')}>
-              <input id="p-cep" className="p-input" value={form.cep} onChange={set('cep')} inputMode="numeric" autoComplete="postal-code" maxLength={9} aria-invalid={!!err('endereco.cep') || undefined} aria-describedby={aria('p-cep', 'endereco.cep')} />
-            </Field>
-          </div>
-        </fieldset>
+        <EnderecoCampos
+          id="p-end"
+          value={endereco}
+          onChange={setEndereco}
+          erro={err}
+          legend={
+            revenda ? (
+              'Endereço do estabelecimento'
+            ) : (
+              <>
+                Endereço de entrega<span className="p-field__optional"> (opcional)</span>
+              </>
+            )
+          }
+          legendaVisivel
+          obrigatorio={revenda}
+        >
+          <p className="p-field__hint pv-end__intro">
+            Digite o CEP e preenchemos rua, bairro, UF e cidade.
+          </p>
+        </EnderecoCampos>
 
         <div className={`p-field${err('acceptPrivacy') ? ' p-field--error' : ''}`}>
           <label className="p-check">

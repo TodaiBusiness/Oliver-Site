@@ -1952,3 +1952,12 @@ dl.pv-summary > div {
     display: none;
   }
 }
+
+/* Endereço no cadastro (EnderecoCampos com legendaVisivel): título como o dos outros grupos e uma linha de ajuda. */
+.pv .pv-end__legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+.pv .pv-end__intro {
+  margin: -0.25rem 0 0;
+}

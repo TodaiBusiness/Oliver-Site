@@ -18,6 +18,7 @@ import { createMailer, composeFrom } from '../../server/services/mailer.js';
 import { bodyLimitFor } from '../../server/app.js';
 import { seoFor } from '../../shared/seo.js';
 import { statusDaSpa } from '../../server/http/static.js';
+import { corpoCadastro } from '../../src/pages/portal/format.js';
 
 const SERVICE_KEY = 'chave-de-servico-do-panel-0123456789abcdef';
 const SENHA = 'SenhaForte123';
@@ -239,6 +240,42 @@ test('cadastro de revenda envia estabelecimento, documento e endereço à API; c
     assert.equal(me.body.conta.estado, 'pendente');
     assert.equal(me.body.account.estabelecimento, 'Bar do Cacá');
     assert.equal(me.body.account.password_hash, undefined);
+  } finally {
+    close();
+  }
+});
+
+test('cadastro pela tela nova: o endereço em partes (com CEP, UF e complemento) chega inteiro à API; tela antiga segue valendo', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    /* O corpo é o que a tela de cadastro monta (src/pages/portal/format.js). */
+    const form = { ...novoCadastro({ type: 'revenda', business: 'Bar do Cacá', document: '' }), accept: true };
+    const partes = { cep: '01001-000', rua: 'Praça da Sé', numero: '100', complemento: 'loja 2', bairro: 'Sé', uf: 'SP', cidade: 'São Paulo' };
+    const corpo = corpoCadastro(form, partes);
+    assert.deepEqual(Object.keys(corpo.address).sort(), ['bairro', 'cep', 'cidade', 'complemento', 'numero', 'rua', 'uf']);
+    assert.equal(corpo.document, undefined, 'documento em branco não vai');
+    const r = await portal(app, 'POST', 'loja-demo', '/register', { body: corpo });
+    assert.equal(r.status, 202);
+    const chamada = backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/contas'));
+    assert.deepEqual(chamada.body.endereco, { cep: '01001000', rua: 'Praça da Sé', numero: '100', complemento: 'loja 2', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP' });
+
+    /* Cliente sem endereço: as partes vão vazias, como antes. */
+    const cliente = await portal(app, 'POST', 'loja-demo', '/register', { body: corpoCadastro({ ...novoCadastro(), type: 'consumidor', accept: true }, {}) });
+    assert.equal(cliente.status, 202);
+
+    /* Tela antiga (sem CEP nem UF) continua aceita para estabelecimento. */
+    const antiga = await portal(app, 'POST', 'loja-demo', '/register', {
+      body: novoCadastro({ type: 'revenda', business: 'Bar Antigo', address: { rua: 'Rua A', numero: '1', bairro: 'Centro', cidade: 'Taubaté' } }),
+    });
+    assert.equal(antiga.status, 202);
+    const velha = backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/contas'));
+    assert.deepEqual(velha.body.endereco, { cep: '', rua: 'Rua A', numero: '1', complemento: '', bairro: 'Centro', cidade: 'Taubaté', uf: '' });
+
+    /* UF que não existe e CEP curto: o servidor diz o que corrigir. */
+    const ruim = await portal(app, 'POST', 'loja-demo', '/register', { body: corpoCadastro(form, { ...partes, cep: '0100', uf: 'XX' }) });
+    assert.equal(ruim.status, 400);
+    assert.ok(ruim.body.details['endereco.cep']);
+    assert.ok(ruim.body.details['endereco.uf']);
   } finally {
     close();
   }

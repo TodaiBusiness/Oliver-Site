@@ -6,11 +6,10 @@
    ========================================================================= */
 
 import { ApiError } from './client.js';
-import { comporEndereco } from '../../shared/endereco.js';
+import { comporEndereco, partesDoEndereco } from '../../shared/endereco.js';
 
 /** Só as partes do endereço (sem apelido nem outros campos), em texto. */
-export const partesDoEndereco = (e) =>
-  Object.fromEntries(['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'].map((k) => [k, String(e?.[k] ?? '').trim()]));
+export { partesDoEndereco };
 
 /**
  * CEP → {cep, rua, bairro, cidade, uf}; `null` quando o CEP não existe. Quem consulta ViaCEP/BrasilAPI é o

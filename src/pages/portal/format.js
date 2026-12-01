@@ -1,5 +1,5 @@
 /* Formatação e rótulos do portal (pt-BR). */
-import { comporEndereco } from '../../../shared/endereco.js';
+import { comporEndereco, enderecoIniciado, errosEndereco, partesDoEndereco } from '../../../shared/endereco.js';
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const QTY = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -366,3 +366,28 @@ export function parseDinheiro(text) {
   const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
 }
+
+/* ------------------------------------------------------------- cadastro */
+
+/**
+ * Corpo de POST /api/portal/:slug/register. `address` leva sempre as sete partes (cep, rua, numero,
+ * complemento, bairro, cidade, uf), as mesmas chaves que o servidor já lia; ele limpa e repassa à
+ * API como `endereco`.
+ */
+export function corpoCadastro(form, endereco) {
+  const revenda = form.type === 'revenda';
+  return {
+    type: form.type,
+    name: form.name,
+    email: form.email.trim(),
+    phone: form.phone,
+    password: form.password,
+    ...(revenda ? { business: form.business } : {}),
+    ...(form.document?.trim() ? { document: form.document } : {}),
+    address: partesDoEndereco(endereco),
+    acceptPrivacy: form.accept === true,
+  };
+}
+
+/** Endereço do cadastro: estabelecimento sempre completa; cliente pode deixar em branco, mas não pela metade. */
+export const errosEnderecoCadastro = (endereco, revenda) => (revenda || enderecoIniciado(endereco) ? errosEndereco(endereco) : {});
