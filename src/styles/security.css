@@ -205,4 +205,9 @@
     align-items: flex-start;
     gap: 0.25rem;
   }
+  /* Alinha "Dispensar" com o texto de cima e dá área de toque de 44px. */
+  .sec-nudge__close {
+    min-height: 44px;
+    margin-left: -0.5rem;
+  }
 }
