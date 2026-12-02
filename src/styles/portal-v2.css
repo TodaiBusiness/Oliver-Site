@@ -1961,3 +1961,63 @@ dl.pv-summary > div {
 .pv .pv-end__intro {
   margin: -0.25rem 0 0;
 }
+
+/* ---------------------------------------- fotos e logos sempre inteiros
+   Logo e foto de produto chegam em qualquer proporção (logo largo, garrafa
+   em pé, pacote deitado). "cover" cortava as bordas: aqui a imagem inteira
+   cabe na caixa (contain), sobre fundo branco e com um fio de borda, para a
+   foto de fundo branco não "sumir" na página. */
+.pv .p-brand__logo,
+.pv img.pv-hero__logo,
+.pv .pv-photo,
+.pv .p-thumb,
+.pv .p-photo {
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--pv-line);
+}
+.pv .p-brand__logo,
+.pv img.pv-hero__logo {
+  padding: 2px;
+}
+.pv .p-sheet .pv-photo--big {
+  border: 0;
+  border-bottom: 1px solid var(--pv-line);
+  max-height: min(42dvh, 340px);
+}
+
+/* ------------------------------------------------- barra de baixo (celular)
+   O traço da aba ativa ficava 6px abaixo do ícone, em cima do rótulo
+   ("Cardápio" perdia o acento). Agora fica no alto da aba, longe do texto. */
+.pv .p-nav__link--on .p-nav__icon::after,
+.pv .p-nav__link[aria-current='page'] .p-nav__icon::after {
+  top: -10px;
+  bottom: auto;
+  width: 24px;
+  margin-left: -12px;
+}
+@media (min-width: 800px) {
+  /* No computador, o espaço entre ícone e rótulo é só o gap do link. */
+  .pv .p-nav__icon {
+    margin-right: 0;
+  }
+}
+
+/* Celular estreito: o preço desce para baixo do nome, que deixa de quebrar
+   em três ou quatro linhas ("Ovos / brancos / bandeja / 30"). */
+@media (max-width: 479px) {
+  .pv-item__line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+  .pv-item__price {
+    text-align: left;
+  }
+}
+
+/* Passo atual da agenda: cheio na cor da loja, sem o anel (parecia foco de teclado). */
+.pv .p-wstep--now .p-wstep__bar {
+  box-shadow: none;
+  background: var(--p-accent-text);
+}

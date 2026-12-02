@@ -111,7 +111,7 @@
 .field__control {
   width: 100%;
   padding: 0.75rem 0.95rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--r-sm);
   background: rgba(var(--ink), 0.03);
   color: var(--text);
@@ -312,6 +312,11 @@ select.field__control option {
   background: var(--bg);
 }
 
+/* Botões do topo na mesma altura (menu e tema têm 38px; "Sair" tinha 36). */
+.panel__top > .btn--xs {
+  min-height: 38px;
+}
+
 .panel__burger {
   display: none;
   width: 38px;
@@ -497,6 +502,9 @@ select.field__control option {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  /* O título fica sem margem dentro da linha: a distância até a lista vem daqui
+     (antes "Últimas solicitações" encostava na caixa de baixo). */
+  margin-bottom: 0.9rem;
 }
 
 .block__title {
@@ -2998,7 +3006,7 @@ fieldset.switches {
   flex-wrap: wrap;
   gap: 0.4rem;
   padding: 0.45rem 0.55rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--r-sm);
   background: rgba(var(--ink), 0.03);
 }
