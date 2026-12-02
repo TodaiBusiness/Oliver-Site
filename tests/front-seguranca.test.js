@@ -44,18 +44,6 @@ test('só descarta o token guardado em 401/403, não em erro de rede ou 503', ()
   assert.equal(shouldDiscardToken(new Error('rede')), false);
 });
 
-/* ---- 2. render.yaml ---- */
-
-test('render.yaml declara SITE_PUBLIC_URL com sync: false', () => {
-  assert.match(ler('render.yaml'), /- key: SITE_PUBLIC_URL\s*\n\s*sync: false/);
-});
-
-/* ---- 9. comentário do SESSION_SECRET ---- */
-
-test('render.yaml não diz mais que SESSION_SECRET assina sessões', () => {
-  assert.doesNotMatch(ler('render.yaml'), /Assina os identificadores de sessão/);
-});
-
 /* ---- 10. Dockerfile ---- */
 
 test('Dockerfile usa o domínio oficial como padrão e a porta 8080', () => {

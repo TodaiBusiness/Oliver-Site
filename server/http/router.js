@@ -2,7 +2,7 @@
    Roteador mínimo.
 
    Recebe uma requisição já normalizada e devolve uma resposta normalizada —
-   sem depender de Express nem do formato do Netlify. É isso que permite os
+   sem depender de Express. É isso que permite os
    testes chamarem a API de verdade, sem subir servidor nem abrir porta.
    ========================================================================= */
 

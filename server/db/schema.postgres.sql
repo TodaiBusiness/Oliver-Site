@@ -1,5 +1,5 @@
 -- ===========================================================================
--- TODAI — schema PostgreSQL 14+ (Neon)
+-- TODAI — schema PostgreSQL 14+
 -- ---------------------------------------------------------------------------
 -- Convenções (as mesmas do SQLite, para o SQL dos repositórios não mudar):
 --  · Datas em BIGINT (epoch em milissegundos). Sem fuso horário, sem conversão
@@ -11,7 +11,7 @@
 --  · Índices criados para os filtros realmente usados (evita varredura).
 --
 -- Este arquivo é aplicado por `npm run db:migrate` e pode ser colado no SQL
--- Editor do Neon: tudo é IF NOT EXISTS, então rodar de novo não apaga nada.
+-- cliente SQL: tudo é IF NOT EXISTS, então rodar de novo não apaga nada.
 -- ===========================================================================
 
 CREATE TABLE IF NOT EXISTS users (

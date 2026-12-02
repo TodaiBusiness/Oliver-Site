@@ -2,8 +2,8 @@
    Hash de senha.
    -------------------------------------------------------------------------
    POR QUE scrypt E NÃO Argon2id/bcrypt:
-   os dois exigem módulo nativo compilado, que costuma falhar em ambiente
-   serverless (Netlify Functions). O `scrypt` vem embutido no Node, é
+   os dois exigem módulo nativo compilado (mais um ponto de falha no build da
+   imagem). O `scrypt` vem embutido no Node, é
    memory-hard como o Argon2 e é recomendado pelo OWASP para este uso.
 
    O hash é gravado num formato autodescritivo:

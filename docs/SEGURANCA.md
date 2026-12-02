@@ -95,7 +95,7 @@ bugs que achou e corrigiu os itens marcados com a data, e de novo em 16/11/2026 
   `LOGIN_FALHOU`); o e-mail digitado num login falho **não** é gravado (só uma referência HMAC); novas ações: 2FA, troca/redefinição
   de senha, sessões. **Retenção: 365 dias** (`AUDIT_RETENTION_DAYS`; 0 desliga a purga). IP e user agent são dado pessoal: a política de
   privacidade deve citar a trilha de auditoria.
-- `server/http/securityHeaders.js` é a fonte única; `netlify.toml` repete e `tests/server/headers.test.js` falha se divergirem.
+- `server/http/securityHeaders.js` é a fonte única, enviada pelo `server.js`; `tests/server/headers.test.js` confere os valores.
   CSP **sem `'unsafe-inline'` em `style-src`** (era possível: o React aplica `style={{}}` via CSSOM, que a CSP não bloqueia; conferido em
   Chrome real nas páginas públicas e no login, sem violações; o teste de código-fonte barra `<style>`, `style="..."` e
   `dangerouslySetInnerHTML` em `src/`). HSTS, Referrer-Policy, Permissions-Policy, COOP, `X-Frame-Options`, `nosniff` e agora
@@ -155,7 +155,7 @@ subdomínios; `src/utils/checkoutUrl.js`).
   pela função do Netlify (antes a função não tirava a barra final, e `https://site.com/` nunca casava). Em produção, lista
   vazia derruba a subida nos dois caminhos.
 
-- `SITE_PUBLIC_URL` é obrigatória para a compra (sem ela `/comprar` responde 503); está no `render.yaml`.
+- `SITE_PUBLIC_URL` é obrigatória para a compra (sem ela `/comprar` responde 503); vem do `.env` do compose da VPS.
 - `SESSION_SECRET` não derruba o boot, mas em produção é necessária para o 2FA (cifra o segredo TOTP; ver seção acima). As sessões
   continuam sendo tokens aleatórios com hash no banco: trocá-lo não derruba sessões (para isso, apague-as ou use "Sair de todos").
 - A imagem Docker usa `https://todaibusiness.com` (domínio oficial; `todai.com.br` só como origem extra do redirecionamento antigo) como endereço do site (canônico e imagens de compartilhamento) e

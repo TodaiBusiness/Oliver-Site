@@ -15,6 +15,10 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   `.github/workflows/` e, fora do Render, o servidor aceita `https://todai.com.br` e `https://www.todai.com.br` sem variável. Falta o dono
   definir `VITE_SITE_URL`, `VITE_COMPANY_EMAIL` e `VITE_INSTALLER_URL` nas variáveis do repositório e subir a VPS (passo a passo de hoje em
   `Documentos\Claude-HTML\Panel-Desktop\hostinger-hoje-todai.html`).
+  **01/12/2026:** o dono decidiu não usar mais o Neon. `render.yaml`, `netlify.toml` e `netlify/functions/api.js` saíram do
+  repositório, junto do fallback `RENDER_EXTERNAL_URL` em `server/http/origins.js` (produção só na VPS; em produção valem
+  `ALLOWED_ORIGINS` + os domínios oficiais). Menções a Netlify/Render em documentos antigos ficam como histórico. Falta o dono
+  apagar o serviço do Render (P-149 do Panel-Desktop).
 
 - **P-017** · 2026-11-05 · **Tirar a tag dupla `oliver-site` do fluxo de imagem.** Desde a P-016 o
   `publicar-imagem-site` publica a mesma imagem como `todai-site` e `oliver-site`, porque o `docker-compose` da VPS
