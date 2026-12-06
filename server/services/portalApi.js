@@ -263,6 +263,8 @@ export function portalApiClient({
       maisVendidoRevenda: posicao(item.maisVendidoRevenda),
       // Atacado/revenda: quanto o preço aplicado fica abaixo do varejo (a API só manda para essas contas).
       economia: num(item.economia) > 0 ? num(item.economia) : null,
+      // Sem estoque, mas atacado e revenda podem pedir (opção do PDV "pedem mesmo sem estoque"; a API só manda para essas contas).
+      sobEncomenda: item.sobEncomenda === true,
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }
