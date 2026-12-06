@@ -81,6 +81,12 @@ Fluxo ponta a ponta com a API real e um PDV simulado: cadastro, aprovação como
 
 - Vitrine traz `abertoAgora`, `proximaAbertura`, `prazoCancelarMin` (confirmados na API); `emailContato` ainda não existe lá (o site já o aceita se vier); `horarios` é texto, lista ou mapa (com `faixas` opcional).
 - Catálogo: `{produtos:[{produtoId,nome,categoria,unidade,descricao,precoAplicado,disponivel,multiplo,caixaQtd,imagemHash}]}`; a foto só é pedida se houver `imagemHash` (ou `temImagem:true`).
+- **Sob encomenda** (06/12/2026, confirmado na API do Panel-Desktop): com a opção do PDV "Atacado e revenda pedem mesmo sem estoque", a API manda o
+  produto zerado com `disponivel:true` e `sobEncomenda:true`, só para contas de atacado e revenda (o varejo continua vendo "Esgotado", ou nem vê, com
+  "Some do site"). O BFF repassa `sobEncomenda` só quando é `true`; o cardápio mostra "Sob encomenda" nas notas do item (cor da loja, como o "no carrinho"), a janela do
+  produto avisa "Está sem estoque agora, mas você pode pedir" e o carrinho escreve "· Sob encomenda" ao lado do preço. O pedido segue normal; a loja
+  aceita no PDV e o estoque fica negativo. Mock: `lojas['loja-demo'].revendaSemEstoque = true`. Teste: `tests/server/portal.test.js` ("pedem mesmo
+  sem estoque"). Fotos: `docs/evidencias/portal-sob-encomenda-item-390.png` e `portal-sob-encomenda-janela-390.png`.
 - Pedido: `podeCancelar`/`cancelavelAte` opcionais; `itens[].precoUnitario`, `entrega.taxa`.
 - Erros: ProblemDetails com `code`; `portal_inactive` (404) e `addon_not_active` (403) viram "loja indisponível". Códigos de recusa conhecidos têm texto próprio (`min_order`, `item_unavailable`, `invalid_multiple`, `outside_hours`, `cancel_window_closed`...); os demais 400/409/422 repassam `detail` só se for curto.
 

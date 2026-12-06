@@ -137,15 +137,17 @@ export function StoreHero({ loja, children }) {
 const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, semPreco }) {
   const step = produto.multiplo || 1;
   const off = !produto.disponivel;
+  // Sem estoque, mas atacado e revenda podem pedir (opção do PDV): a API manda disponível e "sob encomenda".
+  const sobEncomenda = !off && produto.sobEncomenda === true;
   const unidade = produto.unidade && produto.unidade !== 'un' ? produto.unidade : null;
-  const temNota = off || inCart > 0 || produto.economia || step !== 1;
+  const temNota = off || sobEncomenda || inCart > 0 || produto.economia || step !== 1;
   return (
     <li className={`pv-item${off ? ' pv-item--off' : ''}`}>
       <button
         type="button"
         className="pv-item__open"
         onClick={() => onOpen(produto)}
-        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
+        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
       >
         <span className="pv-item__body">
           <span className="pv-item__line">
@@ -161,6 +163,7 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
           {temNota ? (
             <span className="pv-item__notes">
               {off ? <span className="pv-item__off">Esgotado agora</span> : null}
+              {sobEncomenda ? <span className="pv-item__encomenda">Sob encomenda</span> : null}
               {inCart > 0 ? <span className="pv-item__in">{qty(inCart)} no carrinho</span> : null}
               {produto.economia ? <span className="p-save">{brl(produto.economia)} a menos que no varejo</span> : null}
               {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
@@ -233,6 +236,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
             <Notice tone="warn">Este produto está esgotado agora.</Notice>
           ) : (
             <>
+              {produto.sobEncomenda ? <Notice title="Sob encomenda">Está sem estoque agora, mas você pode pedir.</Notice> : null}
               <div className="p-sheet__qty">
                 <span className="p-sheet__label">Quantidade</span>
                 <Stepper produto={produto} value={value} onChange={setValue} big />

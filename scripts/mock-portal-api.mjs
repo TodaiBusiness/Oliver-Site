@@ -585,6 +585,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       const ativa = c?.estado === 'ativa';
       const tabela = ativa ? c.tabela : 'varejo';
       if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: PRODUTOS.map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: `h-${p.id}` })) });
+      /* "Atacado e revenda pedem mesmo sem estoque" (loja.revendaSemEstoque): o zerado vem disponível e "sob encomenda", só para essas contas. */
+      const sobEncomenda = (p) => Boolean(loja.revendaSemEstoque) && tabela !== 'varejo' && !p.disponivel;
       return json(200, {
         versao: '7',
         atualizadoEm: loja.catalogoAtualizadoEm,
@@ -595,7 +597,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
           unidade: p.unidade,
           descricao: p.descricao,
           precoAplicado: priceOf(p, tabela),
-          disponivel: p.disponivel,
+          disponivel: p.disponivel || sobEncomenda(p),
+          ...(sobEncomenda(p) ? { sobEncomenda: true } : {}),
           multiplo: p.multiplo,
           caixaQtd: p.caixaQtd,
           imagemHash: `h-${p.id}`,
@@ -663,7 +666,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     const itens = [];
     for (const it of body.itens ?? []) {
       const p = PRODUTOS.find((x) => x.id === it.produtoId);
-      if (!p || !p.disponivel) return problem(409, 'item_unavailable', `${p?.nome ?? 'Produto'} indisponível.`);
+      const sobEncomenda = Boolean(loja.revendaSemEstoque) && tabela !== 'varejo';
+      if (!p || (!p.disponivel && !sobEncomenda)) return problem(409, 'item_unavailable', `${p?.nome ?? 'Produto'} indisponível.`);
       const resto = Math.abs(it.quantidade / p.multiplo - Math.round(it.quantidade / p.multiplo));
       if (it.quantidade <= 0 || resto > 1e-6) return problem(400, 'invalid_multiple', 'Múltiplo inválido.');
       itens.push({ produtoId: p.id, nome: p.nome, quantidade: it.quantidade, unidade: p.unidade, precoUnitario: priceOf(p, tabela), tabela });

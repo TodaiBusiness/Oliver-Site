@@ -615,6 +615,11 @@ html.portal-on {
   color: var(--pv-ink);
   font-weight: 600;
 }
+/* Sem estoque, mas atacado e revenda podem pedir: na cor da loja, como o "no carrinho". */
+.pv-item__encomenda {
+  color: var(--pv-brand);
+  font-weight: 600;
+}
 .pv-item--off .pv-item__name,
 .pv-item--off .pv-item__price {
   color: var(--pv-muted);
