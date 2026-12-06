@@ -135,17 +135,18 @@ export function StoreHero({ loja, children }) {
 const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, semPreco }) {
   const step = produto.multiplo || 1;
   const off = !produto.disponivel;
+  const sobEncomenda = !off && produto.sobEncomenda === true;
   return (
     <li className={`pv-item${off ? ' pv-item--off' : ''}${inCart > 0 ? ' pv-item--in' : ''}`}>
       <button
         type="button"
         className="pv-item__open"
         onClick={() => onOpen(produto)}
-        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
+        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
       >
         <span className="pv-item__media">
           <ProductPhoto produto={produto} />
-          {off ? <span className="pv-item__flag">Esgotado</span> : null}
+          {off ? <span className="pv-item__flag">Esgotado</span> : sobEncomenda ? <span className="pv-item__flag pv-item__flag--encomenda">Sob encomenda</span> : null}
           {inCart > 0 ? (
             <span className="pv-item__qty" aria-hidden="true">
               {qty(inCart)}
@@ -229,6 +230,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
             <Notice tone="warn">Este produto está esgotado agora.</Notice>
           ) : (
             <>
+              {produto.sobEncomenda ? <Notice tone="info" title="Sob encomenda">Está sem estoque agora, mas você pode pedir.</Notice> : null}
               <div className="p-sheet__qty">
                 <span className="p-sheet__label">Quantidade</span>
                 <Stepper produto={produto} value={value} onChange={setValue} big />

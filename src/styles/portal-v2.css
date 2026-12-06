@@ -458,6 +458,17 @@ html.portal-on {
   background: var(--p-ink);
   color: var(--p-bg);
 }
+/* Sem estoque, mas atacado e revenda podem pedir: a cor da loja, não o preto do "Esgotado". Uma linha só, dentro da foto. */
+.pv-item__flag--encomenda {
+  left: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 8px);
+  padding: 0.1rem 0.35rem;
+  font-size: 0.64rem;
+  white-space: nowrap;
+  background: var(--p-accent);
+  color: var(--p-on-accent);
+}
 .pv-item__qty {
   position: absolute;
   top: -6px;

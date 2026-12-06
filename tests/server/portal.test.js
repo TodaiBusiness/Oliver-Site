@@ -545,7 +545,7 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     assert.equal(cerveja.preco, 4.5, 'conta pendente vê varejo');
     assert.deepEqual(
       Object.keys(cerveja).sort(),
-      ['caixaQtd', 'categoria', 'descricao', 'disponivel', 'id', 'economia', 'imagemUrl', 'maisVendido', 'maisVendidoRevenda', 'multiplo', 'nome', 'preco', 'unidade'].sort()
+      ['caixaQtd', 'categoria', 'descricao', 'disponivel', 'id', 'economia', 'imagemUrl', 'maisVendido', 'maisVendidoRevenda', 'multiplo', 'nome', 'preco', 'sobEncomenda', 'unidade'].sort()
     );
     const texto = JSON.stringify(antes.body);
     for (const proibido of ['precoVarejo', 'precoAtacado', 'precoRevenda', '3.8', '3.4']) {
@@ -562,6 +562,30 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     assert.ok(!JSON.stringify(depois.body).includes('4.5'));
     const me = await portal(app, 'GET', 'loja-demo', '/me', { token: a.token });
     assert.deepEqual(me.body.conta, { estado: 'ativa', tabela: 'atacado' });
+  } finally {
+    close();
+  }
+});
+
+test('"pedem mesmo sem estoque": atacado vê o zerado "Sob encomenda" e pede; o varejo continua vendo esgotado', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    backend.state.lojas['loja-demo'].revendaSemEstoque = true;
+    const a = await entrar(app);
+    const suco = async () => (await portal(app, 'GET', 'loja-demo', '/catalogo', { token: a.token })).body.produtos.find((p) => p.id === 'p-suco');
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [false, false], 'conta pendente (varejo): esgotado');
+    const pedidoDoSuco = () => portal(app, 'POST', 'loja-demo', '/pedidos', { token: a.token, body: pedidoBase({ itens: [{ produtoId: 'p-suco', quantidade: 20 }] }) });
+    assert.equal((await pedidoDoSuco()).status, 409);
+
+    const contaId = [...backend.state.contas.values()][0].contaId;
+    backend.handle({ method: 'POST', path: `/__mock/contas/${contaId}/decisao`, body: { estado: 'ativa', tabela: 'atacado' } });
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [true, true], 'atacado: sob encomenda');
+    const pedido = await pedidoDoSuco();
+    assert.equal(pedido.status, 201, JSON.stringify(pedido.body));
+
+    /* A loja desliga a opção: volta a ser esgotado para todos. */
+    backend.state.lojas['loja-demo'].revendaSemEstoque = false;
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [false, false], 'opção desligada: esgotado de novo');
   } finally {
     close();
   }

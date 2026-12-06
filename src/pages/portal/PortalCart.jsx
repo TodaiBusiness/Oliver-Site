@@ -373,6 +373,7 @@ export default function PortalCart() {
                       <>
                         <p className="p-muted p-small">
                           {brl(l.produto.preco)} / {l.produto.unidade}
+                          {l.produto.sobEncomenda ? ' · Sob encomenda' : null}
                         </p>
                         <NotaDoItem nome={l.produto.nome} value={l.obs} onChange={(v) => setNote(l.id, v)} />
                       </>
