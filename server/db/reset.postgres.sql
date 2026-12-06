@@ -1,7 +1,7 @@
 -- ===========================================================================
--- TODAI — RESET do banco PostgreSQL (Neon)
+-- TODAI — RESET do banco PostgreSQL
 -- ---------------------------------------------------------------------------
--- Cole este arquivo inteiro no SQL Editor do Neon e execute. Ele APAGA todos
+-- Rode este arquivo inteiro no cliente SQL (psql) conectado ao banco certo. Ele APAGA todos
 -- os dados das 9 tabelas do site — não existe desfazer.
 --
 -- "DROP TABLE", e não "DROP * FROM": "DROP * FROM tabela" não é um comando
@@ -56,11 +56,9 @@ DROP TABLE IF EXISTS users CASCADE;
 -- RESET DO BANCO INTEIRO (não só das tabelas)
 -- ---------------------------------------------------------------------------
 -- Um `DROP DATABASE todai_site;` de verdade não roda aqui: o Postgres
--- recusa apagar o banco ao qual a própria sessão está conectada, e o SQL
--- Editor do Neon sempre está conectado ao banco selecionado — não tem como
--- rodar esse comando de dentro dele. Precisaria de outra conexão (psql
--- ligado no banco `postgres`, por exemplo), e o Neon gerencia o banco por
--- branch, então normalmente não se apaga o banco desse jeito lá.
+-- recusa apagar o banco ao qual a própria sessão está conectada. Precisaria
+-- de outra conexão (psql ligado no banco `postgres`, por exemplo), e na VPS
+-- o banco é criado pelo bootstrap do compose, então não se apaga assim.
 --
 -- O equivalente que FUNCIONA de dentro do SQL Editor, e que zera tudo —
 -- tabelas, sequências, índices, tudo que estiver no schema `public`, não só

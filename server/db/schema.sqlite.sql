@@ -226,6 +226,7 @@ CREATE TABLE IF NOT EXISTS portal_accounts (
   consent_at    INTEGER NOT NULL,
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
+  addresses     TEXT    NOT NULL DEFAULT '[]',
   UNIQUE (store_slug, email)
 );
 
@@ -237,7 +238,8 @@ CREATE TABLE IF NOT EXISTS portal_sessions (
   created_at   INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL,
   ip           TEXT,
-  user_agent   TEXT
+  user_agent   TEXT,
+  remember     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS ix_portal_sessions_account ON portal_sessions (account_id);

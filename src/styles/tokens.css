@@ -30,6 +30,9 @@
   --surface-hover: rgba(var(--ink), 0.045);
   --border: rgba(var(--ink), 0.08);
   --border-strong: rgba(var(--ink), 0.16);
+  /* Contorno de campo de formulário: precisa de 3:1 contra o fundo (WCAG 1.4.11);
+     o --border (8%) some e o campo vira só uma mancha. */
+  --field-border: rgba(var(--ink), 0.36);
 
   /* Texto sobre o botão azul, e cores de estado. Vermelho (erro) e âmbar
      (aviso) ficam só para estado, nunca para marca; informação é neutra
@@ -133,6 +136,7 @@
     --accent-glow: rgba(29, 78, 216, 0.18);
 
     --icon-fg: #4b566b;
+    --field-border: rgba(var(--ink), 0.5);
 
     /* "--white" é a cor dos títulos: branco no escuro, quase preto no claro. */
     --white: #0a1222;
@@ -170,6 +174,7 @@
   --accent-glow: rgba(29, 78, 216, 0.18);
 
   --icon-fg: #4b566b;
+  --field-border: rgba(var(--ink), 0.5);
 
   /* "--white" é a cor dos títulos: branco no escuro, quase preto no claro. */
   --white: #0a1222;

@@ -14,7 +14,7 @@
    ========================================================================= */
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { LIMITS, PORTAL, config } from '../config.js';
+import { LIMITS, LOGIN_DISABLED_HASH, PORTAL, config } from '../config.js';
 import { AppError, badRequest, notFound, tooManyRequests, unauthorized } from '../http/errors.js';
 import { parseCookies, portalCookieName } from '../http/cookies.js';
 import { createRateLimiter } from '../http/rateLimit.js';
@@ -22,6 +22,7 @@ import { createValidator, normalizeEmail } from '../http/validation.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import { createSessionToken, hashToken } from '../security/tokens.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
+import { comporEndereco, normalizarNome, ufValida } from '../../shared/endereco.js';
 import { cleanDisplayName } from './mailer.js';
 import { eventMessage, agendamentoMessage, resetMessage, duplicateMessage } from './portalMail.js';
 
@@ -29,13 +30,20 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
-const PRODUCT_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/* O que a API aceita (PortalRules.ProductIdPattern: letras, números, . _ ~ -) e ":" de ids antigos. */
+const PRODUCT_ID = /^[A-Za-z0-9_.:~-]{1,64}$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,64}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /* Início do atendimento como a API informou nos horários (com ou sem fuso). */
 const START_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const PORTES = ['P', 'M', 'G'];
 const SERVICES_MAX = 10;
+/* Portal v2: forma de pagamento (paga na entrega ou na retirada) e troco. */
+const FORMAS_PAGAMENTO = ['pix', 'cartao', 'dinheiro'];
+const TROCO_MAX = 100000;
+const GUEST_EMAIL_SUFFIX = `@${PORTAL.GUEST_EMAIL_DOMAIN}`;
+/** Conta de convidado que ainda não criou senha (e-mail interno, nunca recebe nada). */
+const isGuest = (row) => typeof row?.email === 'string' && row.email.endsWith(GUEST_EMAIL_SUFFIX);
 
 const EVENT_STATES = {
   pedido: ['recebido', 'aceito', 'em_preparo', 'pronto', 'entregue', 'recusado', 'cancelado'],
@@ -51,6 +59,16 @@ const GENERIC_LOGIN_ERROR = 'E-mail ou senha incorretos.';
 /** Texto de endereço: uma linha, sem controle, com teto. */
 const line = (value, max) =>
   typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
+/** Texto de várias linhas (observação do pedido): mantém as quebras de linha (uma por item), tira os outros caracteres de controle. */
+const multiline = (value, max) =>
+  typeof value === 'string'
+    ? value
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+        .slice(0, max)
+    : '';
 
 export function portalService(
   ctx,
@@ -105,11 +123,23 @@ export function portalService(
 
   const publicAccount = (row) => ({
     nome: row.name,
-    email: row.email,
+    email: isGuest(row) ? null : row.email,
     telefone: row.phone,
     estabelecimento: row.business_name ?? null,
     endereco: parseAddress(row.address),
+    enderecos: parseAddresses(row.addresses),
+    convidado: isGuest(row),
   });
+
+  /** Endereços salvos: lista JSON; qualquer coisa estranha vira lista vazia. */
+  function parseAddresses(text) {
+    try {
+      const value = JSON.parse(text ?? '[]');
+      return Array.isArray(value) ? value.filter((a) => a && typeof a === 'object').slice(0, PORTAL.ADDRESSES_MAX) : [];
+    } catch {
+      return [];
+    }
+  }
 
   function parseAddress(text) {
     try {
@@ -137,16 +167,20 @@ export function portalService(
       }
     }
     if (address.cep && address.cep.length !== 8) validator.fail('endereco.cep', 'O CEP precisa ter 8 números.');
-    if (address.uf && !/^[A-Z]{2}$/.test(address.uf)) validator.fail('endereco.uf', 'Use a sigla do estado, como SP.');
+    if (address.uf && !ufValida(address.uf)) validator.fail('endereco.uf', 'Use a sigla do estado, como SP.');
     return address;
   }
 
-  /** O endereço de entrega do pedido segue como UMA linha de texto (contrato da API: texto de até 400), no formato que o PDV lê. */
+  /**
+   * O endereço de entrega segue como UMA linha de texto (contrato da API: texto de até 400) no formato
+   * "Rua, 120 - apto 3, Bairro, Cidade - UF, 00000-000" (shared/endereco.js); as partes vão junto em `enderecoPartes`.
+   */
   function addressLine(a) {
-    const street = [a.rua, a.numero].filter(Boolean).join(', ');
-    const city = [a.cidade, a.uf].filter(Boolean).join('/');
-    return [street, a.complemento, a.bairro, city, a.cep ? `CEP ${a.cep}` : ''].filter(Boolean).join(' - ');
+    /* A API aceita até 400 caracteres: com todos os campos no máximo, passaria disso. */
+    return comporEndereco(a).slice(0, 400);
   }
+
+  const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
   /** Só navegador do próprio site escreve: cabeçalho próprio (cross-origin exigiria CORS, que não existe). */
   function assertWrite(headers) {
@@ -163,12 +197,23 @@ export function portalService(
     const id = hashToken(token);
     const row = await ctx.portal.findValidSession(id, slug, now());
     if (!row) return null;
-    if (now() - row.last_seen_at > PORTAL.SESSION_IDLE_MS) {
+    const remember = Number(row.remember) === 1;
+    /* Sessão lembrada: o prazo (60 dias) é renovado a cada uso, então não cai por inatividade curta. */
+    if (!remember && now() - row.last_seen_at > PORTAL.SESSION_IDLE_MS) {
       await ctx.portal.deleteSession(id);
       return null;
     }
-    if (now() - row.last_seen_at > PORTAL.SESSION_TOUCH_MS) await ctx.portal.touchSession(id, now());
-    return { ...row, id: row.account_id, sessionId: id };
+    let renew = null;
+    if (now() - row.last_seen_at > PORTAL.SESSION_TOUCH_MS) {
+      if (remember) {
+        await ctx.portal.touchSession(id, now(), now() + PORTAL.SESSION_REMEMBER_MS);
+        /* O cookie volta com o prazo novo (quem chama, em app.js, reenvia). */
+        renew = { token, maxAgeMs: PORTAL.SESSION_REMEMBER_MS };
+      } else {
+        await ctx.portal.touchSession(id, now());
+      }
+    }
+    return { ...row, id: row.account_id, sessionId: id, renew };
   }
 
   async function requireAccount(slug, headers) {
@@ -178,11 +223,17 @@ export function portalService(
     return account;
   }
 
-  async function openSession(slug, accountId, meta) {
+  /**
+   * `remember`: true = "Continuar conectado" (60 dias, renovados a cada uso; cookie com Max-Age);
+   * false = só enquanto o navegador estiver aberto (cookie de sessão; no servidor, o prazo de sempre);
+   * ausente = como antes (30 dias, 7 de inatividade).
+   */
+  async function openSession(slug, accountId, meta, remember) {
     const token = createSessionToken();
-    const expiresAt = now() + PORTAL.SESSION_TTL_MS;
-    await ctx.portal.createSession({ id: hashToken(token), slug, accountId, expiresAt, ...meta });
-    return { token, expiresAt };
+    const ttl = remember === true ? PORTAL.SESSION_REMEMBER_MS : PORTAL.SESSION_TTL_MS;
+    const expiresAt = now() + ttl;
+    await ctx.portal.createSession({ id: hashToken(token), slug, accountId, expiresAt, remember: remember === true, ...meta });
+    return { token, expiresAt, cookieMaxAgeMs: remember === false ? null : ttl };
   }
 
   /* -------------------------------------------------------------- cadastro */
@@ -211,6 +262,7 @@ export function portalService(
       else document = onlyDigits(input.document);
     }
     const address = cleanAddress(input.address, v, { required: reseller });
+    if (typeof input.email === 'string' && input.email.trim().toLowerCase().endsWith(GUEST_EMAIL_SUFFIX)) v.fail('email', 'Use o seu e-mail.');
     v.assert();
 
     return {
@@ -322,8 +374,166 @@ export function portalService(
     const ok = await verifyPassword(password, account ? account.password_hash : await getDummyHash());
     if (!account || !ok) throw unauthorized(GENERIC_LOGIN_ERROR);
 
-    const session = await openSession(slug, account.id, { ip, userAgent });
+    const remember = typeof input.remember === 'boolean' ? input.remember : undefined;
+    const session = await openSession(slug, account.id, { ip, userAgent }, remember);
     return { ...session, account: publicAccount(account) };
+  }
+
+  /* ------------------------------------------------- pedido sem cadastro */
+
+  /**
+   * Conta de convidado (contrato v2 §5): só nome e WhatsApp. Nasce aqui (e-mail interno, senha
+   * impossível) e na API (`convidado: true`, `contaId` com prefixo `g-`), e já sai com a sessão
+   * aberta (cookie lembrado): o mesmo aparelho continua vendo e acompanhando os pedidos.
+   */
+  async function guest(slug, input, { ip, userAgent, headers }) {
+    assertSlug(slug);
+    assertWrite(headers);
+    hit('register', ip, 'Muitos cadastros deste endereço agora há pouco. Aguarde alguns minutos.');
+    hit('registerHour', ip, 'Muitos cadastros deste endereço. Tente novamente mais tarde.');
+    const v = createValidator();
+    v.text('nome', input.nome, { min: 2, max: LIMITS.NAME_MAX, label: 'seu nome' });
+    const phoneDigits = onlyDigits(String(input.telefone ?? ''));
+    if (typeof input.telefone !== 'string' || phoneDigits.length < 10 || phoneDigits.length > 13) {
+      v.fail('telefone', 'Informe o WhatsApp com DDD.');
+    }
+    if (input.acceptPrivacy !== true) v.fail('acceptPrivacy', 'Aceite a política de privacidade para pedir.');
+    const hasAddress = input.endereco && typeof input.endereco === 'object';
+    const address = hasAddress ? cleanAddress(input.endereco, v, { required: false }) : {};
+    v.assert();
+
+    const loja = await api.vitrine(slug);
+    if (!loja.aceitaSemCadastro) {
+      throw new AppError(403, 'GUEST_NOT_ALLOWED', 'Esta loja pede cadastro para fazer pedidos. Crie a sua conta ou entre.');
+    }
+
+    const id = `${PORTAL.GUEST_PREFIX}${randomUUID()}`;
+    const name = line(input.nome, LIMITS.NAME_MAX);
+    const phone = line(input.telefone, LIMITS.PHONE_MAX);
+    await ctx.portal.createAccount({
+      id,
+      slug,
+      name,
+      email: `${id}${GUEST_EMAIL_SUFFIX}`,
+      phone,
+      address,
+      passwordHash: LOGIN_DISABLED_HASH,
+      consentAt: now(),
+    });
+    try {
+      await api.criarConta(slug, {
+        contaId: id,
+        convidado: true,
+        nome: name,
+        telefone: phone,
+        ...(Object.values(address).some(Boolean) ? { endereco: address } : {}),
+      });
+    } catch (error) {
+      await ctx.portal.deleteAccount(slug, id);
+      throw error;
+    }
+    const remember = typeof input.remember === 'boolean' ? input.remember : true;
+    const session = await openSession(slug, id, { ip, userAgent }, remember);
+    return { ...session, account: publicAccount(await ctx.portal.findById(slug, id)) };
+  }
+
+  /**
+   * Convidado cria senha e vira conta normal: ganha e-mail e senha aqui; o `contaId` (g-...) continua o
+   * mesmo, então os pedidos seguem com ele. (Na API a conta segue "convidado": o contrato v2 não tem
+   * rota para promover; quando tiver, é chamada aqui.)
+   */
+  async function upgradeGuest(slug, account, input, { headers }) {
+    assertWrite(headers);
+    hit('write', account.id);
+    if (!isGuest(account)) throw badRequest('Esta conta já tem senha.');
+    const v = createValidator();
+    v.email('email', input.email);
+    v.password('password', input.password);
+    v.assert();
+    const email = normalizeEmail(input.email);
+    if (email.endsWith(GUEST_EMAIL_SUFFIX)) throw badRequest('Use o seu e-mail.');
+    hit('registerEmail', `${slug}|${email}`, 'Muitas tentativas com este e-mail. Tente novamente mais tarde.');
+    if (await ctx.portal.findByEmail(slug, email)) {
+      throw new AppError(409, 'EMAIL_EM_USO', 'Este e-mail já tem conta nesta loja. Entre com ele e a sua senha.');
+    }
+    const passwordHash = await hashPassword(input.password);
+    try {
+      await ctx.portal.updateCredentials(slug, account.id, { email, passwordHash });
+    } catch {
+      throw new AppError(409, 'EMAIL_EM_USO', 'Este e-mail já tem conta nesta loja. Entre com ele e a sua senha.');
+    }
+    return { account: publicAccount(await ctx.portal.findById(slug, account.id)) };
+  }
+
+  /* ---------------------------------------------------- endereços salvos */
+
+  /* Mesmo lugar = mesma rua, número, complemento, bairro e cidade (sem acento/maiúscula). CEP e UF ficam de fora:
+     completar um endereço antigo (sem CEP/UF) substitui o antigo em vez de duplicar. */
+  const placeKey = (a) => ['rua', 'numero', 'complemento', 'bairro', 'cidade'].map((k) => normalizarNome(a?.[k])).join('|');
+  const sameAddress = (a, b) => placeKey(a) === placeKey(b);
+
+  function cleanSavedAddress(raw, v, index) {
+    const sub = createValidator();
+    const address = cleanAddress(raw, sub, { required: true });
+    const apelido = line(raw?.apelido, 30);
+    try {
+      sub.assert();
+    } catch {
+      v.fail(`enderecos.${index}`, 'Confira rua, número, bairro e cidade deste endereço.');
+    }
+    return apelido ? { ...address, apelido } : address;
+  }
+
+  /** Troca a lista inteira (a tela manda a lista já editada: incluir, apelidar, remover). */
+  async function saveAddresses(slug, account, input, { headers }) {
+    assertWrite(headers);
+    hit('write', account.id);
+    const v = createValidator();
+    const list = Array.isArray(input.enderecos) ? input.enderecos : null;
+    if (!list) v.fail('enderecos', 'Lista de endereços inválida.');
+    else if (list.length > PORTAL.ADDRESSES_MAX) v.fail('enderecos', `Guarde até ${PORTAL.ADDRESSES_MAX} endereços.`);
+    const clean = (list ?? []).slice(0, PORTAL.ADDRESSES_MAX).map((a, i) => cleanSavedAddress(a, v, i));
+    v.assert();
+    const unique = clean.filter((a, i) => clean.findIndex((b) => sameAddress(a, b)) === i);
+    await ctx.portal.updateAddresses(slug, account.id, unique);
+    return { enderecos: unique };
+  }
+
+  /** Endereço de um pedido entregue vai para o topo da lista (sem repetir). Falha aqui não derruba o pedido. */
+  async function rememberAddress(slug, account, address) {
+    try {
+      const list = parseAddresses(account.addresses);
+      const main = parseAddress(account.address);
+      /* O do cadastro já é este (inclusive CEP e UF): nada a guardar. */
+      if (main.rua && addressLine(main).toLowerCase() === addressLine(address).toLowerCase()) return;
+      const old = list.find((a) => sameAddress(a, address));
+      const next = [{ ...address, ...(old?.apelido ? { apelido: old.apelido } : {}) }, ...list.filter((a) => !sameAddress(a, address))];
+      await ctx.portal.updateAddresses(slug, account.id, next.slice(0, PORTAL.ADDRESSES_MAX));
+    } catch (error) {
+      console.error('[portal] não foi possível guardar o endereço:', error?.message);
+    }
+  }
+
+  /* --------------------------------------------------- frete (contrato §3) */
+
+  async function frete(slug, input, { ip, headers }) {
+    assertSlug(slug);
+    assertWrite(headers);
+    hit('write', ip);
+    const v = createValidator();
+    let endereco = '';
+    let partes = null;
+    /* Tela nova: texto + partes (o texto é recomposto aqui, das partes já limpas). Tela antiga: objeto ou só texto. */
+    const raw = isObject(input.enderecoPartes) ? input.enderecoPartes : isObject(input.endereco) ? input.endereco : null;
+    if (raw) {
+      partes = cleanAddress(raw, v, { required: true });
+      endereco = addressLine(partes);
+    } else {
+      endereco = line(input.endereco, 400);
+      if (endereco.length < 8) v.fail('endereco', 'Informe o endereço de entrega.');
+    }
+    v.assert();
+    return api.frete(slug, endereco, partes);
   }
 
   async function logout(slug, headers) {
@@ -340,6 +550,7 @@ export function portalService(
     assertSlug(slug);
     assertWrite(headers);
     hit('forgotIp', ip, 'Muitos pedidos deste endereço. Aguarde alguns minutos e tente novamente.');
+    if (typeof rawEmail === 'string' && rawEmail.trim().toLowerCase().endsWith(GUEST_EMAIL_SUFFIX)) rawEmail = '';
     if (!mailer.configured) {
       throw new AppError(503, 'EMAIL_INDISPONIVEL', 'A recuperação de senha está indisponível. Fale com a loja.');
     }
@@ -437,12 +648,38 @@ export function portalService(
     return { account: publicAccount(account), conta };
   }
 
+  /**
+   * Cardápio sem conta (preços de varejo) para loja que aceita pedido sem cadastro: o cliente vê o
+   * cardápio antes de dizer o nome. Depende de a API responder o catálogo sem `contaId`; se não
+   * responder (API antiga), 404 e a tela pede nome e WhatsApp (ou login) antes dos preços.
+   * Loja que não aceita convidado continua sem preço para quem não entrou.
+   */
+  async function cardapio(slug, ip) {
+    assertSlug(slug);
+    hit('read', ip);
+    const loja = await api.vitrine(slug);
+    const fechado = () => new AppError(404, 'CARDAPIO_FECHADO', 'Entre ou informe seu nome e WhatsApp para ver os preços.');
+    if (!loja.aceitaSemCadastro) throw fechado();
+    let result;
+    try {
+      result = await api.catalogo(slug, undefined);
+    } catch (error) {
+      if (error.code === 'PORTAL_INATIVO') throw error;
+      throw fechado();
+    }
+    return catalogView(slug, result);
+  }
+
   async function catalogo(slug, account) {
     hit('read', account.id);
-    const result = await api.catalogo(slug, account.id);
+    return catalogView(slug, await api.catalogo(slug, account.id));
+  }
+
+  function catalogView(slug, result) {
     return {
       versao: result.versao,
       atualizadoEm: result.atualizadoEm,
+      pedidoMinimo: result.pedidoMinimo ?? null,
       produtos: result.produtos.map(({ imagemHash, ...p }) => ({
         ...p,
         imagemUrl: imagemHash
@@ -476,7 +713,8 @@ export function portalService(
     const delivery = input.entrega && typeof input.entrega === 'object' ? input.entrega : {};
     if (!['retirada', 'entrega'].includes(delivery.tipo)) v.fail('entrega.tipo', 'Escolha retirada ou entrega.');
     let address = null;
-    if (delivery.tipo === 'entrega') address = cleanAddress(delivery.endereco, v, { required: true });
+    /* Partes do endereço: `enderecoPartes` (tela nova, junto do texto) ou o objeto em `endereco` (tela antiga). */
+    if (delivery.tipo === 'entrega') address = cleanAddress(isObject(delivery.enderecoPartes) ? delivery.enderecoPartes : delivery.endereco, v, { required: true });
 
     let date = null;
     if (typeof delivery.data !== 'string' || !DATE.test(delivery.data) || Number.isNaN(Date.parse(delivery.data))) {
@@ -495,7 +733,21 @@ export function portalService(
     else if (delivery.tipo === 'retirada' && payment === 'na_entrega') v.fail('pagamento', 'Na retirada, pague na retirada ou no fiado.');
     else if (delivery.tipo === 'entrega' && payment === 'na_retirada') v.fail('pagamento', 'Na entrega, pague na entrega ou no fiado.');
 
-    const note = typeof input.observacao === 'string' ? line(input.observacao, PORTAL.NOTE_MAX) : '';
+    /* v2: Pix, cartão ou dinheiro (com troco). Quem confere se a loja aceita e se o troco cobre o total é a API. */
+    let method = null;
+    if (input.formaPagamento !== undefined && input.formaPagamento !== null && input.formaPagamento !== '') {
+      if (!FORMAS_PAGAMENTO.includes(input.formaPagamento)) v.fail('formaPagamento', 'Escolha Pix, cartão ou dinheiro.');
+      else if (payment !== 'fiado') method = input.formaPagamento;
+    }
+    let change = null;
+    if (input.trocoPara !== undefined && input.trocoPara !== null && input.trocoPara !== '') {
+      const value = Number(input.trocoPara);
+      if (method !== 'dinheiro') v.fail('trocoPara', 'Troco só vale para pagamento em dinheiro.');
+      else if (!Number.isFinite(value) || value <= 0 || value > TROCO_MAX) v.fail('trocoPara', 'Informe o valor para o troco.');
+      else change = Math.round(value * 100) / 100;
+    }
+
+    const note = typeof input.observacao === 'string' ? multiline(input.observacao, PORTAL.NOTE_MAX) : '';
     if (typeof input.observacao === 'string' && input.observacao.length > PORTAL.NOTE_MAX) {
       v.fail('observacao', `A observação pode ter no máximo ${PORTAL.NOTE_MAX} caracteres.`);
     }
@@ -505,20 +757,32 @@ export function portalService(
     v.assert();
 
     return {
-      itens: [...items].map(([produtoId, quantidade]) => ({ produtoId, quantidade })),
-      entrega: { tipo: delivery.tipo, ...(address ? { endereco: addressLine(address) } : {}), data: date, ...(band ? { faixa: band } : {}) },
-      pagamento: payment,
-      observacao: note,
-      idempotencyKey: input.idempotencyKey,
+      order: {
+        itens: [...items].map(([produtoId, quantidade]) => ({ produtoId, quantidade })),
+        entrega: {
+          tipo: delivery.tipo,
+          ...(address ? { endereco: addressLine(address), enderecoPartes: address } : {}),
+          data: date,
+          ...(band ? { faixa: band } : {}),
+        },
+        pagamento: payment,
+        ...(method ? { formaPagamento: method } : {}),
+        ...(change ? { trocoPara: change } : {}),
+        observacao: note,
+        idempotencyKey: input.idempotencyKey,
+      },
+      address,
     };
   }
 
   async function createOrder(slug, account, input, { headers }) {
     assertWrite(headers);
-    const order = validateOrder(input);
+    const { order, address } = validateOrder(input);
     hit('order', account.id, 'Você enviou muitos pedidos em pouco tempo. Aguarde antes de enviar outro.');
     /* `contaId` SEMPRE o da sessão: o corpo do navegador não escolhe de quem é o pedido. */
-    return api.criarPedido(slug, { contaId: account.id, ...order });
+    const pedido = await api.criarPedido(slug, { contaId: account.id, ...order });
+    if (address) await rememberAddress(slug, account, address);
+    return pedido;
   }
 
   function requireOrderId(id) {
@@ -720,6 +984,8 @@ export function portalService(
     const account = await ctx.portal.findById(slug, input.contaId);
     /* Conta que não existe aqui: nada a avisar (e nada a retentar). */
     if (!account) return { sent: false, reason: 'conta_desconhecida' };
+    /* Convidado sem e-mail: o aviso é pelo WhatsApp, pelo PDV (contrato v2 §7). */
+    if (isGuest(account)) return { sent: false, reason: 'convidado' };
 
     if (input.tipo === 'agendamento' && !AGENDAMENTO_AVISA.has(input.estado)) return { sent: false, reason: 'sem_aviso' };
 
@@ -802,6 +1068,11 @@ export function portalService(
     requireAccount,
     register,
     login,
+    guest,
+    upgradeGuest,
+    saveAddresses,
+    frete,
+    cardapio,
     logout,
     requestReset,
     resetPassword,

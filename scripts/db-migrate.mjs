@@ -3,7 +3,7 @@
 
    Uso:
      npm run db:migrate                 (SQLite local, padrão)
-     DATABASE_DRIVER=postgres npm run db:migrate    (Neon — precisa de DATABASE_URL)
+     DATABASE_DRIVER=postgres npm run db:migrate    (precisa de DATABASE_URL)
 
    Todas as instruções são CREATE TABLE IF NOT EXISTS — rodar de novo é
    seguro e não apaga dado nenhum.
@@ -19,7 +19,7 @@ async function main() {
   if (config.driver === 'postgres') {
     if (!config.postgres.url) {
       throw new Error(
-        'Falta DATABASE_URL (a URI do Neon). Configure o .env (ver .env.example).'
+        'Falta DATABASE_URL (a URI do PostgreSQL). Configure o .env (ver .env.example).'
       );
     }
 

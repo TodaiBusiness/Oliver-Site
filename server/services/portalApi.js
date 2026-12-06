@@ -30,6 +30,13 @@ const BUSINESS_MESSAGES = {
   min_order: 'O pedido não atinge o valor mínimo da loja.',
   below_minimum: 'O pedido não atinge o valor mínimo da loja.',
   item_unavailable: 'Algum item do carrinho não está mais disponível. Confira o carrinho.',
+  /* Códigos que a API da TODAI manda de verdade (PortalOrderBuilder / PortalSiteService). */
+  store_not_accepting: 'A loja não está aceitando pedidos agora.',
+  delivery_type_unavailable: 'A loja não oferece essa forma de receber agora. Escolha a outra.',
+  quantity_not_multiple: 'Algum item não respeita a quantidade múltipla de venda. Ajuste o carrinho.',
+  invalid_transition: 'Este pedido não pode mais ser cancelado.',
+  fiado_not_authorized: 'O fiado não está liberado para a sua conta. Escolha pagar na entrega ou na retirada.',
+  too_many_pending: 'Você já tem muitos pedidos em aberto nesta loja. Aguarde a loja atender os anteriores.',
   product_unavailable: 'Algum item do carrinho não está mais disponível. Confira o carrinho.',
   invalid_multiple: 'Algum item não respeita a quantidade múltipla de venda. Ajuste o carrinho.',
   outside_hours: 'A loja não atende no dia ou na faixa escolhidos. Escolha outro horário.',
@@ -42,6 +49,13 @@ const BUSINESS_MESSAGES = {
   cancel_window_closed: 'O prazo para cancelar este pedido já passou. Fale com a loja.',
   invalid_state: 'Este pedido não pode mais ser cancelado.',
   payment_unavailable: 'Esta forma de pagamento não está liberada para a sua conta.',
+  /* Portal v2: frete por km, forma de pagamento e pedido sem cadastro. */
+  address_not_found: 'Não achamos este endereço. Confira rua, número e CEP.',
+  out_of_delivery_area: 'Este endereço fica fora da área de entrega da loja. Escolha retirar na loja ou outro endereço.',
+  payment_method_unavailable: 'A loja não aceita esta forma de pagamento agora. Escolha outra.',
+  invalid_change: 'O troco precisa ser para um valor igual ou maior que o total do pedido.',
+  change_too_low: 'O troco precisa ser para um valor igual ou maior que o total do pedido.',
+  guest_not_allowed: 'Esta loja pede cadastro para fazer pedidos. Crie a sua conta ou entre.',
   /* Agenda (Parte 5) */
   slot_taken: 'Esse horário acabou de ser ocupado. Escolha outro horário.',
   too_soon: 'Esse horário está muito próximo. Escolha um horário mais adiante.',
@@ -56,7 +70,26 @@ const BUSINESS_MESSAGES = {
 
 const clip = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : null);
 const num = (value) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null);
+/** Posição no ranking de mais vendidos: inteiro de 1 a 10; qualquer outra coisa vira null. */
+const posicao = (value) => (Number.isInteger(value) && value >= 1 && value <= 10 ? value : null);
 const bool = (value) => value === true;
+/* Formas de pagamento que o contrato v2 conhece (na entrega ou na retirada; nada é pago online). */
+export const FORMAS_PAGAMENTO = ['pix', 'cartao', 'dinheiro'];
+/** Lista da loja: só as conhecidas, sem repetir; ausente ou vazia = null (comportamento de antes: sem escolha). */
+function pickFormas(value) {
+  if (!Array.isArray(value)) return null;
+  const lista = FORMAS_PAGAMENTO.filter((f) => value.includes(f));
+  return lista.length ? lista : null;
+}
+/** Taxa por km (sem as coordenadas da loja: elas nunca vão ao navegador). */
+function pickEntregaKm(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const base = num(value.base);
+  const porKm = num(value.porKm);
+  const maxKm = num(value.maxKm);
+  if (base === null || porKm === null || base < 0 || porKm < 0) return null;
+  return { base, porKm, maxKm: maxKm !== null && maxKm > 0 ? maxKm : null };
+}
 /* Próxima abertura da API: yyyy-MM-ddTHH:mm em hora de Brasília (sem fuso). */
 const ISO_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
@@ -147,7 +180,9 @@ export function portalApiClient({
       return new AppError(404, 'AGENDA_INATIVA', 'Esta loja não está recebendo agendamentos agora.');
     }
     if (response.status === 404) return new AppError(404, 'NAO_ENCONTRADO', 'Não encontrado.');
-    if (business && [400, 409, 422].includes(response.status)) {
+    /* 403 de regra (conta bloqueada, fiado não liberado) é recusa do pedido, não loja fora do ar. */
+    const recusa403 = response.status === 403 && ['account_blocked', 'account_pending', 'fiado_not_authorized', 'guest_not_allowed'].includes(code);
+    if (business && ([400, 409, 422].includes(response.status) || recusa403)) {
       const message =
         (code && BUSINESS_MESSAGES[code]) ?? businessMessage(body) ?? 'Não foi possível concluir. Confira os dados e tente de novo.';
       return new AppError(response.status === 409 ? 409 : 400, code ? code.toUpperCase() : 'PEDIDO_INVALIDO', message);
@@ -168,6 +203,18 @@ export function portalApiClient({
   }
 
   /* -------------------------------------------------- listas brancas */
+
+  /* Nomes dos estados que a loja escolheu (Configuração de Operação do PDV): só estados conhecidos, texto curto. */
+  const ESTADOS_PEDIDO = ['recebido', 'aceito', 'em_preparo', 'pronto', 'entregue', 'recusado', 'cancelado'];
+  function pickNomesEstados(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const out = {};
+    for (const estado of ESTADOS_PEDIDO) {
+      const nome = clip(value[estado], 30);
+      if (nome) out[estado] = nome;
+    }
+    return Object.keys(out).length ? out : null;
+  }
 
   function pickVitrine(body) {
     const cores = body.cores && typeof body.cores === 'object' ? body.cores : {};
@@ -190,6 +237,12 @@ export function portalApiClient({
       fiadoAtivo: bool(body.fiadoAtivo),
       temAgenda: bool(body.temAgenda),
       emailContato: clip(body.emailContato ?? body.email, 190),
+      nomesEstados: pickNomesEstados(body.nomesEstados),
+      /* Portal v2 (todos opcionais: ausentes = comportamento de antes). */
+      entregaModo: body.entregaModo === 'km' && pickEntregaKm(body.entregaKm) ? 'km' : 'fixa',
+      entregaKm: body.entregaModo === 'km' ? pickEntregaKm(body.entregaKm) : null,
+      aceitaSemCadastro: bool(body.aceitaSemCadastro),
+      formasPagamento: pickFormas(body.formasPagamento),
     };
   }
 
@@ -205,6 +258,13 @@ export function portalApiClient({
       disponivel: item.disponivel !== false,
       multiplo: Math.max(num(item.multiplo) ?? 1, 0.001),
       caixaQtd: num(item.caixaQtd),
+      // Mais vendidos (PDV 2.4.16+): no caixa, e entre quem revende (a API só manda este para conta de atacado ou revenda).
+      maisVendido: posicao(item.maisVendido),
+      maisVendidoRevenda: posicao(item.maisVendidoRevenda),
+      // Atacado/revenda: quanto o preço aplicado fica abaixo do varejo (a API só manda para essas contas).
+      economia: num(item.economia) > 0 ? num(item.economia) : null,
+      // Sem estoque, mas atacado e revenda podem pedir (opção do PDV "pedem mesmo sem estoque"; a API só manda para essas contas).
+      sobEncomenda: item.sobEncomenda === true,
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }
@@ -215,10 +275,13 @@ export function portalApiClient({
       id: clip(String(p.id ?? p.pedidoId ?? ''), 64),
       referencia: clip(p.referencia, 40),
       estado: clip(p.estado, 20),
+      estadoNome: clip(p.estadoNome, 30),
       criadoEm: clip(p.criadoEm, 40),
       atualizadoEm: clip(p.atualizadoEm, 40),
       total: num(p.total),
       pagamento: clip(p.pagamento, 20),
+      formaPagamento: FORMAS_PAGAMENTO.includes(p.formaPagamento) ? p.formaPagamento : null,
+      trocoPara: num(p.trocoPara) > 0 ? num(p.trocoPara) : null,
       observacao: clip(p.observacao, 600),
       motivoRecusa: clip(p.motivoRecusa, 300),
       previsao: clip(p.previsao, 60),
@@ -230,6 +293,7 @@ export function portalApiClient({
             data: clip(p.entrega.data, 20),
             faixa: clip(p.entrega.faixa, 40),
             taxa: num(p.entrega.taxa),
+            distanciaKm: num(p.entrega.distanciaKm) >= 0 ? num(p.entrega.distanciaKm) : null,
             endereco: cleanJsonish(p.entrega.endereco, 1024),
           }
         : null,
@@ -394,6 +458,20 @@ export function portalApiClient({
       await json('POST', `${seg(slug)}/contas`, { body: conta, business: true });
     },
 
+    /** Portal v2 §3: cotação do frete (a API localiza o endereço; a taxa do pedido é sempre a da API). */
+    async frete(slug, endereco, enderecoPartes = null) {
+      const body = await json('POST', `${seg(slug)}/frete`, { body: { endereco, ...(enderecoPartes ? { enderecoPartes } : {}) }, business: true });
+      const distancia = num(body.distanciaKm);
+      return {
+        modo: body.modo === 'km' ? 'km' : 'fixa',
+        distanciaKm: distancia !== null && distancia >= 0 ? distancia : null,
+        taxa: num(body.taxa) >= 0 ? num(body.taxa) : null,
+        foraDaArea: bool(body.foraDaArea),
+        /* API nova: true quando localizou só pelo bairro (sem o número). API antiga não manda: false. */
+        aproximado: bool(body.aproximado),
+      };
+    },
+
     /** 11. Estado e tabela da conta. */
     async conta(slug, contaId) {
       const body = await json('GET', `${seg(slug)}/contas/${seg(contaId)}`);
@@ -407,6 +485,8 @@ export function portalApiClient({
       return {
         versao: clip(String(body.versao ?? ''), 40),
         atualizadoEm: clip(body.atualizadoEm ?? body.catalogoAtualizadoEm, 40),
+        // O mínimo que vale para esta conta (atacado e revenda podem ter um próprio); servidor antigo não manda.
+        pedidoMinimo: num(body.pedidoMinimo) >= 0 ? num(body.pedidoMinimo) : null,
         produtos: lista.slice(0, 5000).map(pickProduto).filter((p) => p.id && p.nome),
       };
     },
@@ -463,6 +543,7 @@ export function portalApiClient({
         referencia: clip(body.referencia, 40),
         estado: clip(body.estado, 20) ?? 'recebido',
         total: num(body.total),
+        taxaEntrega: num(body.entrega?.taxa ?? body.taxaEntrega),
       };
     },
 

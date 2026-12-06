@@ -1,28 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { EmptyState, Notice, PIcon, PageTitle, Spinner, StatusBadge, usePolling, useLoad } from './ui.jsx';
-import { ESTADOS_FINAIS, ETAPAS, PAGAMENTOS, brl, estadoInfo, formatDate, formatDateTime, podeCancelarPedido, qty } from './format.js';
+import { EmptyState, Notice, PIcon, PageTitle, Spinner, StatusBadge, SuccessOverlay, usePolling, useLoad } from './ui.jsx';
+import {
+  ESTADOS_FINAIS,
+  ETAPAS,
+  FORMAS,
+  PAGAMENTOS,
+  brl,
+  enderecoEmLinha,
+  estadoInfo,
+  formatDate,
+  formatDateTime,
+  kmTexto,
+  podeCancelarPedido,
+  qty,
+  rotuloEtapa,
+  snapQty,
+} from './format.js';
 
 const POLL_MS = 20_000;
 
 /** Repete um pedido: junta no carrinho o que ainda está à venda e leva para o carrinho, avisando o que ficou de fora. */
-function useRepeat() {
+export function useRepeat() {
   const { loadCatalog, replaceCart, path } = usePortal();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const repeat = async (pedido) => {
-    setBusy(true);
+    setBusy(pedido.id);
     setError(null);
     const catalogo = await loadCatalog({ force: true });
-    setBusy(false);
-    if (!catalogo) return setError('Não foi possível conferir o catálogo agora. Tente de novo.');
+    setBusy(null);
+    if (!catalogo) return setError('Não foi possível conferir o cardápio agora. Tente de novo.');
     const items = [];
     const skipped = [];
     for (const item of pedido.itens) {
       const produto = catalogo.produtos.find((p) => p.id === item.produtoId);
-      if (produto?.disponivel) items.push({ id: produto.id, qty: item.quantidade });
+      /* A loja pode ter mudado o múltiplo de venda desde o pedido: a quantidade segue o passo de agora. */
+      const qtd = produto?.disponivel ? snapQty(Number(item.quantidade) || 0, produto.multiplo || 1) : 0;
+      if (qtd > 0) items.push({ id: produto.id, qty: qtd });
       else skipped.push(item.nome);
     }
     if (!items.length) return setError('Nenhum item deste pedido está disponível agora.');
@@ -31,6 +48,14 @@ function useRepeat() {
   };
   return { repeat, busy, error };
 }
+
+const horaDe = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+};
+
+/** Progresso de 0 a 1 do pedido (barra da lista e do acompanhamento). */
+const progresso = (estado) => Math.max(0, ETAPAS.indexOf(estado)) / (ETAPAS.length - 1);
 
 /* ------------------------------------------------------------ lista */
 export function PortalOrders() {
@@ -41,26 +66,24 @@ export function PortalOrders() {
   const known = useRef(new Map());
 
   const pedidos = state.data ?? [];
-  const andamento = pedidos.some((p) => !ESTADOS_FINAIS.has(p.estado));
-  usePolling(() => reload(true), POLL_MS, andamento);
+  const andamento = pedidos.filter((p) => !ESTADOS_FINAIS.has(p.estado));
+  const anteriores = pedidos.filter((p) => ESTADOS_FINAIS.has(p.estado));
+  usePolling(() => reload(true), POLL_MS, andamento.length > 0);
 
-  /* Estado que mudou desde a última leitura vira aviso para leitor de tela. */
   useEffect(() => {
     if (!state.data) return;
     const changes = [];
     for (const p of state.data) {
       const before = known.current.get(p.id);
-      if (before && before !== p.estado) changes.push(`Pedido ${p.referencia}: ${estadoInfo(p.estado).label}.`);
+      if (before && before !== p.estado) changes.push(`Pedido ${p.referencia}: ${estadoInfo(p.estado, p.estadoNome).label}.`);
       known.current.set(p.id, p.estado);
     }
     if (changes.length) setAnnounce(changes.join(' '));
   }, [state.data]);
 
-  const last = pedidos[0];
-
   return (
-    <div>
-      <PageTitle sub={andamento ? 'Os pedidos em andamento atualizam sozinhos.' : undefined}>Meus pedidos</PageTitle>
+    <div className="pv-narrow">
+      <PageTitle sub={andamento.length ? 'Os pedidos em andamento atualizam sozinhos.' : undefined}>Meus pedidos</PageTitle>
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
@@ -85,8 +108,8 @@ export function PortalOrders() {
           icon="receipt"
           title="Você ainda não fez pedidos"
           action={
-            <Link className="p-btn p-btn--primary" to={path('catalogo')}>
-              Ver o catálogo
+            <Link className="p-btn p-btn--primary" to={path()}>
+              Ver o cardápio
             </Link>
           }
         >
@@ -94,50 +117,127 @@ export function PortalOrders() {
         </EmptyState>
       ) : null}
 
-      {last ? (
-        <button type="button" className="p-btn p-btn--ghost p-btn--block p-repeat" onClick={() => repeat(last)} disabled={busy}>
-          <PIcon name="repeat" size={18} /> {busy ? 'Conferindo o catálogo…' : `Repetir o último pedido (${last.referencia})`}
-        </button>
+      {andamento.length ? (
+        <section aria-labelledby="o-and">
+          <h2 className="pv-h2" id="o-and">
+            Em andamento
+          </h2>
+          <ul className="pv-orders">
+            {andamento.map((p) => (
+              <li key={p.id}>
+                <Link className="pv-order pv-order--live" to={path(`pedidos/${p.id}`)}>
+                  <span className="pv-order__top">
+                    <strong>Pedido {p.referencia}</strong>
+                    <StatusBadge estado={p.estado} nome={p.estado === 'pronto' && !p.estadoNome ? rotuloEtapa('pronto', p.entrega?.tipo) : p.estadoNome} />
+                  </span>
+                  <span className="pv-progress" aria-hidden="true">
+                    <ProgressBar valor={progresso(p.estado)} />
+                  </span>
+                  <span className="pv-order__bottom">
+                    <span className="p-muted p-small">
+                      Feito em {formatDateTime(p.criadoEm)}, {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
+                    </span>
+                    <strong>{brl(p.total)}</strong>
+                  </span>
+                  <span className="pv-order__cta">Acompanhar pedido</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
-      <ul className="p-orders">
-        {pedidos.map((p) => (
-          <li key={p.id}>
-            <Link className="p-order" to={path(`pedidos/${p.id}`)}>
-              <span className="p-order__top">
-                <strong>{p.referencia}</strong>
-                <StatusBadge estado={p.estado} />
-              </span>
-              <span className="p-muted p-small">{formatDateTime(p.criadoEm)}</span>
-              <span className="p-order__bottom">
-                <span>
-                  {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
-                  {p.entrega?.data ? ` · ${p.entrega.tipo === 'entrega' ? 'entrega' : 'retirada'} em ${formatDate(p.entrega.data)}` : ''}
-                </span>
-                <strong>{brl(p.total)}</strong>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {anteriores.length ? (
+        <section aria-labelledby="o-ant">
+          <h2 className="pv-h2" id="o-ant">
+            Anteriores
+          </h2>
+          <ul className="pv-orders">
+            {anteriores.map((p) => (
+              <li key={p.id} className="pv-order">
+                <Link className="pv-order__link" to={path(`pedidos/${p.id}`)}>
+                  <span className="pv-order__top">
+                    <strong>Pedido {p.referencia}</strong>
+                    <StatusBadge estado={p.estado} nome={p.estadoNome} />
+                  </span>
+                  <span className="p-muted p-small pv-order__items">{p.itens.map((i) => `${qty(i.quantidade)}× ${i.nome}`).join(', ')}</span>
+                  <span className="pv-order__bottom">
+                    <span className="p-muted p-small">{formatDateTime(p.criadoEm)}</span>
+                    <strong>{brl(p.total)}</strong>
+                  </span>
+                </Link>
+                <button type="button" className="p-btn p-btn--ghost p-btn--sm pv-order__again" onClick={() => repeat(p)} disabled={Boolean(busy)}>
+                  <PIcon name="repeat" size={16} /> {busy === p.id ? 'Conferindo…' : 'Pedir de novo'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
 
+/** Barra de progresso (largura pelo CSSOM: sem style inline no HTML). */
+function ProgressBar({ valor }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.style.setProperty('--v', String(valor));
+  }, [valor]);
+  return <span className="pv-progress__bar" ref={ref} />;
+}
+
 /* ---------------------------------------------------------- detalhe */
-function Timeline({ estado }) {
-  if (estado === 'recusado' || estado === 'cancelado') return null;
-  const atual = ETAPAS.indexOf(estado);
+
+/**
+ * Barra grande do andamento (largura pelo CSSOM: sem style inline). Só em "saiu para entrega" a moto anda
+ * pela barra; nos outros estados a barra só preenche. É ilustração: não é a posição real do entregador.
+ */
+function BarraDoPedido({ estado, entrega }) {
+  const ref = useRef(null);
+  const valor = progresso(estado);
+  useEffect(() => {
+    ref.current?.style.setProperty('--v', String(valor));
+  }, [valor]);
+  const indo = entrega && estado === 'pronto';
   return (
-    <ol className="p-steps" aria-label="Andamento do pedido">
-      {ETAPAS.map((etapa, index) => (
-        <li key={etapa} className={`p-step${index < atual ? ' p-step--done' : ''}${index === atual ? ' p-step--now' : ''}`} aria-current={index === atual ? 'step' : undefined}>
-          <span className="p-step__dot" aria-hidden="true">
-            {index < atual ? <PIcon name="check" size={14} /> : index + 1}
-          </span>
-          <span className="p-step__label">{estadoInfo(etapa).label}</span>
-        </li>
-      ))}
+    <div className={`pv-ride${indo ? ' pv-ride--go' : ''}${valor >= 1 ? ' pv-ride--end' : ''}`} ref={ref} aria-hidden="true">
+      <span className="pv-ride__track">
+        <span className="pv-ride__fill" />
+      </span>
+      {indo ? (
+        <span className="pv-ride__moto">
+          <PIcon name="bike" size={18} />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Linha do tempo dos status: os feitos com check, o atual marcado, os próximos apagados. */
+function Timeline({ pedido }) {
+  if (pedido.estado === 'recusado' || pedido.estado === 'cancelado') return null;
+  const atual = ETAPAS.indexOf(pedido.estado);
+  const tipo = pedido.entrega?.tipo;
+  return (
+    <ol className="pv-steps" aria-label="Andamento do pedido">
+      {ETAPAS.map((etapa, index) => {
+        const feito = index < atual;
+        const agora = index === atual;
+        const hora = index === 0 ? horaDe(pedido.criadoEm) : agora ? horaDe(pedido.atualizadoEm) : '';
+        return (
+          <li key={etapa} className={`pv-step${feito ? ' pv-step--done' : ''}${agora ? ' pv-step--now' : ''}`} aria-current={agora ? 'step' : undefined}>
+            <span className="pv-step__dot" aria-hidden="true">
+              {feito || (agora && etapa === 'entregue') ? <PIcon name="check" size={13} /> : null}
+            </span>
+            <span className="pv-step__label">
+              {index === atual && pedido.estadoNome ? pedido.estadoNome : rotuloEtapa(etapa, tipo)}
+              {feito ? <span className="sr-only"> (concluído)</span> : null}
+            </span>
+            <span className="pv-step__time">{hora}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -146,12 +246,14 @@ export function PortalOrder() {
   const { id } = useParams();
   const { api, loja, path } = usePortal();
   const location = useLocation();
+  const navigate = useNavigate();
   const [state, reload] = useLoad(() => api.pedido(id).then((r) => r.pedido), [api, id]);
   const { repeat, busy, error: repeatError } = useRepeat();
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
   const [announce, setAnnounce] = useState('');
+  const [sucesso, setSucesso] = useState(Boolean(location.state?.novo));
   const before = useRef(null);
 
   const pedido = state.data;
@@ -159,12 +261,17 @@ export function PortalOrder() {
 
   useEffect(() => {
     if (!pedido) return;
-    if (before.current && before.current !== pedido.estado) setAnnounce(`O pedido agora está: ${estadoInfo(pedido.estado).label}.`);
+    if (before.current && before.current !== pedido.estado) setAnnounce(`O pedido agora está: ${estadoInfo(pedido.estado, pedido.estadoNome).label}.`);
     before.current = pedido.estado;
   }, [pedido]);
 
   const prazo = loja.data.prazoCancelarMin;
   const podeCancelar = useMemo(() => podeCancelarPedido(pedido, prazo), [pedido, prazo]);
+
+  const fecharSucesso = () => {
+    setSucesso(false);
+    navigate(location.pathname, { replace: true, state: {} });
+  };
 
   const cancel = async () => {
     setCancelling(true);
@@ -181,7 +288,23 @@ export function PortalOrder() {
     }
   };
 
-  if (state.status === 'loading') return <Spinner label="Carregando o pedido" />;
+  const overlay = sucesso ? (
+    <SuccessOverlay title="Pedido enviado!" onClose={fecharSucesso}>
+      <p>
+        {loja.data.nomePublico} recebeu o pedido {location.state?.referencia ?? pedido?.referencia ?? ''}. Você acompanha tudo por aqui
+        {' '}neste aparelho.
+      </p>
+    </SuccessOverlay>
+  ) : null;
+
+  if (state.status === 'loading') {
+    return (
+      <>
+        {overlay}
+        <Spinner label="Carregando o pedido" />
+      </>
+    );
+  }
   if (state.status === 'error' && !pedido) {
     return (
       <EmptyState
@@ -198,12 +321,21 @@ export function PortalOrder() {
     );
   }
 
-  const info = estadoInfo(pedido.estado);
+  const info = estadoInfo(pedido.estado, pedido.estadoNome);
+  const entrega = pedido.entrega?.tipo === 'entrega';
+  const titulo =
+    pedido.estado === 'pronto' && !pedido.estadoNome ? rotuloEtapa('pronto', pedido.entrega?.tipo) : info.label;
+  const encerrado = pedido.estado === 'recusado' || pedido.estado === 'cancelado';
+  const explicacao =
+    pedido.estado === 'pronto' ? (entrega ? 'O pedido está a caminho do seu endereço.' : 'O pedido está pronto. Pode buscar na loja.') : info.hint;
+  const subtotal = pedido.itens.reduce((s, i) => s + (i.quantidade ?? 0) * (i.precoUnitario ?? 0), 0);
+
   return (
-    <div>
+    <div className="pv-narrow pv-track">
+      {overlay}
       <p className="p-back">
         <Link className="p-link" to={path('pedidos')}>
-          ← Meus pedidos
+          <PIcon name="back" size={16} /> Meus pedidos
         </Link>
       </p>
       <PageTitle sub={`Feito em ${formatDateTime(pedido.criadoEm)}`}>Pedido {pedido.referencia}</PageTitle>
@@ -211,90 +343,100 @@ export function PortalOrder() {
         {announce}
       </p>
 
-      {location.state?.novo ? (
-        <Notice tone="ok" title="Pedido enviado">
-          A loja recebeu o seu pedido. Você pode acompanhar por aqui e avisaremos por e-mail quando mudar.
-        </Notice>
-      ) : null}
+      <section className="pv-status" aria-label="Situação do pedido">
+        <p className="pv-status__now">{titulo}</p>
+        <p className="pv-status__hint">{explicacao}</p>
+        {encerrado ? null : <BarraDoPedido estado={pedido.estado} entrega={entrega} />}
+        {pedido.previsao && !encerrado && pedido.estado !== 'entregue' ? (
+          <p className="pv-status__eta">
+            Previsão de {entrega ? 'entrega' : 'retirada'}: <strong>{pedido.previsao}</strong>
+          </p>
+        ) : null}
+        {pedido.estado === 'recusado' && pedido.motivoRecusa ? (
+          <Notice tone="danger" title="Motivo informado pela loja">
+            {pedido.motivoRecusa}
+          </Notice>
+        ) : null}
+        {pedido.estado === 'cancelado' ? <Notice tone="warn">Este pedido foi cancelado.</Notice> : null}
+        <Timeline pedido={pedido} />
+      </section>
 
-      <div className="p-statusline">
-        <StatusBadge estado={pedido.estado} />
-        <span className="p-muted">{info.hint}</span>
-      </div>
-      {pedido.estado === 'recusado' && pedido.motivoRecusa ? (
-        <Notice tone="danger" title="Motivo informado pela loja">
-          {pedido.motivoRecusa}
-        </Notice>
-      ) : null}
-      {pedido.previsao ? <p className="p-muted">Previsão: {pedido.previsao}</p> : null}
-      <Timeline estado={pedido.estado} />
-
-      <section className="p-section" aria-labelledby="o-itens">
-        <h2 className="p-h2" id="o-itens">
+      <section className="pv-sec" aria-labelledby="o-itens">
+        <h2 className="pv-h3" id="o-itens">
           Itens
         </h2>
-        <ul className="p-lines p-lines--plain">
+        <ul className="pv-lines pv-lines--plain">
           {pedido.itens.map((i) => (
-            <li key={`${i.produtoId}-${i.nome}`} className="p-line p-line--plain">
-              <div className="p-line__body">
-                <p className="p-line__name">{i.nome}</p>
+            <li key={`${i.produtoId}-${i.nome}`} className="pv-line pv-line--plain">
+              <span className="pv-line__qty">{qty(i.quantidade)}×</span>
+              <div className="pv-line__body">
+                <p className="pv-line__name">{i.nome}</p>
                 <p className="p-muted p-small">
-                  {qty(i.quantidade)} {i.unidade ?? ''} × {brl(i.precoUnitario)}
+                  {brl(i.precoUnitario)}
+                  {i.unidade && i.unidade !== 'un' ? ` / ${i.unidade}` : ''}
                 </p>
               </div>
               <strong>{brl(i.quantidade * i.precoUnitario)}</strong>
             </li>
           ))}
         </ul>
-        <dl className="p-summary p-summary--flat">
-          {pedido.entrega?.taxa > 0 ? (
+        <dl className="pv-summary pv-summary--flat">
+          <div>
+            <dt>Produtos</dt>
+            <dd>{brl(subtotal)}</dd>
+          </div>
+          {entrega ? (
             <div>
-              <dt>Taxa de entrega</dt>
-              <dd>{brl(pedido.entrega.taxa)}</dd>
+              <dt>
+                Entrega{Number.isFinite(pedido.entrega?.distanciaKm) ? <small> ({kmTexto(pedido.entrega.distanciaKm)})</small> : null}
+              </dt>
+              <dd>{pedido.entrega?.taxa > 0 ? brl(pedido.entrega.taxa) : 'Grátis'}</dd>
             </div>
           ) : null}
-          <div className="p-summary__total">
+          <div className="pv-summary__total">
             <dt>Total</dt>
             <dd>{brl(pedido.total)}</dd>
           </div>
         </dl>
       </section>
 
-      <section className="p-section" aria-labelledby="o-ent">
-        <h2 className="p-h2" id="o-ent">
-          Entrega e pagamento
+      <section className="pv-sec" aria-labelledby="o-ent">
+        <h2 className="pv-h3" id="o-ent">
+          {entrega ? 'Entrega' : 'Retirada'} e pagamento
         </h2>
-        <dl className="p-facts">
+        <dl className="pv-facts">
           <div>
-            <dt>{pedido.entrega?.tipo === 'entrega' ? 'Entrega' : 'Retirada'}</dt>
+            <dt>
+              <PIcon name={entrega ? 'bike' : 'bag'} size={18} /> {entrega ? 'Entrega' : 'Retirada'}
+            </dt>
             <dd>
               {formatDate(pedido.entrega?.data)}
               {pedido.entrega?.faixa ? `, ${pedido.entrega.faixa}` : ''}
             </dd>
           </div>
-          {typeof pedido.entrega?.endereco === 'string' && pedido.entrega.endereco ? (
+          {pedido.entrega?.endereco ? (
             <div>
-              <dt>Endereço</dt>
-              <dd>{pedido.entrega.endereco}</dd>
-            </div>
-          ) : pedido.entrega?.endereco && typeof pedido.entrega.endereco === 'object' ? (
-            <div>
-              <dt>Endereço</dt>
-              <dd>
-                {[pedido.entrega.endereco.rua, pedido.entrega.endereco.numero].filter(Boolean).join(', ')}
-                {pedido.entrega.endereco.bairro ? ` · ${pedido.entrega.endereco.bairro}` : ''}
-                {pedido.entrega.endereco.cidade ? ` · ${pedido.entrega.endereco.cidade}` : ''}
-              </dd>
+              <dt>
+                <PIcon name="pin" size={18} /> Endereço
+              </dt>
+              <dd>{enderecoEmLinha(pedido.entrega.endereco)}</dd>
             </div>
           ) : null}
           <div>
-            <dt>Pagamento</dt>
-            <dd>{PAGAMENTOS[pedido.pagamento] ?? pedido.pagamento}</dd>
+            <dt>
+              <PIcon name={FORMAS[pedido.formaPagamento]?.icon ?? 'cash'} size={18} /> Pagamento
+            </dt>
+            <dd>
+              {pedido.formaPagamento ? `${FORMAS[pedido.formaPagamento].label} ${entrega ? 'na entrega' : 'na retirada'}` : PAGAMENTOS[pedido.pagamento] ?? pedido.pagamento}
+              {pedido.formaPagamento === 'dinheiro' && pedido.trocoPara ? `. Troco para ${brl(pedido.trocoPara)}.` : ''}
+            </dd>
           </div>
           {pedido.observacao ? (
             <div>
-              <dt>Observação</dt>
-              <dd>{pedido.observacao}</dd>
+              <dt>
+                <PIcon name="edit" size={18} /> Observação
+              </dt>
+              <dd className="pv-pre">{pedido.observacao}</dd>
             </div>
           ) : null}
         </dl>
@@ -304,8 +446,8 @@ export function PortalOrder() {
       {repeatError ? <Notice tone="danger">{repeatError}</Notice> : null}
 
       <div className="p-actions p-actions--stack">
-        <button type="button" className="p-btn p-btn--primary p-btn--block" onClick={() => repeat(pedido)} disabled={busy}>
-          <PIcon name="repeat" size={18} /> {busy ? 'Conferindo o catálogo…' : 'Repetir este pedido'}
+        <button type="button" className="p-btn p-btn--primary p-btn--block" onClick={() => repeat(pedido)} disabled={Boolean(busy)}>
+          <PIcon name="repeat" size={18} /> {busy ? 'Conferindo o cardápio…' : 'Pedir de novo'}
         </button>
         {podeCancelar && !confirming ? (
           <button type="button" className="p-btn p-btn--danger p-btn--block" onClick={() => setConfirming(true)}>

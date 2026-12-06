@@ -12,7 +12,7 @@
 
    Uso:
      npm run build && npm start
-     PORT=10000 npm start        (o Render define PORT sozinho)
+     PORT=10000 npm start        (no compose da VPS, PORT vem do ambiente)
 
    O schema do banco É aplicado aqui, ao subir (db.init(), o mesmo do
    `npm run db:migrate`: só CREATE/ALTER ... IF NOT EXISTS, pode rodar de novo).
@@ -71,8 +71,7 @@ const TIPOS = new Map(
   })
 );
 
-/* Cabeçalhos de segurança: fonte única em server/http/securityHeaders.js
-   (e repetidos no netlify.toml, com teste contra divergência). */
+/* Cabeçalhos de segurança: fonte única em server/http/securityHeaders.js. */
 const SEGURANCA = SECURITY_HEADERS;
 
 /* ------------------------------------------------------------- inicialização */
@@ -85,10 +84,8 @@ await applySchemaOnStart(db);
 
 /* Origens autorizadas a enviar POST/PUT/PATCH/DELETE (defesa de CSRF).
 
-   O fallback para RENDER_EXTERNAL_URL — que o Render injeta com o endereço
-   .onrender.com do serviço — existe porque a URL pública só é conhecida DEPOIS
-   do primeiro deploy. Sem ele, o site subiria com a checagem de Origin
-   desligada justamente na estreia, que é quando ninguém confere.
+   Em produção, sem ALLOWED_ORIGINS, valem os domínios oficiais da TODAI
+   (server/http/origins.js): o site nunca sobe com a checagem desligada.
 
    A barra final é removida: o navegador manda `Origin: https://site.com`, sem
    barra, então `https://site.com/` na configuração nunca casaria — e a falha
@@ -326,8 +323,8 @@ server.listen(PORT, HOST, () => {
   console.log(`[server] origens autorizadas: ${allowedOrigins.join(', ') || '(nenhuma)'}`);
 });
 
-/* O Render manda SIGTERM ao trocar de versão: fechar o pool evita que a
-   instância antiga segure conexões do Neon enquanto a nova sobe. */
+/* O Docker manda SIGTERM ao trocar de versão: fechar o pool evita que a
+   instância antiga segure conexões do PostgreSQL enquanto a nova sobe. */
 for (const sinal of ['SIGTERM', 'SIGINT']) {
   process.on(sinal, () => {
     console.log(`[server] ${sinal} recebido, encerrando.`);

@@ -18,6 +18,7 @@ import { createMailer, composeFrom } from '../../server/services/mailer.js';
 import { bodyLimitFor } from '../../server/app.js';
 import { seoFor } from '../../shared/seo.js';
 import { statusDaSpa } from '../../server/http/static.js';
+import { corpoCadastro } from '../../src/pages/portal/format.js';
 
 const SERVICE_KEY = 'chave-de-servico-do-panel-0123456789abcdef';
 const SENHA = 'SenhaForte123';
@@ -133,6 +134,25 @@ test('vitrine repassa abertoAgora e proximaAbertura (lista branca) e descarta o 
   assert.equal(v.extra, undefined);
 });
 
+test('nomes dos estados da loja passam pela lista branca (vitrine e pedido) e o rótulo usa o da loja', async () => {
+  const resposta = (corpo) => async () => new Response(JSON.stringify(corpo), { status: 200, headers: { 'content-type': 'application/json' } });
+  const cliente = (corpo) => portalApiClient({ fetchImpl: resposta(corpo), licensing: { baseUrl: 'https://api.exemplo', serviceKey: MOCK_SERVICE_KEY, timeoutMs: 5000 }, cacheMs: 0 });
+  const v = await cliente({ nomePublico: 'X', nomesEstados: { em_preparo: 'No forno', marte: 'x', pronto: 'y'.repeat(40) } }).vitrine('loja-x');
+  assert.equal(v.nomesEstados.em_preparo, 'No forno');
+  assert.equal(v.nomesEstados.marte, undefined);
+  assert.equal(v.nomesEstados.pronto.length, 30);
+  assert.equal((await cliente({ nomePublico: 'X' }).vitrine('loja-x')).nomesEstados, null);
+
+  const { estadoInfo, definirNomesEstados } = await import('../../src/pages/portal/format.js');
+  definirNomesEstados({ em_preparo: 'No forno' });
+  assert.equal(estadoInfo('em_preparo').label, 'No forno');
+  assert.equal(estadoInfo('em_preparo').tone, 'ok');
+  assert.equal(estadoInfo('pronto', 'Saiu do forno').label, 'Saiu do forno');
+  assert.equal(estadoInfo('pronto').label, 'Pronto');
+  definirNomesEstados(null);
+  assert.equal(estadoInfo('em_preparo').label, 'Em preparo');
+});
+
 test('vitrine é pública, não traz preço nem catálogo e aponta o logo para o próprio site', async () => {
   const { app, close } = await portalApp({ leaky: true });
   try {
@@ -220,6 +240,42 @@ test('cadastro de revenda envia estabelecimento, documento e endereço à API; c
     assert.equal(me.body.conta.estado, 'pendente');
     assert.equal(me.body.account.estabelecimento, 'Bar do Cacá');
     assert.equal(me.body.account.password_hash, undefined);
+  } finally {
+    close();
+  }
+});
+
+test('cadastro pela tela nova: o endereço em partes (com CEP, UF e complemento) chega inteiro à API; tela antiga segue valendo', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    /* O corpo é o que a tela de cadastro monta (src/pages/portal/format.js). */
+    const form = { ...novoCadastro({ type: 'revenda', business: 'Bar do Cacá', document: '' }), accept: true };
+    const partes = { cep: '01001-000', rua: 'Praça da Sé', numero: '100', complemento: 'loja 2', bairro: 'Sé', uf: 'SP', cidade: 'São Paulo' };
+    const corpo = corpoCadastro(form, partes);
+    assert.deepEqual(Object.keys(corpo.address).sort(), ['bairro', 'cep', 'cidade', 'complemento', 'numero', 'rua', 'uf']);
+    assert.equal(corpo.document, undefined, 'documento em branco não vai');
+    const r = await portal(app, 'POST', 'loja-demo', '/register', { body: corpo });
+    assert.equal(r.status, 202);
+    const chamada = backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/contas'));
+    assert.deepEqual(chamada.body.endereco, { cep: '01001000', rua: 'Praça da Sé', numero: '100', complemento: 'loja 2', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP' });
+
+    /* Cliente sem endereço: as partes vão vazias, como antes. */
+    const cliente = await portal(app, 'POST', 'loja-demo', '/register', { body: corpoCadastro({ ...novoCadastro(), type: 'consumidor', accept: true }, {}) });
+    assert.equal(cliente.status, 202);
+
+    /* Tela antiga (sem CEP nem UF) continua aceita para estabelecimento. */
+    const antiga = await portal(app, 'POST', 'loja-demo', '/register', {
+      body: novoCadastro({ type: 'revenda', business: 'Bar Antigo', address: { rua: 'Rua A', numero: '1', bairro: 'Centro', cidade: 'Taubaté' } }),
+    });
+    assert.equal(antiga.status, 202);
+    const velha = backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/contas'));
+    assert.deepEqual(velha.body.endereco, { cep: '', rua: 'Rua A', numero: '1', complemento: '', bairro: 'Centro', cidade: 'Taubaté', uf: '' });
+
+    /* UF que não existe e CEP curto: o servidor diz o que corrigir. */
+    const ruim = await portal(app, 'POST', 'loja-demo', '/register', { body: corpoCadastro(form, { ...partes, cep: '0100', uf: 'XX' }) });
+    assert.equal(ruim.status, 400);
+    assert.ok(ruim.body.details['endereco.cep']);
+    assert.ok(ruim.body.details['endereco.uf']);
   } finally {
     close();
   }
@@ -526,7 +582,7 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     assert.equal(cerveja.preco, 4.5, 'conta pendente vê varejo');
     assert.deepEqual(
       Object.keys(cerveja).sort(),
-      ['caixaQtd', 'categoria', 'descricao', 'disponivel', 'id', 'imagemUrl', 'multiplo', 'nome', 'preco', 'unidade'].sort()
+      ['caixaQtd', 'categoria', 'descricao', 'disponivel', 'id', 'economia', 'imagemUrl', 'maisVendido', 'maisVendidoRevenda', 'multiplo', 'nome', 'preco', 'sobEncomenda', 'unidade'].sort()
     );
     const texto = JSON.stringify(antes.body);
     for (const proibido of ['precoVarejo', 'precoAtacado', 'precoRevenda', '3.8', '3.4']) {
@@ -543,6 +599,30 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     assert.ok(!JSON.stringify(depois.body).includes('4.5'));
     const me = await portal(app, 'GET', 'loja-demo', '/me', { token: a.token });
     assert.deepEqual(me.body.conta, { estado: 'ativa', tabela: 'atacado' });
+  } finally {
+    close();
+  }
+});
+
+test('"pedem mesmo sem estoque": atacado vê o zerado "Sob encomenda" e pede; o varejo continua vendo esgotado', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    backend.state.lojas['loja-demo'].revendaSemEstoque = true;
+    const a = await entrar(app);
+    const suco = async () => (await portal(app, 'GET', 'loja-demo', '/catalogo', { token: a.token })).body.produtos.find((p) => p.id === 'p-suco');
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [false, false], 'conta pendente (varejo): esgotado');
+    const pedidoDoSuco = () => portal(app, 'POST', 'loja-demo', '/pedidos', { token: a.token, body: pedidoBase({ itens: [{ produtoId: 'p-suco', quantidade: 20 }] }) });
+    assert.equal((await pedidoDoSuco()).status, 409);
+
+    const contaId = [...backend.state.contas.values()][0].contaId;
+    backend.handle({ method: 'POST', path: `/__mock/contas/${contaId}/decisao`, body: { estado: 'ativa', tabela: 'atacado' } });
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [true, true], 'atacado: sob encomenda');
+    const pedido = await pedidoDoSuco();
+    assert.equal(pedido.status, 201, JSON.stringify(pedido.body));
+
+    /* A loja desliga a opção: volta a ser esgotado para todos. */
+    backend.state.lojas['loja-demo'].revendaSemEstoque = false;
+    assert.deepEqual([(await suco()).disponivel, (await suco()).sobEncomenda], [false, false], 'opção desligada: esgotado de novo');
   } finally {
     close();
   }
@@ -732,6 +812,11 @@ test('pedido: validação no servidor e mensagens de recusa da loja em portuguê
     assert.equal((await envia({ idempotencyKey: 'x' })).status, 400);
     assert.equal((await envia({ observacao: 'a'.repeat(501) })).status, 400);
 
+    // Observação com uma linha por item chega à loja com as quebras de linha (não emendada numa linha só).
+    const comLinhas = await envia({ observacao: '• Arroz: tipo 1\n• Feijão: carioca\n\nTocar a campainha' });
+    assert.equal(comLinhas.status, 201, JSON.stringify(comLinhas.body));
+    assert.equal([...backend.state.pedidos.values()].at(-1).observacao, '• Arroz: tipo 1\n• Feijão: carioca\n\nTocar a campainha');
+
     const minimo = await envia({ itens: [{ produtoId: 'p-agua', quantidade: 2 }] });
     assert.equal(minimo.status, 409);
     assert.equal(minimo.body.message, 'O pedido não atinge o valor mínimo da loja.');
@@ -750,7 +835,9 @@ test('pedido: validação no servidor e mensagens de recusa da loja em portuguê
     assert.equal(entrega.body.pedido.total, 71.8, 'taxa de entrega somada pela API');
     /* Contrato da API: o endereço de entrega do pedido é UMA linha de texto (a API recusa objeto com 400). */
     const enviadoEntrega = backend.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/pedidos')).at(-1).body;
-    assert.equal(enviadoEntrega.entrega.endereco, 'Rua A, 1 - Centro - Taubaté');
+    assert.equal(enviadoEntrega.entrega.endereco, 'Rua A, 1, Centro, Taubaté');
+    /* As partes vão junto (a API antiga ignora o campo a mais). */
+    assert.deepEqual(enviadoEntrega.entrega.enderecoPartes, { cep: '', rua: 'Rua A', numero: '1', complemento: '', bairro: 'Centro', cidade: 'Taubaté', uf: '' });
   } finally {
     close();
   }
@@ -1055,6 +1142,18 @@ test('a faxina apaga sessões e links do portal vencidos', async () => {
     assert.equal(r.portalResets, 1);
     assert.equal((await db.queryOne('SELECT COUNT(*) AS n FROM portal_accounts')).n, 1);
     assert.ok(ctx);
+  } finally {
+    close();
+  }
+});
+
+test('recusa 403 de regra (fiado não liberado) chega ao cliente com o motivo, e não como "portal indisponível"', async () => {
+  const { app, close } = await portalApp();
+  try {
+    const a = await entrar(app, 'so-retirada');
+    const resposta = await portal(app, 'POST', 'so-retirada', '/pedidos', { token: a.token, body: pedidoBase({ pagamento: 'fiado' }) });
+    assert.equal(resposta.status, 400, JSON.stringify(resposta.body));
+    assert.match(resposta.body.message, /fiado não está liberado/);
   } finally {
     close();
   }

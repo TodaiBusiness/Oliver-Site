@@ -50,11 +50,11 @@ Depois entre em `/login` com esse identificador. Para **zerar o banco local**
 e começar do zero: apague `server/data/todai.db` (ou o `server/data/oliver.db` de antes da troca de marca, que continua sendo usado enquanto o novo não existir) e rode `npm run db:migrate`
 e `npm run db:seed-admin` de novo.
 
-Para zerar **sem apagar o arquivo** — ou para zerar o Postgres do Neon, onde
+Para zerar **sem apagar o arquivo** — ou para zerar um PostgreSQL, onde
 não existe arquivo para apagar — os scripts `server/db/reset.sqlite.sql` e
 `server/db/reset.postgres.sql` derrubam as 9 tabelas com `DROP TABLE`, na
 ordem que respeita as chaves estrangeiras. Cole o arquivo inteiro no cliente
-SQL (o console do Neon, para o Postgres) e rode `npm run db:migrate` (e
+SQL (`psql`, para o Postgres) e rode `npm run db:migrate` (e
 `npm run db:seed-admin`, se quiser) depois, para recriar tudo vazio.
 
 ---
@@ -84,7 +84,7 @@ export const COMPANY_NAME = 'TODAI';     // ← nome da empresa
 | Onde | O quê |
 |---|---|
 | `.env` | `VITE_COMPANY_EMAIL` com o e-mail oficial da TODAI |
-| `.env` / Render | `VITE_SITE_URL` com o endereço público (canonical e Open Graph) |
+| `.env` / build da imagem | `VITE_SITE_URL` com o endereço público (canonical e Open Graph) |
 | `src/data/projects.js` | Prints reais dos sistemas e o campo `link` de cada projeto |
 
 Os títulos e descrições por rota ficam em `shared/seo.js`: o componente `src/app/RouteSeo.jsx` troca o `<head>` quando
@@ -94,8 +94,8 @@ recebem `noindex`. O caminho é comparado como o React Router compara (sem barra
 
 O `index.html` **não** tem URL escrita à mão: o marcador `__SITE_URL__` é
 trocado no build pelo valor de `VITE_SITE_URL` (ver `vite.config.js`). Ligou um
-domínio próprio? Muda a variável no Render e refaz o deploy — nenhum arquivo
-precisa ser editado.
+domínio novo? Muda a variável no build da imagem e refaz o deploy — nenhum
+arquivo precisa ser editado.
 
 ---
 
@@ -197,140 +197,32 @@ node scripts/generate-og.mjs
 
 ---
 
-## 🚀 Publicar no Render + Neon — passo a passo
+## 🚀 Publicar (VPS da Hostinger)
 
-> **Destino de produção planejado: VPS da Hostinger**, junto com a API de
-> licenças, num `docker compose` (`Panel-Desktop/deploy/hostinger/`). O passo a
-> passo para iniciante está em `Panel-Desktop/docs/HOSPEDAGEM_HOSTINGER.md` e o
-> funcionamento da loja em `docs/LOJA_E_COMPRA.md`. O roteiro do Render abaixo
-> continua valendo enquanto a migração não acontece.
+Produção roda na **VPS da Hostinger**, junto com a API de licenças, num
+`docker compose` (`Panel-Desktop/deploy/hostinger/`), atrás do Caddy. A imagem
+`ghcr.io/todaibusiness/todai-site` é gerada pelo `Dockerfile` deste repositório
+(workflow `publicar-imagem-site.yml`); o banco `todai_site` fica no PostgreSQL
+da própria VPS. O passo a passo completo está em
+`Panel-Desktop/docs/HOSPEDAGEM_HOSTINGER.md` e o funcionamento da loja em
+`docs/LOJA_E_COMPRA.md`.
 
-> Com back-end, **não dá mais para arrastar a pasta `dist`**: o site precisa do
-> servidor Node e do banco. Tem que ser por repositório.
+> Render, Netlify e Neon foram usados antes da VPS e **não são mais usados**
+> (decisão de 01/12/2026). Os arquivos `render.yaml`, `netlify.toml` e
+> `netlify/` saíram do repositório; o histórico fica no git.
 
-### 1. Criar o banco no Neon
-
-O Render não hospeda banco (o Postgres dele é pago depois de 30 dias). O banco
-fica no **Neon**, o mesmo provedor já usado pela API de licenciamento.
-
-No projeto que você já tem no Neon, abra **Databases → New Database**, escolha o
-branch `production` e dê o nome `todai_site`. Um projeto do Neon comporta
-vários databases: o site e o licenciamento ficam separados — nenhum enxerga as
-tabelas do outro — mas dividem o mesmo endpoint e a mesma cota.
-
-Depois, em **Connect**, selecione o database `todai_site`, marque **Pooled
-connection** e copie a URI. Ela é a `DATABASE_URL` e tem esta cara:
-
-```
-postgresql://neondb_owner:SENHA@ep-xxxx-pooler.sa-east-1.aws.neon.tech/todai_site?sslmode=require
-```
-
-> A versão *pooled* (com `-pooler` no host) é a certa: o Render pode subir mais
-> de uma instância, e o pooler do Neon evita estourar o limite de conexões.
-
-### 2. Subir o código para o GitHub
-
-```bash
-git init
-git add .
-git commit -m "Site TODAI"
-git branch -M main
-git remote add origin https://github.com/SEU-USUARIO/SEU-REPO.git
-git push -u origin main
-```
-
-O `.gitignore` já protege `.env`, `node_modules`, `dist` e o banco local.
-**Confira antes de enviar** que nenhuma senha foi junto — no PowerShell:
-
-```powershell
-git ls-files | Select-String "\.env$|\.db$"   # não deve retornar nada
-```
-
-### 3. Criar o serviço no Render
-
-*New → Blueprint* apontando para o repositório: o `render.yaml` já traz tudo
-pronto. Fazendo à mão (*New → Web Service*), os campos são estes:
-
-| Campo | Valor |
-|---|---|
-| Runtime | Node |
-| Build command | `npm ci --include=dev && npm run build` |
-| Start command | `npm start` |
-| Health check path | `/api/health` |
-
-> O `--include=dev` **não é opcional**. Com `NODE_ENV=production` no ambiente —
-> e ele precisa estar lá, é o que liga o `Secure` no cookie — o `npm ci` pula
-> as devDependencies. O Vite é uma delas: sem a flag, o build falha com
-> `vite: not found` antes de gerar a pasta `dist/`.
-
-### 4. Cadastrar as variáveis de ambiente
-
-Em *Environment → Environment Variables*:
-
-| Variável | Valor |
-|---|---|
-| `DATABASE_DRIVER` | `postgres` |
-| `DATABASE_URL` | a URI *pooled* copiada do Neon |
-| `SESSION_SECRET` | opcional e reservado: hoje nada o usa (veja abaixo) |
-| `NODE_ENV` | `production` (liga o `Secure` no cookie) |
-| `NODE_VERSION` | `22` |
-| `VITE_COMPANY_EMAIL` | seu e-mail de contato |
-| `VITE_SITE_URL` | endereço público, sem barra final (opcional no início) |
-| `ALLOWED_ORIGINS` | opcional — veja abaixo |
-| `LICENSING_API_BASE_URL` | endereço da API de licenças TODAI |
-| `SITE_SERVICE_API_KEY` | credencial de serviço — a mesma dos dois lados |
-| `SITE_PUBLIC_URL` | URL pública com https, sem barra final — sem ela a compra responde 503 |
-
-Gerar o `SESSION_SECRET` (opcional; a sessão não depende dele):
-
-```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
-
-⚠️ **Nunca** coloque `DATABASE_URL`, `SESSION_SECRET` ou
-`ADMIN_INITIAL_PASSWORD` com prefixo `VITE_` — isso os jogaria dentro do
-JavaScript do navegador, à vista de qualquer visitante.
-
-**Sobre `ALLOWED_ORIGINS`** (as origens que podem gravar dados — defesa de
-CSRF): em produção (`NODE_ENV=production`) fora do Render, como na VPS, o servidor já
-aceita `https://todaibusiness.com` e `https://www.todaibusiness.com` sozinho — e, só como
-origem extra do redirecionamento antigo, `https://todai.com.br` e `https://www.todai.com.br`
-(`server/http/origins.js`); `ALLOWED_ORIGINS` só acrescenta outras origens
-(separadas por vírgula, sem barra final; apex e www são origens diferentes para
-o navegador). No Render, o servidor também aceita o `RENDER_EXTERNAL_URL`, que o
-Render injeta com o endereço `.onrender.com`, e nesse caso o padrão da TODAI não
-entra: liste o domínio próprio em `ALLOWED_ORIGINS`.
-
-**Sobre `VITE_SITE_URL`**: é lida no *build*, não no start. Depois de trocar o
-valor (ou de ligar o domínio), dispare um *Manual Deploy → Clear build cache &
-deploy* para as meta tags saírem com o endereço novo.
-
-### 5. Criar as tabelas e o administrador
+### Esquema do banco ao subir
 
 O servidor (`npm start`) **aplica o schema ao subir** (o mesmo `db.init()` do
-`npm run db:migrate`; tudo `IF NOT EXISTS`). Se a migração falhar ou passar de
-60 s, o servidor **não morre**: loga o erro e segue no ar, e o `/api/health`
-responde **503** (`BANCO_DESATUALIZADO` ou `BANCO_INDISPONIVEL`) até o banco ter
-todas as tabelas e colunas que o código usa. A lista exata do que falta vai para
-o log. `DB_MIGRATE_ON_START=false` desliga a migração ao subir.
-
-Para migrar à mão (instalação nova ou com a migração ao subir desligada), rode
-**da sua máquina**, apontando para o Neon:
-
-```powershell
-$env:DATABASE_DRIVER="postgres"
-$env:DATABASE_URL="postgresql://...-pooler.../todai_site?sslmode=require"
-npm run db:migrate
-
-$env:ADMIN_EMAIL="Todai"
-$env:ADMIN_INITIAL_PASSWORD="uma-senha-forte-sua"
-npm run db:seed-admin
-```
-
-Alternativa sem terminal: colar o conteúdo de `server/db/schema.postgres.sql`
-no **SQL Editor** do Neon. É tudo `IF NOT EXISTS` — rodar de novo não apaga
-nada. O administrador, porém, precisa do script: a senha vira hash antes de
-tocar no banco e nunca é gravada em texto puro.
+`npm run db:migrate`; tudo `IF NOT EXISTS`, rodar de novo não muda nada). Se a
+migração falhar ou passar de 60 s, o servidor **não morre**: loga o erro e segue
+no ar, e o `/api/health` responde **503** (`BANCO_DESATUALIZADO` ou
+`BANCO_INDISPONIVEL`) até o banco ter todas as tabelas e colunas que o código
+usa (lidas do próprio `server/db/schema.postgres.sql`). A lista exata do que
+falta vai para o log (`docker logs`), não para a resposta pública. Com isso o
+teste de fumaça do `deploy.sh` da VPS reprova uma versão com o banco atrasado e
+volta sozinho para a anterior. `DB_MIGRATE_ON_START=false` desliga a migração
+ao subir (aí rode `npm run db:migrate` à mão a cada versão nova).
 
 ### Administração: agora é no Panel
 
@@ -342,70 +234,12 @@ responde 410. As conversas com clientes são respondidas pelo Panel por
 `docs/SEGURANCA.md`). `SITE_ADMIN_ENABLED=true` devolve o comportamento antigo
 (reserva/rollback; nada foi apagado).
 
-### 6. Conferir no ar
+### Conferir no ar
 
 - `https://todaibusiness.com/api/health` → deve responder `{"ok":true}`
-- `/login` → entrar com o admin
-- Criar um projeto em `/admin/projetos` e ver se ele aparece na home
+- `/login` → entrar com uma conta de cliente
 
-> No plano gratuito o serviço hiberna após 15 minutos sem acesso. O primeiro
-> acesso depois disso demora cerca de 50 segundos — não é falha de configuração.
-
-### 7. Ajustes finais
-
-Copie o endereço que o Render mostrou e coloque em `VITE_SITE_URL`. Um novo
-deploy carimba canonical e Open Graph com ele. Se depois vier um domínio
-próprio, o roteiro é o mesmo — mais `ALLOWED_ORIGINS` com apex e www.
-
----
-
-## E a Vercel?
-
-**Este projeto não roda inteiro na Vercel do jeito que está**, e é melhor saber
-disso antes de importar do que depois de ver o `/login` responder 404.
-
-O motivo é a forma do projeto, não uma limitação da Vercel: `server.js` é um
-processo Node **de vida longa** (`createServer().listen()`) que serve o site e
-a API na mesma origem. A Vercel não mantém processo ligado — ela publica
-arquivos estáticos e funções serverless, e nunca executa `npm start`. Nada em
-`server.js` está escrito como função serverless, não existe pasta `api/` no
-formato que ela procura, e não existe `vercel.json`.
-
-Importando o repositório com as opções padrão, o que sobe é **só a metade
-estática**:
-
-| Campo da tela de import | Valor |
-|---|---|
-| Root Directory | `./` (a raiz — `package.json`, `index.html` e `vite.config.js` estão lá) |
-| Framework Preset | Vite |
-| Build Command | `npm run build` |
-| Output Directory | `dist` |
-| Install Command | `npm install` |
-
-Com isso a home aparece bonita e **tudo que depende de `/api/*` quebra**:
-login, cadastro, painel do cliente, painel administrativo e o formulário de
-orçamento. As variáveis de banco e de sessão ficariam cadastradas sem ninguém
-para lê-las — não existe processo Node no ar. E o `SQLITE_FILE` não teria como
-funcionar de qualquer forma: o disco da Vercel é somente leitura fora de
-`/tmp`, e cada invocação começa do zero.
-
-Há dois caminhos honestos:
-
-**Continuar no Render (recomendado).** É para onde o `render.yaml` deste
-repositório aponta, com o roteiro completo logo acima. Um serviço só, mesma
-origem, cookie `SameSite=Lax` funcionando, `npm start` de verdade. Nada a
-reescrever.
-
-**Ir para a Vercel.** Aí é trabalho de código, não de configuração: criar
-`api/index.js` exportando um handler `(req, res)` que chame `app.handle(...)`
-de `server/app.js`, um `vercel.json` mandando `/api/(.*)` para essa função e o
-resto para o `dist/`, e trocar o driver para `postgres` — `sqlite` deixa de ser
-opção. O `RENDER_EXTERNAL_URL` também some e, fora de produção com o domínio TODAI,
-`ALLOWED_ORIGINS` passa a ser obrigatória com a URL da Vercel dentro.
-
-Dois modelos prontos ficam na raiz, os dois cobertos pelo `.gitignore`:
-`.env` para rodar na sua máquina e `.env.deploy` para importar no painel do
-serviço.
+`VITE_SITE_URL` é lido no build da imagem e carimba canonical e Open Graph.
 
 ---
 
@@ -418,8 +252,6 @@ Esta seção cobre o **front**; as defesas do back-end estão em
   arquivo estático e JSON da API: `Content-Security-Policy`,
   `X-Frame-Options: DENY` (bloqueia clickjacking), `X-Content-Type-Options`,
   `Referrer-Policy`, `Permissions-Policy`, HSTS e `Cross-Origin-Opener-Policy`.
-  O `netlify.toml` da versão anterior segue no repositório, sem efeito nenhum
-  no Render.
 - **Links de dados validados** (`src/utils/url.js`): só `http`, `https` e
   `mailto` passam. Um `link` de projeto com `javascript:...` é descartado em
   vez de virar XSS — proteção que passa a valer de verdade quando os projetos
@@ -463,7 +295,7 @@ lidas em `server/config.js`. Veja o `.env.example`.
 ### Arquitetura
 
 ```
-Navegador  →  Node no Render (site + /api)  →  PostgreSQL no Neon
+Navegador  →  Caddy  →  Node na VPS (site + /api)  →  PostgreSQL da VPS
                                             └→  API de licenças TODAI (orçamentos)
 ```
 
@@ -486,7 +318,7 @@ precisam estar na **mesma origem**. Separá-los em domínios diferentes exigiria
 
 | Ambiente | Banco | Por quê |
 |---|---|---|
-| Produção | **PostgreSQL** (`pg`) no Neon | Banco gerenciado, com TLS e o mesmo provedor já usado pela API de licenciamento |
+| Produção | **PostgreSQL** (`pg`) na VPS | Mesmo PostgreSQL da API de licenciamento, banco `todai_site` separado |
 | Local / testes | **SQLite** (`node:sqlite`) | Embutido no Node — dá para rodar e testar tudo sem instalar servidor |
 
 O SQL dos repositórios é **idêntico** nos dois: as diferenças ficam presas nos
@@ -501,7 +333,7 @@ cp .env.example .env
 
 # 2. Crie as tabelas
 npm run db:migrate                            # SQLite (local)
-DATABASE_DRIVER=postgres npm run db:migrate   # Neon (precisa de DATABASE_URL)
+DATABASE_DRIVER=postgres npm run db:migrate   # PostgreSQL (precisa de DATABASE_URL)
 
 # 3. Crie o administrador (credenciais vêm do ambiente, nunca do código)
 ADMIN_EMAIL="seu-usuario" ADMIN_INITIAL_PASSWORD="sua-senha-forte" npm run db:seed-admin

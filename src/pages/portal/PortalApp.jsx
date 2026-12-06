@@ -1,9 +1,10 @@
 import { Route, Routes } from 'react-router-dom';
+import '@fontsource-variable/figtree';
 import '../../styles/portal.css';
+import '../../styles/portal-v2.css';
 import PortalLayout from './PortalLayout.jsx';
 import PortalHome from './PortalHome.jsx';
 import { PortalLogin, PortalRegister, PortalForgot, PortalReset, RequireLogin } from './PortalAuth.jsx';
-import PortalCatalog from './PortalCatalog.jsx';
 import PortalCart from './PortalCart.jsx';
 import { PortalOrders, PortalOrder } from './PortalOrders.jsx';
 import PortalBooking from './PortalBooking.jsx';
@@ -20,8 +21,8 @@ export default function PortalApp() {
         <Route path="cadastro" element={<PortalRegister />} />
         <Route path="esqueci-senha" element={<PortalForgot />} />
         <Route path="redefinir-senha" element={<PortalReset />} />
-        <Route path="catalogo" element={<RequireLogin><PortalCatalog /></RequireLogin>} />
-        <Route path="carrinho" element={<RequireLogin><PortalCart /></RequireLogin>} />
+        <Route path="catalogo" element={<PortalHome />} />
+        <Route path="carrinho" element={<RequireLogin allowGuest><PortalCart /></RequireLogin>} />
         <Route path="pedidos" element={<RequireLogin><PortalOrders /></RequireLogin>} />
         <Route path="pedidos/:id" element={<RequireLogin><PortalOrder /></RequireLogin>} />
         <Route path="agendar" element={<RequireLogin><PortalBooking /></RequireLogin>} />

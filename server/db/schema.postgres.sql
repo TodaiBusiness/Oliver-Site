@@ -1,5 +1,5 @@
 -- ===========================================================================
--- TODAI — schema PostgreSQL 14+ (Neon)
+-- TODAI — schema PostgreSQL 14+
 -- ---------------------------------------------------------------------------
 -- Convenções (as mesmas do SQLite, para o SQL dos repositórios não mudar):
 --  · Datas em BIGINT (epoch em milissegundos). Sem fuso horário, sem conversão
@@ -11,7 +11,7 @@
 --  · Índices criados para os filtros realmente usados (evita varredura).
 --
 -- Este arquivo é aplicado por `npm run db:migrate` e pode ser colado no SQL
--- Editor do Neon: tudo é IF NOT EXISTS, então rodar de novo não apaga nada.
+-- cliente SQL: tudo é IF NOT EXISTS, então rodar de novo não apaga nada.
 -- ===========================================================================
 
 CREATE TABLE IF NOT EXISTS users (
@@ -330,6 +330,10 @@ CREATE TABLE IF NOT EXISTS portal_sessions (
   CONSTRAINT pk_portal_sessions PRIMARY KEY (id),
   CONSTRAINT fk_portal_sessions_account FOREIGN KEY (account_id) REFERENCES portal_accounts(id) ON DELETE CASCADE
 );
+
+/* Portal v2: endereços salvos da conta (lista JSON) e sessão "continuar conectado" (60 dias, renovada a cada uso). */
+ALTER TABLE portal_accounts ADD COLUMN IF NOT EXISTS addresses TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE portal_sessions ADD COLUMN IF NOT EXISTS remember SMALLINT NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS ix_portal_sessions_account ON portal_sessions (account_id);
 CREATE INDEX IF NOT EXISTS ix_portal_sessions_expires ON portal_sessions (expires_at);

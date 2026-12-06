@@ -1,5 +1,5 @@
 /* =========================================================================
-   Driver PostgreSQL — produção (Neon).
+   Driver PostgreSQL — produção (PostgreSQL da VPS).
 
    Usa `pg` com pool e SEMPRE parâmetros ($1, $2, ...): nenhum valor vindo do
    usuário é concatenado no SQL, que é a defesa real contra SQL injection.
@@ -69,7 +69,7 @@ export function withReturningId(sql) {
 }
 
 /**
- * Neon (e qualquer Postgres gerenciado) entrega uma URI. Ela é lida aqui em
+ * A conexão é configurada por uma URI (`DATABASE_URL`). Ela é lida aqui em
  * campos separados de propósito: assim o TLS é decidido por este arquivo, e
  * não por parâmetros da URI (`sslmode`, `channel_binding`) cuja interpretação
  * varia entre versões da biblioteca.

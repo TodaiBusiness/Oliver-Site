@@ -1,7 +1,7 @@
 /* Tema do portal: contraste AA garantido para qualquer cor que a loja escolha. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAFE, buildPortalTheme, contrast, ensureContrast, isHex, luminance, themePairs } from '../shared/portalTheme.js';
+import { SAFE, buildPortalTheme, buildStorePageTheme, contrast, ensureContrast, isHex, luminance, themePairs } from '../shared/portalTheme.js';
 
 test('contraste: valores de referência da WCAG', () => {
   assert.equal(Math.round(contrast('#000000', '#ffffff')), 21);
@@ -54,4 +54,20 @@ test('varredura: 3000 combinações aleatórias sempre cumprem os pares prometid
       assert.ok(contrast(fg, bg) >= min - 0.001, `${JSON.stringify(t.vars)} :: ${fg} sobre ${bg} = ${contrast(fg, bg).toFixed(2)}`);
     }
   }
+});
+
+test('página da loja: sempre clara; a cor da loja escurece só quando o branco não passa nela', () => {
+  for (const cores of [{ primaria: '#c2410c' }, { primaria: '#facc15', fundo: '#000000' }, { primaria: '#ffffff' }, { primaria: 'roxo' }, {}]) {
+    const { vars, dark } = buildStorePageTheme(cores);
+    assert.equal(dark, false);
+    assert.equal(vars['--p-bg'], '#ffffff');
+    assert.equal(vars['--p-on-accent'], '#ffffff');
+    assert.ok(contrast(vars['--p-on-accent'], vars['--p-accent']) >= 4.5, `botão em ${cores.primaria}`);
+    assert.ok(contrast(vars['--p-on-accent'], vars['--p-accent-hover']) >= 4.5);
+    assert.ok(contrast(vars['--p-accent-text'], vars['--p-bg']) >= 4.5);
+    assert.ok(contrast(vars['--p-muted'], vars['--p-surface']) >= 4.5);
+  }
+  /* Laranja escuro já passa: fica como a loja escolheu. */
+  assert.equal(buildStorePageTheme({ primaria: '#c2410c' }).vars['--p-accent'], '#c2410c');
+  assert.equal(buildStorePageTheme({ primaria: '#facc15' }).vars['--cor-loja'], '#facc15');
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
-import { buildPortalTheme } from '../../../shared/portalTheme.js';
+import { buildStorePageTheme } from '../../../shared/portalTheme.js';
 import { PortalProvider, usePortal } from './PortalContext.jsx';
 import { PIcon, Spinner, StoreStatus } from './ui.jsx';
 import { statusDaLoja } from './format.js';
@@ -38,13 +38,14 @@ function Brand({ loja, slug }) {
 }
 
 function Shell() {
-  const { slug, loja, signedIn, session, cartCount, signOut } = usePortal();
+  const { slug, loja, signedIn, session, cartCount, signOut, aceitaConvidado, isGuest } = usePortal();
   const { pathname } = useLocation();
   const dados = loja.data;
 
-  const theme = useMemo(() => buildPortalTheme(dados?.cores), [dados]);
+  /* Página sempre clara: a cor da loja dirige botões e abas, o resto é a paleta neutra. */
+  const theme = useMemo(() => buildStorePageTheme(dados?.cores), [dados]);
 
-  /* Cores e fundo da loja no <html>; ao sair do portal, tudo volta ao site. */
+  /* Cores da loja no <html>; ao sair do portal, tudo volta ao site. */
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add('portal-on');
@@ -70,35 +71,44 @@ function Shell() {
   const soAgenda = Boolean(dados?.temAgenda) && !dados?.aceitaPedidos;
   const nav = signedIn
     ? [
-        ...(soAgenda ? [] : [['catalogo', 'Catálogo', 'store'], ['carrinho', 'Carrinho', 'cart'], ['pedidos', 'Pedidos', 'receipt']]),
+        ...(soAgenda ? [['', 'Início', 'home']] : [['', 'Cardápio', 'store'], ['carrinho', 'Carrinho', 'cart'], ['pedidos', 'Pedidos', 'receipt']]),
         ...(dados?.temAgenda ? [['agendar', 'Agendar', 'calendar']] : []),
         ...(dados?.fiadoAtivo ? [['fiado', 'Fiado', 'wallet']] : []),
         ['conta', 'Conta', 'user'],
       ]
-    : [
-        ['entrar', 'Entrar', 'user'],
-        ['cadastro', 'Criar conta', 'plus'],
-      ];
+    : aceitaConvidado && !soAgenda
+      ? [
+          ['', 'Cardápio', 'store'],
+          ['carrinho', 'Carrinho', 'cart'],
+          ['entrar', 'Entrar', 'user'],
+        ]
+      : [
+          ['', 'Início', 'home'],
+          ['entrar', 'Entrar', 'user'],
+          ['cadastro', 'Criar conta', 'plus'],
+        ];
+  const naHome = pathname === base || pathname === `${base}/` || pathname === `${base}/catalogo`;
 
   const pronto = loja.status === 'ready';
 
   return (
-    <div className={`portal${signedIn ? ' portal--auth' : ''}`}>
+    <div className={`portal pv${signedIn ? ' portal--auth' : ''}${naHome ? ' pv--home' : ''}`}>
       <a className="p-skip" href="#portal-conteudo">
         Pular para o conteúdo
       </a>
       <header className="p-header">
         <div className="p-header__in">
           <Brand loja={dados} slug={slug} />
-          {pronto ? <StoreStatus status={statusDaLoja(dados)} className="p-header__status" /> : null}
+          {pronto && !naHome ? <StoreStatus status={statusDaLoja(dados)} className="p-header__status" /> : null}
           {pronto ? (
             <nav className="p-nav" aria-label="Menu do portal">
               <ul className="p-nav__list">
                 {nav.map(([to, label, icon]) => (
                   <li key={to}>
                     <NavLink
-                      to={`${base}/${to}`}
-                      className={`p-nav__link${to === 'agendar' && pathname.startsWith(`${base}/agendamentos`) ? ' p-nav__link--on' : ''}`}
+                      to={to ? `${base}/${to}` : base}
+                      end={!to}
+                      className={`p-nav__link${(to === 'agendar' && pathname.startsWith(`${base}/agendamentos`)) || (!to && naHome) ? ' p-nav__link--on' : ''}`}
                     >
                       <span className="p-nav__icon">
                         <PIcon name={icon} size={22} />
@@ -139,16 +149,17 @@ function Shell() {
         <p>
           {signedIn ? (
             <>
-              Você está logado como {session.account?.nome}.{' '}
-              <button type="button" className="p-linkbtn" onClick={signOut}>
-                Sair
-              </button>
+              {isGuest ? `Pedindo sem cadastro como ${session.account?.nome}.` : `Você está logado como ${session.account?.nome}.`}{' '}
+              {isGuest ? null : (
+                <button type="button" className="p-linkbtn" onClick={signOut}>
+                  Sair
+                </button>
+              )}
               <br />
             </>
           ) : null}
           <span className="p-footer__brand">Feito com TODAI</span>
-          {' · '}
-          <a href="/privacidade" target="_blank" rel="noopener noreferrer">
+          <a className="p-footer__link" href="/privacidade" target="_blank" rel="noopener noreferrer">
             Privacidade
           </a>
         </p>

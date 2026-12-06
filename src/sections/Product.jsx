@@ -72,7 +72,8 @@ export default function Product() {
             aria-labelledby={`tour-tab-${current.id}`}
           >
             {/* A chave refaz o quadro a cada aba: é o que dispara a troca suave. */}
-            <figure className="tour__frame" key={current.id}>
+            {/* No celular o quadro rola de lado: tabIndex deixa rolar pelo teclado (setas). */}
+            <figure className="tour__frame" key={current.id} tabIndex={0} aria-label={`${current.tab}: captura de tela`}>
               {['escuro', 'claro'].map((theme) => (
                 <img
                   key={theme}

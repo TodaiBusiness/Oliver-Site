@@ -1,38 +1,64 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { EmptyState, Notice, PIcon, PageTitle, Spinner } from './ui.jsx';
-import { brl, formatDateTime, qty, snapQty } from './format.js';
+import { EmptyState, Notice, PIcon, Spinner, voarAteCarrinho } from './ui.jsx';
+import {
+  brl,
+  formatDateTime,
+  fraseDoStatus,
+  kmTexto,
+  mascaraTelefone,
+  parseQtd,
+  produtosMaisVendidos,
+  produtosParaPedirDeNovo,
+  qty,
+  snapQty,
+  statusDaLoja,
+  telefoneValido,
+} from './format.js';
+import { OBS_ITEM_MAX } from './cartStorage.js';
 
 const norm = (s) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Foto do produto (servida pelo próprio site); sem foto ou com falha, uma inicial. */
+/** Miniatura (carrinho): a foto do produto; sem foto, nada (a linha fica só com o texto). */
 export function ProductImage({ produto }) {
   const [failed, setFailed] = useState(false);
-  if (!produto.imagemUrl || failed) {
-    return (
-      <span className="p-thumb p-thumb--empty" aria-hidden="true">
-        {produto.nome.trim().charAt(0).toUpperCase()}
-      </span>
-    );
-  }
-  return <img className="p-thumb" src={produto.imagemUrl} alt="" width="96" height="96" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+  if (!produto.imagemUrl || failed) return null;
+  return <img className="p-thumb" src={produto.imagemUrl} alt="" width="64" height="64" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}
+
+/** Foto da lista (pequena, à direita) e da janela do produto (grande); sem foto, nada. */
+export function ProductPhoto({ produto, big = false }) {
+  const [failed, setFailed] = useState(false);
+  if (!produto.imagemUrl || failed) return null;
+  return (
+    <img
+      className={`pv-photo${big ? ' pv-photo--big' : ''}`}
+      src={produto.imagemUrl}
+      alt=""
+      width={big ? undefined : 72}
+      height={big ? undefined : 72}
+      loading={big ? 'eager' : 'lazy'}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /** Controle de quantidade no passo do múltiplo; digitar também vale (ajusta ao múltiplo ao sair do campo). */
-export function Stepper({ produto, value, onChange, compact = false }) {
+export function Stepper({ produto, value, onChange, compact = false, big = false }) {
   const step = produto.multiplo || 1;
   const [text, setText] = useState(qty(value));
   useEffect(() => setText(qty(value)), [value]);
   const commit = () => {
-    const parsed = Number(String(text).replace(/\./g, '').replace(',', '.'));
+    const parsed = parseQtd(text, step);
     if (!Number.isFinite(parsed)) return setText(qty(value));
     onChange(Math.max(0, snapQty(parsed, step)));
   };
   return (
-    <div className={`p-stepper${compact ? ' p-stepper--compact' : ''}`} role="group" aria-label={`Quantidade de ${produto.nome}`}>
-      <button type="button" className="p-stepper__btn" onClick={() => onChange(Math.max(0, snapQty(value - step, step)))} aria-label={`Diminuir ${produto.nome}`}>
-        <PIcon name={value - step <= 0 ? 'trash' : 'minus'} size={18} />
+    <div className={`p-stepper${compact ? ' p-stepper--compact' : ''}${big ? ' p-stepper--big' : ''}`} role="group" aria-label={`Quantidade de ${produto.nome}`}>
+      <button type="button" className="p-stepper__btn" onClick={() => onChange(Math.max(0, snapQty(value - step, step)))} aria-label={value - step <= 0 ? `Tirar ${produto.nome}` : `Diminuir ${produto.nome}`}>
+        <PIcon name={value - step <= 0 ? 'trash' : 'minus'} size={big ? 24 : 18} />
       </button>
       <input
         className="p-stepper__input"
@@ -44,73 +70,351 @@ export function Stepper({ produto, value, onChange, compact = false }) {
         aria-label={`Quantidade, em ${produto.unidade}`}
       />
       <button type="button" className="p-stepper__btn" onClick={() => onChange(snapQty(value + step, step))} aria-label={`Aumentar ${produto.nome}`}>
-        <PIcon name="plus" size={18} />
+        <PIcon name="plus" size={big ? 24 : 18} />
       </button>
     </div>
   );
 }
 
-function ProductCard({ produto, inCart, onSet, accepting }) {
-  const step = produto.multiplo || 1;
+/* ------------------------------------------------------------------ capa */
+
+/** Abertura da página: logo e nome da loja, se está aberta e o essencial (entrega, retirada, mínimo) em frases curtas. */
+export function StoreHero({ loja, children }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const status = statusDaLoja(loja);
+  const nome = loja.nomePublico ?? 'Loja';
+  const fatos = [];
+  if (loja.aceitaPedidos) {
+    if (loja.entrega) {
+      if (loja.entregaModo === 'km' && loja.entregaKm) {
+        fatos.push(['bike', `Entrega a partir de ${brl(loja.entregaKm.base)}${loja.entregaKm.maxKm ? `, até ${kmTexto(loja.entregaKm.maxKm)}` : ''}`]);
+      } else fatos.push(['bike', loja.taxaEntrega > 0 ? `Entrega por ${brl(loja.taxaEntrega)}` : 'Entrega grátis']);
+    }
+    if (loja.retirada) fatos.push(['bag', 'Retirada na loja']);
+    if (loja.pedidoMinimo > 0) fatos.push(['receipt', `Pedido mínimo de ${brl(loja.pedidoMinimo)}`]);
+  }
   return (
-    <li className={`p-product${produto.disponivel ? '' : ' p-product--off'}`}>
-      <ProductImage produto={produto} />
-      <div className="p-product__body">
-        <h3 className="p-product__name">{produto.nome}</h3>
-        {produto.descricao ? <p className="p-product__desc">{produto.descricao}</p> : null}
-        <p className="p-product__price">
-          <strong>{brl(produto.preco)}</strong> <span className="p-muted">/ {produto.unidade}</span>
-        </p>
-        <p className="p-product__meta p-muted">
-          {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
-          {produto.caixaQtd ? <span>Caixa com {qty(produto.caixaQtd)}</span> : null}
-        </p>
-      </div>
-      <div className="p-product__act">
-        {!produto.disponivel ? (
-          <span className="p-badge p-badge--warn">Indisponível</span>
-        ) : inCart > 0 ? (
-          <Stepper produto={produto} value={inCart} onChange={(v) => onSet(produto, v)} />
+    <section className="pv-hero" aria-labelledby="pv-hero-t">
+      <div className="pv-hero__top">
+        {loja.logoUrl && !logoFailed ? (
+          <img className="pv-hero__logo" src={loja.logoUrl} alt="" width="64" height="64" onError={() => setLogoFailed(true)} />
         ) : (
-          <>
-            <button type="button" className="p-btn p-btn--primary p-btn--sm" onClick={() => onSet(produto, step)} aria-label={`Adicionar ${produto.nome} ao carrinho`}>
-              <PIcon name="plus" size={16} /> Adicionar
-            </button>
-            {produto.caixaQtd && produto.caixaQtd !== step ? (
-              <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => onSet(produto, snapQty(produto.caixaQtd, step))} aria-label={`Adicionar uma caixa de ${produto.nome}`}>
-                + caixa ({qty(produto.caixaQtd)})
-              </button>
-            ) : null}
-          </>
+          <span className="pv-hero__logo pv-hero__logo--mono" aria-hidden="true">
+            {nome.trim().charAt(0).toUpperCase()}
+          </span>
         )}
-        {!accepting && produto.disponivel ? <span className="sr-only">A loja não recebe pedidos agora.</span> : null}
+        <div className="pv-hero__id">
+          <h1 className="pv-hero__title" id="pv-hero-t" tabIndex={-1}>
+            {nome}
+          </h1>
+          {status ? (
+            <p className={`pv-live${status.aberto ? ' pv-live--on' : ''}`}>
+              <i aria-hidden="true" />
+              {fraseDoStatus(status)}
+            </p>
+          ) : null}
+        </div>
       </div>
-    </li>
+      {loja.mensagemAviso ? <p className="pv-hero__msg">{loja.mensagemAviso}</p> : null}
+      {fatos.length ? (
+        <ul className="pv-hero__facts" aria-label="Como a loja atende">
+          {fatos.map(([icone, texto]) => (
+            <li key={texto}>
+              <PIcon name={icone} size={18} />
+              {texto}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {children}
+    </section>
   );
 }
 
-export default function PortalCatalog() {
-  const { loja, session, catalog, loadCatalog, cart, setQty, path } = usePortal();
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+/* ------------------------------------------------------------- item da lista */
+
+/* memo: marcar a categoria na barra ou mexer em um item não redesenha os outros (a rolagem fica leve). */
+const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, semPreco }) {
+  const step = produto.multiplo || 1;
+  const off = !produto.disponivel;
+  // Sem estoque, mas atacado e revenda podem pedir (opção do PDV): a API manda disponível e "sob encomenda".
+  const sobEncomenda = !off && produto.sobEncomenda === true;
+  const unidade = produto.unidade && produto.unidade !== 'un' ? produto.unidade : null;
+  const temNota = off || sobEncomenda || inCart > 0 || produto.economia || step !== 1;
+  return (
+    <li className={`pv-item${off ? ' pv-item--off' : ''}`}>
+      <button
+        type="button"
+        className="pv-item__open"
+        onClick={() => onOpen(produto)}
+        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
+      >
+        <span className="pv-item__body">
+          <span className="pv-item__line">
+            <span className="pv-item__name">{produto.nome}</span>
+            {semPreco ? null : (
+              <span className="pv-item__price">
+                {brl(produto.preco)}
+                {unidade ? <span className="pv-item__unit"> /{unidade}</span> : null}
+              </span>
+            )}
+          </span>
+          {produto.descricao ? <span className="pv-item__desc">{produto.descricao}</span> : null}
+          {temNota ? (
+            <span className="pv-item__notes">
+              {off ? <span className="pv-item__off">Esgotado agora</span> : null}
+              {sobEncomenda ? <span className="pv-item__encomenda">Sob encomenda</span> : null}
+              {inCart > 0 ? <span className="pv-item__in">{qty(inCart)} no carrinho</span> : null}
+              {produto.economia ? <span className="p-save">{brl(produto.economia)} a menos que no varejo</span> : null}
+              {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
+            </span>
+          ) : null}
+        </span>
+        <ProductPhoto produto={produto} />
+      </button>
+      {!off && !semPreco ? (
+        <button
+          type="button"
+          className="pv-add"
+          onClick={(e) => onQuickAdd(produto, e.currentTarget)}
+          aria-label={inCart > 0 ? `Mais ${qty(step)} de ${produto.nome} (tem ${qty(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
+        >
+          <PIcon name="plus" size={20} />
+        </button>
+      ) : null}
+    </li>
+  );
+});
+
+/** Janela do produto: foto grande, descrição, quantidade e observação do item. */
+function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
+  const ref = useRef(null);
+  const step = produto.multiplo || 1;
+  const [value, setValue] = useState(inCart > 0 ? inCart : step);
+  const [obs, setObs] = useState(note ?? '');
+  const off = !produto.disponivel;
 
   useEffect(() => {
-    loadCatalog();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal?.();
+    const html = document.documentElement;
+    html.classList.add('p-noscroll');
+    return () => html.classList.remove('p-noscroll');
   }, []);
 
+  const total = produto.preco * value;
+  const remover = inCart > 0 && value === 0;
+  const label = off ? 'Esgotado agora' : remover ? 'Tirar do carrinho' : inCart > 0 ? 'Atualizar o carrinho' : 'Adicionar ao carrinho';
+
+  return (
+    <dialog ref={ref} className="p-sheet" aria-labelledby="p-sheet-title" onCancel={(e) => (e.preventDefault(), onClose())} onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="p-sheet__in">
+        <button type="button" className="p-sheet__close" onClick={onClose} aria-label="Fechar">
+          <PIcon name="x" size={22} />
+        </button>
+        <ProductPhoto produto={produto} big />
+        <div className="p-sheet__body">
+          <h2 className="p-sheet__title" id="p-sheet-title">
+            {produto.nome}
+          </h2>
+          {produto.descricao ? <p className="p-sheet__desc">{produto.descricao}</p> : null}
+          <p className="p-sheet__price">
+            <strong>{brl(produto.preco)}</strong> <span className="p-muted">/ {produto.unidade}</span>
+          </p>
+          {produto.economia ? (
+            <p className="p-save p-save--big">
+              {value > 1 ? `Você economiza ${brl(produto.economia * value)} nesta quantidade em relação ao varejo.` : `Você paga ${brl(produto.economia)} a menos que no varejo.`}
+            </p>
+          ) : null}
+          {step !== 1 || produto.caixaQtd ? (
+            <p className="p-sheet__meta p-muted">
+              {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
+              {produto.caixaQtd ? <span>Caixa com {qty(produto.caixaQtd)}</span> : null}
+            </p>
+          ) : null}
+          {off ? (
+            <Notice tone="warn">Este produto está esgotado agora.</Notice>
+          ) : (
+            <>
+              {produto.sobEncomenda ? <Notice title="Sob encomenda">Está sem estoque agora, mas você pode pedir.</Notice> : null}
+              <div className="p-sheet__qty">
+                <span className="p-sheet__label">Quantidade</span>
+                <Stepper produto={produto} value={value} onChange={setValue} big />
+                {produto.caixaQtd && produto.caixaQtd !== step ? (
+                  <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => setValue(snapQty(value + produto.caixaQtd, step))}>
+                    Mais 1 caixa ({qty(produto.caixaQtd)})
+                  </button>
+                ) : null}
+              </div>
+              <label className="p-sheet__obs">
+                <span className="p-sheet__label">
+                  Observação <span className="p-muted">(opcional)</span>
+                </span>
+                <textarea className="p-input p-textarea" rows={2} maxLength={OBS_ITEM_MAX} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: sem cebola, bem gelado, cortar em fatias" />
+                <span className="p-muted p-small">
+                  {obs.length} de {OBS_ITEM_MAX}
+                </span>
+              </label>
+            </>
+          )}
+          {!accepting && !off ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
+        </div>
+        <div className="p-sheet__foot">
+          {!off && !remover && value > 0 ? (
+            <p className="pv-sheet__total">
+              <span>Total</span>
+              <strong>{brl(total)}</strong>
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className={`p-btn ${remover ? 'p-btn--ghost' : 'p-btn--primary'} p-btn--lg p-btn--block`}
+            disabled={off || (value === 0 && inCart === 0)}
+            onClick={(e) => onSave(produto, value, obs, e.currentTarget)}
+          >
+            {label}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Seção de destaque ("Pedir de novo", "Mais pedidos"): a mesma lista do cardápio, com o + de um toque. */
+function FaixaProdutos({ id, titulo, produtos, itemOf, onOpen, onQuickAdd }) {
+  if (produtos.length === 0) return null;
+  return (
+    <section className="pv-extra" id={id} aria-labelledby={`${id}-t`}>
+      <h2 className="pv-h2" id={`${id}-t`}>
+        {titulo}
+      </h2>
+      <ul className="pv-items">
+        {produtos.map((p) => (
+          <MenuItem key={p.id} produto={p} inCart={itemOf.get(p.id)?.qty ?? 0} onOpen={onOpen} onQuickAdd={onQuickAdd} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ------------------------------------------------ sem preço: entrar ou convidado */
+
+/** Antes dos preços: pedir só com nome e WhatsApp (loja que aceita) ou entrar / criar conta. */
+export function GuestGate({ titulo = 'Veja os preços e faça o seu pedido' }) {
+  const { aceitaConvidado, startGuest, path } = usePortal();
+  const [nome, setNome] = useState('');
+  const [tel, setTel] = useState('');
+  const [erro, setErro] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setErro(null);
+    if (nome.trim().length < 2) return setErro('Diga o seu nome.');
+    if (!telefoneValido(tel)) return setErro('Informe o WhatsApp com DDD.');
+    setEnviando(true);
+    try {
+      await startGuest({ nome: nome.trim(), telefone: tel });
+    } catch (error) {
+      setErro(error.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+  return (
+    <section className="pv-gate" aria-labelledby="pv-gate-t">
+      <h2 className="pv-h2" id="pv-gate-t">
+        {titulo}
+      </h2>
+      {aceitaConvidado ? (
+        <form className="pv-gate__form" onSubmit={submit} noValidate>
+          <p className="p-muted">Sem senha e sem cadastro: só o seu nome e o WhatsApp, para a loja falar com você.</p>
+          {erro ? (
+            <p className="p-field__error" role="alert">
+              {erro}
+            </p>
+          ) : null}
+          <label className="pv-float">
+            <span>Seu nome</span>
+            <input className="p-input" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" maxLength={120} required />
+          </label>
+          <label className="pv-float">
+            <span>WhatsApp com DDD</span>
+            <input className="p-input" type="tel" inputMode="tel" value={tel} onChange={(e) => setTel(mascaraTelefone(e.target.value))} autoComplete="tel" placeholder="(11) 98888-7777" required />
+          </label>
+          <button type="submit" className="p-btn p-btn--primary p-btn--lg p-btn--block" disabled={enviando}>
+            {enviando ? 'Abrindo o cardápio…' : 'Ver o cardápio com preços'}
+          </button>
+          <p className="p-muted p-small">
+            Ao continuar, você aceita a{' '}
+            <a className="p-link" href="/privacidade" target="_blank" rel="noopener noreferrer">
+              política de privacidade
+            </a>
+            . Este aparelho fica lembrado para você acompanhar os pedidos.
+          </p>
+        </form>
+      ) : (
+        <p className="p-muted">Os preços aparecem depois que você entra na sua conta desta loja.</p>
+      )}
+      <div className="pv-gate__alt">
+        <Link className={`p-btn ${aceitaConvidado ? 'p-btn--ghost' : 'p-btn--primary'} p-btn--lg`} to={path('entrar')}>
+          Já tenho conta
+        </Link>
+        <Link className="p-btn p-btn--ghost p-btn--lg" to={path('cadastro')}>
+          Criar conta
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+const idDoGrupo = (name) => `g-${norm(name).replace(/\W+/g, '-')}`;
+const ID_MAIS = 'g--mais-pedidos';
+
+/* ===================================================================== cardápio */
+
+export default function PortalCatalog() {
+  const { loja, session, catalog, loadCatalog, cart, setQty, setNote, path, api, signedIn } = usePortal();
+  const d = loja.data;
+  const [pedidos, setPedidos] = useState([]);
+  const [search, setSearch] = useState('');
+  const [buscando, setBuscando] = useState(false);
+  const [open, setOpen] = useState(null);
+  const [active, setActive] = useState('');
+  const [anuncio, setAnuncio] = useState('');
+  const [pulo, setPulo] = useState(0);
+
+  /* Carrega quando a sessão se resolve (e de novo quando ela muda: entrar troca a tabela de preço). */
+  useEffect(() => {
+    if (session.status !== 'loading' && catalog.status === 'idle') loadCatalog();
+  }, [session.status, catalog.status, loadCatalog]);
+
+  /* Pedidos anteriores só para a faixa "Pedir de novo"; se falhar, a faixa simplesmente não aparece. */
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let vivo = true;
+    api
+      .pedidos()
+      .then((r) => vivo && setPedidos(Array.isArray(r?.pedidos) ? r.pedidos : []))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [api, signedIn]);
+
   const produtos = catalog.data?.produtos ?? [];
-  const categorias = useMemo(() => [...new Set(produtos.map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [produtos]);
-  const inCart = useMemo(() => new Map(cart.map((i) => [i.id, i.qty])), [cart]);
+  const itemOf = useMemo(() => new Map(cart.map((i) => [i.id, i])), [cart]);
+  const deNovo = useMemo(() => produtosParaPedirDeNovo(pedidos, produtos), [pedidos, produtos]);
+  const maisVarejo = useMemo(() => produtosMaisVendidos(produtos, 'maisVendido'), [produtos]);
+  const maisRevenda = useMemo(() => produtosMaisVendidos(produtos, 'maisVendidoRevenda'), [produtos]);
+  const revende = maisRevenda.length > 0;
+  const mais = revende ? maisRevenda : maisVarejo;
 
   const filtered = useMemo(() => {
     const term = norm(search.trim());
-    return produtos.filter(
-      (p) => (!category || p.categoria === category) && (!onlyAvailable || p.disponivel) && (!term || norm(p.nome).includes(term) || norm(p.descricao).includes(term) || norm(p.categoria).includes(term))
-    );
-  }, [produtos, search, category, onlyAvailable]);
+    return produtos.filter((p) => !term || norm(p.nome).includes(term) || norm(p.descricao).includes(term) || norm(p.categoria).includes(term));
+  }, [produtos, search]);
 
+  /* Grupos por categoria; dentro de cada um, os disponíveis primeiro. */
   const groups = useMemo(() => {
     const map = new Map();
     for (const p of filtered) {
@@ -118,66 +422,128 @@ export default function PortalCatalog() {
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(p);
     }
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+    /* Categorias na ordem do cardápio da loja (a primeira que aparece primeiro). */
+    return [...map.entries()].map(([name, list]) => [name, [...list].sort((a, b) => Number(b.disponivel) - Number(a.disponivel))]);
   }, [filtered]);
 
-  const total = cart.reduce((sum, i) => sum + (produtos.find((p) => p.id === i.id)?.preco ?? 0) * i.qty, 0);
-  const onSet = (produto, value) => setQty(produto.id, value, produto.multiplo || 1);
-  const updated = catalog.data?.atualizadoEm ?? loja.data.catalogoAtualizadoEm;
+  const chips = useMemo(() => {
+    const lista = groups.map(([name, list]) => ({ id: idDoGrupo(name), nome: name, n: list.length }));
+    if (!search.trim() && mais.length) lista.push({ id: ID_MAIS, nome: 'Mais pedidos', n: null });
+    return lista;
+  }, [groups, mais.length, search]);
+
+  /* Enquanto a página rola sozinha até a categoria tocada, a marcação não acompanha as do meio do caminho. */
+  const rolandoAte = useRef(0);
+  useEffect(() => {
+    if (chips.length < 2 || typeof IntersectionObserver === 'undefined') return undefined;
+    const seen = new Map();
+    const barra = Math.round(document.querySelector('.pv-chipsbar')?.getBoundingClientRect().height ?? 60) + 64;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+        if (Date.now() < rolandoAte.current) return;
+        const first = chips.map((c) => c.id).find((id) => seen.get(id));
+        if (first) setActive((atual) => (atual === first ? atual : first));
+      },
+      { rootMargin: `-${barra}px 0px -55% 0px` }
+    );
+    for (const c of chips) {
+      const el = document.getElementById(c.id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [chips]);
+
+  /* Mantém o chip ativo visível: rola só a barra (para o lado), nunca a página. */
+  useEffect(() => {
+    if (!active) return;
+    const barra = document.querySelector('.pv-chips');
+    const chip = barra?.querySelector(`[data-group="${active}"]`);
+    if (!barra || !chip) return;
+    const esquerda = chip.offsetLeft - barra.offsetLeft;
+    const fora = esquerda < barra.scrollLeft || esquerda + chip.offsetWidth > barra.scrollLeft + barra.clientWidth;
+    if (fora) barra.scrollTo({ left: Math.max(0, esquerda - 16), behavior: 'smooth' });
+  }, [active]);
+
+  const priceOf = (id) => produtos.find((p) => p.id === id)?.preco ?? 0;
+  const total = cart.reduce((sum, i) => sum + priceOf(i.id) * i.qty, 0);
+  const unidades = cart.length;
   const pendente = session.conta?.estado === 'pendente';
   const bloqueada = session.conta?.estado === 'bloqueada';
+  const updated = catalog.data?.atualizadoEm ?? d.catalogoAtualizadoEm;
+
+  const avisar = (texto) => {
+    setAnuncio(texto);
+    setPulo((n) => n + 1);
+  };
+
+  const quickAddAtual = useRef(null);
+  const quickAdd = (produto, origem) => {
+    const step = produto.multiplo || 1;
+    const next = snapQty((itemOf.get(produto.id)?.qty ?? 0) + step, step);
+    voarAteCarrinho(origem);
+    setQty(produto.id, next, step);
+    avisar(`${produto.nome} no carrinho (${qty(next)}).`);
+  };
+
+  const save = (produto, value, obs, origem) => {
+    const step = produto.multiplo || 1;
+    const had = itemOf.get(produto.id)?.qty ?? 0;
+    if (value > had) voarAteCarrinho(origem);
+    setQty(produto.id, value, step);
+    if (value > 0) setNote(produto.id, obs);
+    setOpen(null);
+    avisar(value === 0 ? `${produto.nome} saiu do carrinho.` : `${produto.nome}: ${qty(value)} no carrinho.`);
+  };
+
+  quickAddAtual.current = quickAdd;
+  const onQuickAdd = useCallback((produto, origem) => quickAddAtual.current(produto, origem), []);
+  const onOpen = useCallback((produto) => setOpen(produto), []);
+
+  const irPara = (id) => {
+    const secao = document.getElementById(id);
+    if (!secao) return;
+    setActive(id);
+    const topo = (document.querySelector('.p-header')?.offsetHeight ?? 0) + (document.querySelector('.pv-chipsbar')?.offsetHeight ?? 0);
+    const alvo = Math.max(0, secao.getBoundingClientRect().top + window.scrollY - topo - 8);
+    const suave = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    rolandoAte.current = Date.now() + (suave ? 1200 : 100);
+    window.addEventListener('scrollend', () => (rolandoAte.current = 0), { once: true });
+    window.scrollTo({ top: alvo, behavior: suave ? 'smooth' : 'auto' });
+  };
+
+  const openItem = open ? itemOf.get(open.id) : null;
+  const travado = catalog.status === 'locked';
+  const carregando = (catalog.status === 'loading' || catalog.status === 'idle' || session.status === 'loading') && !catalog.data && !travado;
 
   return (
-    <div className={cart.length > 0 ? 'p-withbar' : undefined}>
-      <PageTitle sub={updated ? `Catálogo atualizado em ${formatDateTime(updated)}.` : undefined}>Catálogo</PageTitle>
+    <div className={`pv-menu${unidades > 0 ? ' pv-withbar' : ''}`}>
+      <StoreHero loja={d} />
 
-      {pendente ? (
-        <Notice tone="warn" title="Cadastro em análise">
-          Preços de atacado após aprovação da loja. Por enquanto, você vê os preços de varejo.
-        </Notice>
-      ) : null}
-      {bloqueada ? (
-        <Notice tone="danger" title="Conta com restrição">
-          A loja não liberou esta conta para pedidos. Fale diretamente com a loja.
-        </Notice>
-      ) : null}
-      {!loja.data.aceitaPedidos ? (
-        <Notice tone="warn" title="A loja não está recebendo pedidos agora">
-          Você pode olhar o catálogo, mas o envio do pedido só funciona quando a loja voltar a aceitar.
-        </Notice>
-      ) : null}
-      {loja.data.mensagemAviso ? <Notice tone="info">{loja.data.mensagemAviso}</Notice> : null}
-      <p className="p-muted p-small">Preço e disponibilidade são conferidos pela loja quando o pedido chega.</p>
-
-      <div className="p-filters" role="search">
-        <label className="p-search">
-          <span className="sr-only">Buscar produto</span>
-          <PIcon name="search" size={18} />
-          <input className="p-search__input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar produto" autoComplete="off" enterKeyHint="search" />
-        </label>
-        {categorias.length > 1 ? (
-          <div className="p-chips" role="group" aria-label="Categorias">
-            <button type="button" className="p-chip" aria-pressed={category === ''} onClick={() => setCategory('')}>
-              Todas
-            </button>
-            {categorias.map((c) => (
-              <button key={c} type="button" className="p-chip" aria-pressed={category === c} onClick={() => setCategory(category === c ? '' : c)}>
-                {c}
-              </button>
-            ))}
-          </div>
+      <div className="pv-menu__notes">
+        {pendente ? (
+          <Notice tone="warn" title="Cadastro em análise">
+            Preços de atacado após aprovação da loja. Por enquanto, você vê os preços de varejo.
+          </Notice>
         ) : null}
-        <label className="p-check p-check--inline">
-          <input type="checkbox" checked={onlyAvailable} onChange={(e) => setOnlyAvailable(e.target.checked)} />
-          <span>Mostrar só os disponíveis</span>
-        </label>
+        {bloqueada ? (
+          <Notice tone="danger" title="Conta com restrição">
+            A loja não liberou esta conta para pedidos. Fale diretamente com a loja.
+          </Notice>
+        ) : null}
+        {!d.aceitaPedidos ? (
+          <Notice tone="warn" title="A loja não está recebendo pedidos agora">
+            Você pode olhar o cardápio, mas o envio do pedido só funciona quando a loja voltar a aceitar.
+          </Notice>
+        ) : null}
       </div>
 
-      {catalog.status === 'loading' && !catalog.data ? <Spinner label="Carregando o catálogo" /> : null}
+      {travado ? <GuestGate /> : null}
+      {carregando ? <Spinner label="Abrindo o cardápio" /> : null}
       {catalog.status === 'error' && !catalog.data ? (
         <EmptyState
           icon="alert"
-          title="Não foi possível carregar o catálogo"
+          title="Não foi possível carregar o cardápio"
           action={
             <button type="button" className="p-btn p-btn--primary" onClick={() => loadCatalog({ force: true })}>
               Tentar de novo
@@ -192,47 +558,120 @@ export default function PortalCatalog() {
           Volte mais tarde ou fale com a loja.
         </EmptyState>
       ) : null}
-      {catalog.data && produtos.length > 0 && filtered.length === 0 ? (
-        <EmptyState
-          icon="search"
-          title="Nenhum produto encontrado"
-          action={
-            <button type="button" className="p-btn p-btn--ghost" onClick={() => (setSearch(''), setCategory(''), setOnlyAvailable(false))}>
-              Limpar filtros
-            </button>
-          }
-        >
-          Tente outra palavra ou outra categoria.
-        </EmptyState>
+
+      {catalog.data && produtos.length > 0 ? (
+        <>
+          <div className="pv-chipsbar">
+            <div className="pv-chipsbar__in">
+              {buscando ? (
+                <label className="pv-search">
+                  <span className="sr-only">Buscar no cardápio</span>
+                  <PIcon name="search" size={18} />
+                  <input
+                    className="pv-search__input"
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar no cardápio"
+                    autoComplete="off"
+                    enterKeyHint="search"
+                    autoFocus
+                    onKeyDown={(e) => e.key === 'Escape' && (setSearch(''), setBuscando(false))}
+                  />
+                  <button type="button" className="pv-search__x" onClick={() => (setSearch(''), setBuscando(false))} aria-label="Fechar a busca">
+                    <PIcon name="x" size={18} />
+                  </button>
+                </label>
+              ) : (
+                <>
+                  <button type="button" className="pv-chip pv-chip--icon" onClick={() => setBuscando(true)} aria-label="Buscar no cardápio">
+                    <PIcon name="search" size={18} />
+                  </button>
+                  <nav className="pv-chips" aria-label="Categorias do cardápio">
+                    {chips.map((c) => (
+                      <button key={c.id} type="button" className="pv-chip" data-group={c.id} aria-current={active === c.id ? 'true' : undefined} onClick={() => irPara(c.id)}>
+                        {c.nome}
+                      </button>
+                    ))}
+                  </nav>
+                </>
+              )}
+            </div>
+          </div>
+
+          <p className="sr-only" role="status" aria-live="polite">
+            {search.trim() ? `${filtered.length} produtos encontrados` : anuncio}
+          </p>
+
+          {!search.trim() ? <FaixaProdutos id="p-again" titulo="Pedir de novo" produtos={deNovo} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
+
+          {search.trim() && filtered.length === 0 ? (
+            <EmptyState
+              icon="search"
+              title="Nada encontrado"
+              action={
+                <button type="button" className="p-btn p-btn--ghost" onClick={() => setSearch('')}>
+                  Limpar a busca
+                </button>
+              }
+            >
+              Tente outra palavra.
+            </EmptyState>
+          ) : null}
+
+          {groups.map(([name, list]) => (
+            <section key={name} className="pv-group" id={idDoGrupo(name)} aria-labelledby={`${idDoGrupo(name)}-t`}>
+              <h2 className="pv-h2" id={`${idDoGrupo(name)}-t`}>
+                {name}
+              </h2>
+              <ul className="pv-items">
+                {list.map((p) => (
+                  <MenuItem key={p.id} produto={p} inCart={itemOf.get(p.id)?.qty ?? 0} onOpen={onOpen} onQuickAdd={onQuickAdd} />
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          {!search.trim() && mais.length ? (
+            <FaixaProdutos id={ID_MAIS} titulo={revende ? 'Mais pedidos por revendedores' : 'Mais pedidos'} produtos={mais} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} />
+          ) : null}
+
+          {updated ? <p className="p-muted p-small pv-stamp">Cardápio atualizado em {formatDateTime(updated)}. A loja confere preço e disponibilidade ao receber o pedido.</p> : null}
+        </>
       ) : null}
 
-      <p className="sr-only" role="status" aria-live="polite">
-        {catalog.data ? `${filtered.length} produtos` : ''}
-      </p>
-
-      {groups.map(([name, list]) => (
-        <section key={name} className="p-group" aria-labelledby={`g-${norm(name).replace(/\W+/g, '-')}`}>
-          <h2 className="p-h2" id={`g-${norm(name).replace(/\W+/g, '-')}`}>
-            {name}
-          </h2>
-          <ul className="p-products">
-            {list.map((p) => (
-              <ProductCard key={p.id} produto={p} inCart={inCart.get(p.id) ?? 0} onSet={onSet} accepting={loja.data.aceitaPedidos} />
-            ))}
-          </ul>
-        </section>
-      ))}
-
-      {cart.length > 0 ? (
-        <div className="p-cartbar">
-          <Link className="p-btn p-btn--primary p-btn--lg p-btn--block p-cartbar__btn" to={path('carrinho')}>
-            <span>
-              Ver carrinho · {cart.length} {cart.length === 1 ? 'item' : 'itens'}
-            </span>
-            <strong>{brl(total)}</strong>
-          </Link>
-        </div>
+      {open ? (
+        <ProductSheet key={open.id} produto={open} inCart={openItem?.qty ?? 0} note={openItem?.obs ?? ''} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} />
       ) : null}
+
+      <CartBar count={unidades} total={total} pulo={pulo} to={path('carrinho')} taxaKm={d.entregaModo === 'km' ? d.entregaKm : null} />
+    </div>
+  );
+}
+
+/** Barra do carrinho: sobe quando entra o primeiro item e dá um pulo a cada item novo (resposta ao toque). */
+export function CartBar({ count, total, pulo = 0, to, taxaKm = null }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !pulo) return;
+    el.classList.remove('pv-cartbar--bump');
+    void el.offsetWidth;
+    el.classList.add('pv-cartbar--bump');
+  }, [pulo]);
+  return (
+    <div className={`pv-cartbar${count > 0 ? ' pv-cartbar--on' : ''}`} ref={ref} aria-hidden={count > 0 ? undefined : 'true'}>
+      <Link className="pv-cartbar__btn" to={to} tabIndex={count > 0 ? undefined : -1}>
+        <span className="pv-cartbar__count">{count}</span>
+        <span className="pv-cartbar__label">
+          Ver carrinho
+          {taxaKm ? <small>{taxaKm.maxKm ? `Entrega até ${kmTexto(taxaKm.maxKm)}` : 'Taxa de entrega pela distância'}</small> : null}
+        </span>
+        <strong className="pv-cartbar__total">{brl(total)}</strong>
+        <span className="sr-only">
+          , {count} {count === 1 ? 'item' : 'itens'}
+        </span>
+      </Link>
     </div>
   );
 }

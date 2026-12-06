@@ -174,3 +174,46 @@ export function themePairs(vars) {
     [v['--p-focus'], v['--p-bg'], 3],
   ];
 }
+
+/* -------------------------------------------------------------------------
+   Página da loja (portal v2): sempre clara, com a paleta neutra fixa e a cor
+   da loja dirigindo botões, abas e links. Se o branco não passa 4,5:1 sobre a
+   cor da loja, ela é escurecida para botão e texto (a original fica em
+   --cor-loja, para quem só a usa como cor de fundo decorativa).
+   ------------------------------------------------------------------------- */
+export const PALETA_CLARA = Object.freeze({
+  paper: '#ffffff',
+  ink: '#1f2328',
+  muted: '#5e6670',
+  line: '#e6e8eb',
+  surface: '#f6f7f8',
+  success: '#1e8e5a',
+  danger: '#c0362c',
+});
+
+/** Cor da loja pronta para botão com texto branco e para texto sobre o branco (>= 4,5:1). */
+export const corDaMarca = (hex) => ensureContrast(isHex(hex) ? hex.trim().toLowerCase() : SAFE.primaria, PALETA_CLARA.paper, 4.5);
+
+export function buildStorePageTheme(cores = {}) {
+  const base = buildPortalTheme({ ...(cores ?? {}), fundo: PALETA_CLARA.paper });
+  const loja = base.vars['--p-accent'];
+  const marca = corDaMarca(loja);
+  const p = PALETA_CLARA;
+  const vars = {
+    ...base.vars,
+    '--p-bg': p.paper,
+    '--p-ink': p.ink,
+    '--p-muted': p.muted,
+    '--p-line': p.line,
+    '--p-surface': p.surface,
+    '--p-danger': p.danger,
+    '--p-accent': marca,
+    '--p-on-accent': p.paper,
+    '--p-accent-text': marca,
+    '--p-accent-hover': mix(marca, '#000000', 0.14),
+    '--p-focus': marca,
+    '--cor-loja': loja,
+    '--pv-ok': p.success,
+  };
+  return { vars, usedFallback: base.usedFallback, adjusted: base.adjusted || marca !== loja, dark: false };
+}

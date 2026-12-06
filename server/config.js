@@ -126,6 +126,13 @@ export const SECURITY = Object.freeze({
   }),
   /** Renovar o `last_seen_at` no máximo uma vez por este intervalo (poupa escrita). */
   SESSION_TOUCH_MS: 60 * 1000,
+  /** "Continuar conectado": 60 dias, renovados a cada uso (o cookie é reenviado com o prazo novo). */
+  SESSION_REMEMBER_MS: 1000 * 60 * 60 * 24 * 60,
+  /** Conta de convidado (pedido sem cadastro): id com prefixo `g-` e e-mail interno que nunca recebe nada. */
+  GUEST_PREFIX: 'g-',
+  GUEST_EMAIL_DOMAIN: 'convidado.invalid',
+  /** Endereços salvos por conta. */
+  ADDRESSES_MAX: 6,
 
   /* Bloqueio por tentativas de login: por (e-mail + IP), não pela conta inteira
      (senão qualquer um negaria o login de terceiros). Depois de
@@ -170,6 +177,13 @@ export const PORTAL = Object.freeze({
   SESSION_TTL_MS: 1000 * 60 * 60 * 24 * 30,
   SESSION_IDLE_MS: 1000 * 60 * 60 * 24 * 7,
   SESSION_TOUCH_MS: 60 * 1000,
+  /** "Continuar conectado": 60 dias, renovados a cada uso (o cookie é reenviado com o prazo novo). */
+  SESSION_REMEMBER_MS: 1000 * 60 * 60 * 24 * 60,
+  /** Conta de convidado (pedido sem cadastro): id com prefixo `g-` e e-mail interno que nunca recebe nada. */
+  GUEST_PREFIX: 'g-',
+  GUEST_EMAIL_DOMAIN: 'convidado.invalid',
+  /** Endereços salvos por conta. */
+  ADDRESSES_MAX: 6,
   RESET_TTL_MS: 1000 * 60 * 30,
   /** Corpo máximo das rotas do portal (pedido com muitos itens). */
   MAX_BODY_BYTES: 32 * 1024,
@@ -218,7 +232,7 @@ export const LIMITS = Object.freeze({
 
 /* --------------------------------------------------------- ambiente */
 
-/** Tempo máximo padrão das chamadas à API de licenciamento (o Render hiberna). */
+/** Tempo máximo padrão das chamadas à API de licenciamento. */
 export const DEFAULT_TIMEOUT_MS = 90000;
 
 /** Texto de ambiente -> milissegundos; o que não for número positivo vira o padrão. */
@@ -242,13 +256,13 @@ export function sqliteFilePadrao(existe = existsSync) {
 }
 
 export const config = Object.freeze({
-  /** 'postgres' em produção (Neon), 'sqlite' para desenvolvimento e testes. */
+  /** 'postgres' em produção (PostgreSQL da VPS), 'sqlite' para desenvolvimento e testes. */
   driver: readEnv('DATABASE_DRIVER', 'sqlite'),
 
   sqliteFile: readEnv('SQLITE_FILE') || sqliteFilePadrao(),
 
   postgres: Object.freeze({
-    /** URI completa do Neon (a "pooled connection string"). */
+    /** URI completa do PostgreSQL de produção. */
     url: readEnv('DATABASE_URL'),
 
     /* TLS é obrigatório em qualquer banco hospedado. `DATABASE_SSL=disable`
@@ -314,9 +328,8 @@ export const config = Object.freeze({
     baseUrl: readEnv('LICENSING_API_BASE_URL'),
     serviceKey: readTrimmed('SITE_SERVICE_API_KEY'),
 
-    /* O plano gratuito do Render hiberna: o primeiro pedido depois da
-       inatividade acorda o serviço e demora. Abaixo disso, um orçamento
-       legítimo viraria erro só porque a API estava dormindo. */
+    /* Tempo máximo de espera pela API central. Abaixo disso, um orçamento
+       legítimo viraria erro numa lentidão passageira da API. */
     timeoutMs: parseTimeoutMs(readEnv('LICENSING_API_TIMEOUT_MS')),
   }),
 });
@@ -331,8 +344,8 @@ export const config = Object.freeze({
 export function assertProductionConfig(cfg = config, env = process.env) {
   const missing = [];
 
-  /* Produção em SQLite grava num arquivo local: some a cada deploy em
-     serverless/Render e não aguenta duas instâncias. Quem de fato roda numa VPS
+  /* Produção em SQLite grava num arquivo local: some a cada deploy sem
+     volume e não aguenta duas instâncias. Quem de fato roda numa VPS
      com volume pode assumir isso de propósito com ALLOW_SQLITE_IN_PRODUCTION=true. */
   if (
     cfg.isProduction &&

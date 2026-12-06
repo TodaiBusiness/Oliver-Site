@@ -52,6 +52,7 @@ import { passwordResetService } from './services/passwordReset.js';
 import { maintenanceService } from './services/maintenance.js';
 import { portalApiClient } from './services/portalApi.js';
 import { portalService } from './services/portal.js';
+import { cepService, isCep } from './services/cep.js';
 import { createMailer } from './services/mailer.js';
 import { registrationAlertService } from './services/registrationAlert.js';
 import {
@@ -76,6 +77,9 @@ const JSON_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
+/** Partes do endereço que o portal aceita (o resto do corpo é descartado). */
+const ADDRESS_FIELDS = ['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+
 /** Métodos que alteram estado — só eles precisam de checagem de origem. */
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -94,6 +98,10 @@ const FORGOT_MAX_PER_IP = 5;
 const FORGOT_MAX_PER_EMAIL = 3;
 const FORGOT_EMAIL_WINDOW_MS = 60 * 60 * 1000;
 const RESET_MAX_PER_IP = 10;
+/* Consulta de CEP do formulário de endereço: quem digita faz poucas por pedido.
+   Teto por IP para ninguém usar o site como proxy grátis de ViaCEP/BrasilAPI. */
+const CEP_WINDOW_MS = 10 * 60 * 1000;
+const CEP_MAX_PER_IP = 60;
 
 /* Coleta de visitas: uma por página aberta. 30 por minuto por IP cobre quem
    navega rápido (uma página a cada 2 s, sustentado); o teto diário de 1500 por
@@ -175,6 +183,8 @@ export function createApp(
     subscribeQuote = subscribeQuoteService(),
     portalApi = portalApiClient(),
     portalOptions = {},
+    cep = cepService(),
+    cepMaxPerIp = CEP_MAX_PER_IP,
     account = accountService(),
     mailer = createMailer(),
     registrationAlert = registrationAlertService(),
@@ -399,7 +409,22 @@ export function createApp(
      X-Portal-Request (e, com origens configuradas, Origin do próprio site). */
 
   const portalIp = (headers, remoteAddress) => clientAddress(headers, remoteAddress);
-  const portalAccount = ({ params, headers }) => portal.requireAccount(params.slug, headers);
+  /* Sessão lembrada renovada neste uso: guarda no próprio pedido para a resposta reenviar o cookie (ver `portalRoute`). */
+  const portalAccount = async (request) => {
+    const account = await portal.requireAccount(request.params.slug, request.headers);
+    if (account.renew) request.portalRenew = account.renew;
+    return account;
+  };
+  /* Rotas com sessão: "Continuar conectado" vale 60 dias renovados a cada uso, então o cookie volta com o prazo novo. */
+  const portalRoute = (handler) => async (request) => {
+    const result = await handler(request);
+    if (request.portalRenew) {
+      const cookie = serializePortalCookie(request.params.slug, request.portalRenew.token, { maxAgeMs: request.portalRenew.maxAgeMs });
+      result.cookies = [...(result.cookies ?? []), cookie];
+    }
+    return result;
+  };
+  const sessionCookie = (slug, session) => serializePortalCookie(slug, session.token, { maxAgeMs: session.cookieMaxAgeMs });
 
   router.get('/api/portal/:slug/vitrine', async ({ params, headers, remoteAddress }) => ({
     status: 200,
@@ -443,7 +468,7 @@ export function createApp(
   });
 
   router.post('/api/portal/:slug/login', async ({ params, body, headers, remoteAddress }) => {
-    const input = pick(body, ['email', 'password']);
+    const input = pick(body, ['email', 'password', 'remember']);
     const result = await portal.login(params.slug, input, {
       ip: portalIp(headers, remoteAddress),
       userAgent: clipUserAgent(headers['user-agent']),
@@ -452,9 +477,70 @@ export function createApp(
     return {
       status: 200,
       body: { account: result.account },
-      cookies: [serializePortalCookie(params.slug, result.token, { maxAgeMs: PORTAL.SESSION_TTL_MS })],
+      cookies: [sessionCookie(params.slug, result)],
     };
   });
+
+  /* Pedido sem cadastro (contrato v2 §5): cria a conta de convidado e já abre a sessão neste aparelho. */
+  router.post('/api/portal/:slug/convidado', async ({ params, body, headers, remoteAddress }) => {
+    const input = pick(body, ['nome', 'telefone', 'endereco', 'acceptPrivacy', 'remember']);
+    const result = await portal.guest(params.slug, input, {
+      ip: portalIp(headers, remoteAddress),
+      userAgent: clipUserAgent(headers['user-agent']),
+      headers,
+    });
+    return { status: 201, body: { account: result.account }, cookies: [sessionCookie(params.slug, result)] };
+  });
+
+  /* Cotação do frete (contrato v2 §3): pública, com o teto das escritas. `enderecoPartes` vai junto para a API localizar melhor. */
+  router.post('/api/portal/:slug/frete', async ({ params, body, headers, remoteAddress }) => {
+    const input = pick(body, ['endereco', 'enderecoPartes']);
+    if (input.enderecoPartes && typeof input.enderecoPartes === 'object') input.enderecoPartes = pick(input.enderecoPartes, ADDRESS_FIELDS);
+    return { status: 200, body: await portal.frete(params.slug, input, { ip: portalIp(headers, remoteAddress), headers }) };
+  });
+
+  /* CEP do formulário de endereço: este servidor consulta ViaCEP (e BrasilAPI se cair); o navegador
+     nunca fala com terceiros (a CSP continua só com a própria origem). Pública, leitura, teto por IP. */
+  const cepLimiter = createRateLimiter({ max: cepMaxPerIp, windowMs: CEP_WINDOW_MS });
+  router.get('/api/cep/:cep', async ({ params, headers, remoteAddress }) => {
+    if (!isCep(params.cep)) {
+      return { status: 400, body: { error: 'cep_invalid', code: 'cep_invalid', message: 'O CEP precisa ter 8 números.' } };
+    }
+    if (!cepLimiter.hit(portalIp(headers, remoteAddress))) {
+      throw tooManyRequests('Muitas consultas de CEP. Aguarde alguns minutos ou preencha o endereço.');
+    }
+    let found;
+    try {
+      found = await cep.lookup(params.cep);
+    } catch {
+      return { status: 503, body: { error: 'cep_unavailable', code: 'cep_unavailable', message: 'Não deu para consultar o CEP agora.' } };
+    }
+    if (!found) return { status: 404, body: { error: 'cep_not_found', code: 'cep_not_found', message: 'CEP não encontrado.' } };
+    return { status: 200, body: found };
+  });
+
+  /* Cardápio com preço de varejo sem conta: só loja que aceita pedido sem cadastro (e se a API responder sem contaId). */
+  router.get('/api/portal/:slug/cardapio', async ({ params, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.cardapio(params.slug, portalIp(headers, remoteAddress)),
+  }));
+
+  router.post('/api/portal/:slug/conta/senha', portalRoute(async (request) => {
+    const account = await portalAccount(request);
+    const input = pick(request.body, ['email', 'password']);
+    return { status: 200, body: await portal.upgradeGuest(request.params.slug, account, input, { headers: request.headers }) };
+  }));
+
+  router.post('/api/portal/:slug/enderecos', portalRoute(async (request) => {
+    const account = await portalAccount(request);
+    const input = pick(request.body, ['enderecos']);
+    if (Array.isArray(input.enderecos)) {
+      input.enderecos = input.enderecos
+        .slice(0, 20)
+        .map((e) => pick(e && typeof e === 'object' ? e : {}, ['apelido', ...ADDRESS_FIELDS]));
+    }
+    return { status: 200, body: await portal.saveAddresses(request.params.slug, account, input, { headers: request.headers }) };
+  }));
 
   router.post('/api/portal/:slug/logout', async ({ params, headers }) => ({
     status: 200,
@@ -479,96 +565,99 @@ export function createApp(
     };
   });
 
-  router.get('/api/portal/:slug/me', async (request) => {
+  router.get('/api/portal/:slug/me', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.me(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/catalogo', async (request) => {
+  router.get('/api/portal/:slug/catalogo', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.catalogo(request.params.slug, account) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/pedidos', async (request) => {
+  router.post('/api/portal/:slug/pedidos', portalRoute(async (request) => {
     const account = await portalAccount(request);
-    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'observacao', 'idempotencyKey']);
+    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'formaPagamento', 'trocoPara', 'observacao', 'idempotencyKey']);
     if (input.entrega && typeof input.entrega === 'object') {
-      input.entrega = pick(input.entrega, ['tipo', 'endereco', 'data', 'faixa']);
+      input.entrega = pick(input.entrega, ['tipo', 'endereco', 'enderecoPartes', 'data', 'faixa']);
+      if (input.entrega.enderecoPartes && typeof input.entrega.enderecoPartes === 'object') {
+        input.entrega.enderecoPartes = pick(input.entrega.enderecoPartes, ADDRESS_FIELDS);
+      }
     }
     if (Array.isArray(input.itens)) input.itens = input.itens.map((item) => pick(item, ['produtoId', 'quantidade']));
     const pedido = await portal.createOrder(request.params.slug, account, input, { headers: request.headers });
     return { status: 201, body: { pedido } };
-  });
+  }));
 
-  router.get('/api/portal/:slug/pedidos', async (request) => {
+  router.get('/api/portal/:slug/pedidos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.listOrders(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/pedidos/:id', async (request) => {
+  router.get('/api/portal/:slug/pedidos/:id', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.getOrder(request.params.slug, account, request.params.id) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/pedidos/:id/cancelar', async (request) => {
+  router.post('/api/portal/:slug/pedidos/:id/cancelar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return {
       status: 200,
       body: await portal.cancelOrder(request.params.slug, account, request.params.id, { headers: request.headers }),
     };
-  });
+  }));
 
   /* Agenda (Parte 5): sessão da conta; `contaId` SEMPRE o da sessão. */
-  router.get('/api/portal/:slug/agenda', async (request) => {
+  router.get('/api/portal/:slug/agenda', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.agenda(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agenda/horarios', async (request) => {
+  router.get('/api/portal/:slug/agenda/horarios', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const query = pick(request.query, ['servicos', 'profissionalId', 'data', 'porte']);
     return { status: 200, body: await portal.horarios(request.params.slug, account, query) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos', async (request) => {
+  router.post('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const input = pick(request.body, ['servicos', 'profissionalId', 'inicio', 'pet', 'porte', 'observacao', 'idempotencyKey']);
     if (input.pet && typeof input.pet === 'object') input.pet = pick(input.pet, ['nome', 'especie', 'raca', 'porte']);
     const agendamento = await portal.createBooking(request.params.slug, account, input, { headers: request.headers });
     return { status: 201, body: { agendamento } };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agendamentos', async (request) => {
+  router.get('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.listBookings(request.params.slug, account) };
-  });
+  }));
 
-  router.get('/api/portal/:slug/agendamentos/:id', async (request) => {
+  router.get('/api/portal/:slug/agendamentos/:id', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.getBooking(request.params.slug, account, request.params.id) };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos/:id/cancelar', async (request) => {
+  router.post('/api/portal/:slug/agendamentos/:id/cancelar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return {
       status: 200,
       body: await portal.cancelBooking(request.params.slug, account, request.params.id, { headers: request.headers }),
     };
-  });
+  }));
 
-  router.post('/api/portal/:slug/agendamentos/:id/remarcar', async (request) => {
+  router.post('/api/portal/:slug/agendamentos/:id/remarcar', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const input = pick(request.body, ['novoInicio', 'profissionalId']);
     return {
       status: 200,
       body: await portal.rescheduleBooking(request.params.slug, account, request.params.id, input, { headers: request.headers }),
     };
-  });
+  }));
 
-  router.get('/api/portal/:slug/fiado', async (request) => {
+  router.get('/api/portal/:slug/fiado', portalRoute(async (request) => {
     const account = await portalAccount(request);
     return { status: 200, body: await portal.fiado(request.params.slug, account) };
-  });
+  }));
 
   /* --------------------------------------------------------- autenticação */
 
@@ -1439,7 +1528,7 @@ export function createApp(
   }
 
   /**
-   * Antes de ler o corpo (server.js/netlify): decide o teto de leitura.
+   * Antes de ler o corpo (server.js): decide o teto de leitura.
    * Em /api/service/* a chave é conferida AQUI, sem ler nada; sem chave válida
    * devolve `reject: true` e o corpo nem é lido (quem chamar responde via
    * `handle` com corpo vazio, que devolve 401/503/403/429 pelo porteiro normal).

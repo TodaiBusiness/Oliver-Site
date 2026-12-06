@@ -1,0 +1,2028 @@
+/* =========================================================
+   Página da loja (portal v2), refinada.
+   Vem DEPOIS de portal.css: reaproveita as peças (campos, avisos,
+   agenda) e desenha cardápio, finalizar, acompanhar e conta.
+
+   · Sempre clara. Paleta neutra fixa + a cor da loja (--p-accent já
+     escurecida para o texto branco passar 4,5:1; ver
+     shared/portalTheme.js → buildStorePageTheme).
+   · Tipos: Bricolage Grotesque em títulos, nomes de produto e preços;
+     Figtree no texto. Escala 14/16/20/26/34, corpo 16/1.5.
+   · Sem style inline (CSP): o que varia (voo do +, confete, barra do
+     pedido) chega por propriedades CSS definidas via CSSOM.
+   · Movimento só como resposta ao toque (+ voando, carrinho, confete),
+     mais a moto do "saiu para entrega". Nada pulsa ao carregar.
+   ========================================================= */
+
+html.portal-on {
+  --font-sans: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', system-ui, sans-serif;
+  --pv-14: 0.875rem;
+  --pv-16: 1rem;
+  --pv-20: 1.25rem;
+  --pv-26: 1.625rem;
+  --pv-34: 2.125rem;
+  --pv-head: 60px;
+  --pv-ink: var(--p-ink, #1f2328);
+  --pv-muted: var(--p-muted, #5e6670);
+  --pv-line: var(--p-line, #e6e8eb);
+  --pv-surface: var(--p-surface, #f6f7f8);
+  --pv-brand: var(--p-accent, #1d4ed8);
+  --pv-ok: #1e8e5a;
+  --pv-danger: #c0362c;
+  --pv-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.pv {
+  -webkit-tap-highlight-color: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--pv-16);
+  line-height: 1.5;
+  color: var(--pv-ink);
+}
+
+.pv h1,
+.pv h2,
+.pv h3,
+.pv .pv-h2,
+.pv .pv-h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.pv .p-h1 {
+  font-size: var(--pv-26);
+  font-weight: 600;
+}
+.pv .p-pagehead {
+  margin-bottom: 1.5rem;
+}
+.pv .p-pagehead__sub {
+  margin-top: 0.25rem;
+  max-width: 60ch;
+}
+
+.pv-h2 {
+  font-size: var(--pv-20);
+  margin: 0 0 0.25rem;
+}
+.pv-h3 {
+  font-size: var(--pv-20);
+  margin: 0;
+}
+.pv-light {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: var(--pv-16);
+  letter-spacing: 0;
+}
+.pv-pre {
+  white-space: pre-line;
+}
+
+/* Troca de tela sem animação: a página nova só aparece. */
+.pv .p-page {
+  animation: none;
+}
+
+.pv-narrow {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.pv .p-small {
+  font-size: var(--pv-14);
+}
+
+/* ------------------------------------------------------------ cabeçalho */
+.pv .p-header {
+  /* Sem backdrop-filter aqui: ele faria do cabeçalho o "pai" da barra de baixo (position: fixed). */
+  background: #fff;
+  border-bottom-color: var(--pv-line);
+}
+.pv .p-header__in {
+  min-height: var(--pv-head);
+  max-width: 72rem;
+}
+.pv .p-brand__name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--pv-16);
+}
+.pv .p-brand__logo,
+.pv .p-brand__mono {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.pv .p-brand__mono {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* Selo aberto/fechado do cabeçalho: texto com um ponto de cor, sem caixa. */
+.pv .p-open {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+  font-weight: 500;
+  gap: 0.45rem;
+}
+.p-open__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pv-muted);
+  flex: none;
+}
+.p-open--on .p-open__dot {
+  background: var(--pv-ok);
+}
+
+/* Barra de baixo (celular). */
+.pv .p-nav {
+  background: #fff;
+  border-top: 1px solid var(--pv-line);
+}
+.pv .p-nav__link {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.pv .p-nav__link--on,
+.pv .p-nav__link[aria-current='page'] {
+  color: var(--pv-brand) !important;
+  font-weight: 600;
+}
+.pv .p-nav__count {
+  animation: none;
+  background: var(--pv-brand);
+  color: #fff;
+}
+
+.pv .p-main {
+  max-width: 72rem;
+  padding-top: 1.5rem;
+}
+
+/* Rodapé: "Feito com TODAI" é o único lugar da marca TODAI. */
+.pv .p-footer {
+  border-top-color: var(--pv-line);
+  color: var(--pv-muted);
+}
+.pv .p-footer__brand {
+  font-weight: 500;
+}
+.pv .p-footer__link {
+  margin-left: 1rem;
+}
+
+/* ------------------------------------------------------------- botões */
+.pv .p-btn {
+  border-radius: 12px;
+  font-weight: 600;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.pv .p-btn--primary {
+  background: var(--pv-brand);
+  color: #fff !important;
+}
+.pv .p-btn--ghost {
+  border-width: 1px;
+  border-color: var(--p-input-line);
+}
+.pv .p-btn--danger {
+  border-width: 1px;
+  border-color: var(--pv-danger);
+  color: var(--pv-danger) !important;
+}
+.pv .p-btn--lg {
+  min-height: 52px;
+  font-size: var(--pv-16);
+}
+.pv .p-link {
+  color: var(--pv-brand);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* Campos */
+.pv .p-input {
+  border-radius: 10px;
+  min-height: 48px;
+  border-width: 1px;
+  font-size: var(--pv-16);
+}
+/* Foco do campo em tinta neutra: na cor da loja (às vezes vermelha) pareceria erro. */
+.pv .p-input:focus,
+.pv .p-input:focus-visible {
+  outline: none;
+  border-color: var(--pv-ink);
+  box-shadow:
+    0 0 0 1px var(--pv-ink),
+    0 0 0 4px rgb(31 35 40 / 14%);
+}
+.pv .p-field__label {
+  font-weight: 600;
+  font-size: var(--pv-14);
+}
+.pv .p-field__hint {
+  font-size: var(--pv-14);
+}
+
+/* Avisos: sem caixa colorida. Uma linha de cor à esquerda e o texto no tom. */
+.pv .p-notice {
+  border: 0;
+  border-left: 3px solid currentColor;
+  border-radius: 0;
+  background: none;
+  padding: 0.15rem 0 0.15rem 0.9rem;
+  color: var(--pv-ink);
+}
+.pv .p-notice--warn {
+  color: var(--p-warn-fg);
+}
+.pv .p-notice--danger {
+  color: var(--pv-danger);
+}
+.pv .p-notice--ok {
+  color: var(--p-ok-fg);
+}
+.pv .p-notice__title {
+  font-weight: 600;
+}
+.pv .p-notice__body {
+  color: var(--pv-ink);
+}
+
+/* Situação do pedido: texto na cor do tom, sem pílula. */
+.pv .p-badge {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--pv-14);
+  font-weight: 600;
+  color: var(--pv-muted);
+}
+.pv .p-badge--ok {
+  color: var(--p-ok-fg);
+}
+.pv .p-badge--warn {
+  color: var(--p-warn-fg);
+}
+.pv .p-badge--danger {
+  color: var(--pv-danger);
+}
+
+/* Economia em relação ao varejo: texto verde, sem etiqueta. */
+.pv .p-save {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  color: var(--p-ok-fg);
+  font-size: var(--pv-14);
+  font-weight: 500;
+}
+
+.pv .p-empty__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--pv-20);
+}
+.pv .p-empty .p-icon {
+  color: var(--pv-muted);
+}
+.pv .p-spinner {
+  border-top-color: var(--pv-brand);
+}
+
+/* ------------------------------------------------------------------ capa */
+.pv-hero {
+  padding: 0.5rem 0 1.5rem;
+}
+.pv-hero__top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.pv-hero__logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  flex: none;
+  object-fit: cover;
+  background: var(--pv-surface);
+}
+.pv-hero__logo--mono {
+  display: grid;
+  place-items: center;
+  font: 600 var(--pv-26) / 1 var(--font-display);
+  color: #fff;
+  background: var(--pv-brand);
+}
+.pv-hero__id {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.pv-hero__title {
+  margin: 0;
+  font-size: var(--pv-26);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.pv-hero__title:focus {
+  outline: none;
+}
+.pv-hero__msg {
+  margin: 1rem 0 0;
+  max-width: 60ch;
+  color: var(--pv-ink);
+}
+.pv-hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-hero__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.pv-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+/* "Aberto agora": ponto verde parado (nada pulsa); fechado é só informação. */
+.pv-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pv-muted);
+  flex: none;
+}
+.pv-live--on {
+  color: var(--p-ok-fg);
+  font-weight: 600;
+}
+.pv-live--on i {
+  background: var(--pv-ok);
+}
+
+.pv-menu__notes:not(:empty),
+.pv-checkout__notes:not(:empty) {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+}
+
+/* --------------------------------------------- abas das categorias (presas) */
+.pv-chipsbar {
+  position: sticky;
+  top: var(--pv-head);
+  z-index: 40;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  background: #fff;
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-chipsbar__in {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  min-height: 52px;
+}
+.pv-chips {
+  display: flex;
+  gap: 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  min-width: 0;
+  flex: 1;
+  padding: 0 0.25rem;
+}
+.pv-chips::-webkit-scrollbar {
+  display: none;
+}
+.pv-chip {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  min-height: 52px;
+  padding: 0 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--pv-muted);
+  font: 500 var(--pv-16) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pv-chip:hover {
+  color: var(--pv-ink);
+}
+.pv-chip[aria-current='true'] {
+  color: var(--pv-ink);
+  font-weight: 600;
+}
+.pv-chip[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--pv-brand);
+}
+.pv-chip:focus-visible {
+  outline-offset: -3px;
+}
+.pv-chip--icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--pv-ink);
+}
+.pv-chip--icon:hover {
+  background: var(--pv-surface);
+}
+.pv-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin: 4px 0;
+  padding: 0 0.25rem 0 0.85rem;
+  border-radius: 10px;
+  background: var(--pv-surface);
+  color: var(--pv-muted);
+}
+.pv-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pv-ink);
+  font: inherit;
+  padding: 0.5rem 0;
+}
+.pv-search__input:focus {
+  outline: none;
+}
+.pv-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--p-focus);
+}
+.pv-search__x,
+.pv-iconbtn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--pv-muted);
+  cursor: pointer;
+  flex: none;
+}
+.pv-iconbtn:hover,
+.pv-search__x:hover {
+  background: var(--pv-surface);
+  color: var(--pv-ink);
+}
+
+/* --------------------------------------------------------------- cardápio */
+.pv-group,
+.pv-extra {
+  padding-top: 2rem;
+  scroll-margin-top: calc(var(--pv-head) + 60px);
+}
+.pv-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pv-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  column-gap: 0.75rem;
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-items > .pv-item:last-child {
+  border-bottom: 0;
+}
+.pv-item__open {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.pv-item__open:focus-visible {
+  outline-offset: 2px;
+}
+.pv-item__body {
+  display: grid;
+  gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
+}
+.pv-item__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pv-item__name {
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv-item__price {
+  flex: none;
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.pv-item__unit {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-item__desc {
+  max-width: 60ch;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pv-item__notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-item__in {
+  color: var(--pv-brand);
+  font-weight: 600;
+}
+.pv-item__off {
+  color: var(--pv-ink);
+  font-weight: 600;
+}
+/* Sem estoque, mas atacado e revenda podem pedir: na cor da loja, como o "no carrinho". */
+.pv-item__encomenda {
+  color: var(--pv-brand);
+  font-weight: 600;
+}
+.pv-item--off .pv-item__name,
+.pv-item--off .pv-item__price {
+  color: var(--pv-muted);
+}
+.pv-item--off .pv-photo {
+  opacity: 0.5;
+}
+.pv-photo {
+  display: block;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--pv-surface);
+}
+
+/* + redondo na cor da loja (a área de toque passa dos 44px). */
+.pv-add {
+  position: relative;
+  grid-column: 2;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--pv-brand);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    transform 0.12s var(--pv-ease);
+}
+.pv-add::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+.pv-add:hover {
+  background: var(--p-accent-hover);
+}
+.pv-add:active {
+  transform: scale(0.9);
+}
+.pv-add:focus-visible {
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+
+/* Bolinha que sai do + e cai no carrinho (resposta ao toque). */
+.pv-fly {
+  position: fixed;
+  left: var(--x0);
+  top: var(--y0);
+  z-index: 400;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--p-accent);
+  box-shadow: 0 0 0 3px #fff;
+  pointer-events: none;
+  animation: pv-fly 0.62s cubic-bezier(0.5, -0.35, 0.7, 1) forwards;
+}
+@keyframes pv-fly {
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.45);
+    opacity: 0.25;
+  }
+}
+
+.pv-stamp {
+  margin: 2rem 0 0;
+  max-width: 60ch;
+  color: var(--pv-muted);
+}
+
+/* Janela do produto */
+.pv .p-sheet {
+  border-radius: 16px 16px 0 0;
+}
+.pv .p-sheet__close {
+  box-shadow: none;
+  background: var(--pv-surface);
+}
+.pv .p-sheet__body {
+  padding: 1.25rem 1.25rem 0.75rem;
+  gap: 0.75rem;
+}
+.pv .p-sheet__title {
+  padding-right: 3rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--pv-20);
+}
+.pv .pv-photo--big + .p-sheet__body .p-sheet__title {
+  padding-right: 0;
+}
+.pv .p-sheet__desc {
+  color: var(--pv-muted);
+  max-width: 60ch;
+}
+.pv .p-sheet__price strong {
+  font: 600 var(--pv-20) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-ink);
+}
+.pv .p-sheet__qty {
+  border-color: var(--pv-line);
+}
+.pv .p-sheet__label {
+  font-weight: 600;
+}
+.pv .p-sheet__foot {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-top-color: var(--pv-line);
+}
+.pv .p-sheet__foot .p-btn {
+  flex: 1;
+}
+.pv-sheet__total {
+  display: grid;
+  margin: 0;
+  line-height: 1.2;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-sheet__total strong {
+  font: 600 var(--pv-20) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-ink);
+}
+.pv .p-sheet .pv-photo--big {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+}
+
+/* Quantidade */
+.pv .p-stepper {
+  border-width: 1px;
+  border-radius: 10px;
+}
+.pv .p-stepper__btn {
+  color: var(--pv-ink);
+}
+.pv .p-stepper__input {
+  border-inline-width: 1px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------ barra do carrinho */
+.pv-cartbar {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 0.6rem);
+  z-index: 70;
+  transform: translateY(calc(100% + var(--nav-h) + 3rem));
+  visibility: hidden;
+  transition:
+    transform 0.3s var(--pv-ease),
+    visibility 0s linear 0.3s;
+  pointer-events: none;
+}
+.pv-cartbar--on {
+  transform: none;
+  visibility: visible;
+  transition:
+    transform 0.3s var(--pv-ease),
+    visibility 0s;
+  pointer-events: auto;
+}
+.pv-cartbar--bump .pv-cartbar__btn {
+  animation: pv-bump 0.3s var(--pv-ease);
+}
+.pv-cartbar__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0.6rem 1rem 0.6rem 0.6rem;
+  min-height: 60px;
+  border-radius: 14px;
+  background: var(--pv-brand);
+  color: #fff !important;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgb(31 35 40 / 18%);
+}
+.pv-cartbar__btn:hover {
+  background: var(--p-accent-hover);
+}
+.pv-cartbar__btn:focus-visible {
+  outline-offset: 3px;
+}
+.pv-cartbar__count {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 0.4rem;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--pv-brand);
+  font: 600 var(--pv-16) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.pv-cartbar__label {
+  flex: 1;
+  display: grid;
+  font: 600 var(--pv-16) / 1.25 var(--font-display);
+  min-width: 0;
+}
+.pv-cartbar__label small {
+  font: 400 var(--pv-14) / 1.3 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pv-cartbar__total {
+  font: 600 var(--pv-16) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pv-withbar {
+  padding-bottom: 5rem;
+}
+@keyframes pv-bump {
+  40% {
+    transform: scale(1.03);
+  }
+}
+
+/* ------------------------------------- sem preço: nome e WhatsApp, ou entrar */
+.pv-gate {
+  margin: 2rem auto 0;
+  max-width: 30rem;
+}
+.pv-gate__form {
+  display: grid;
+  gap: 1rem;
+}
+.pv-gate__form > p {
+  margin: 0;
+}
+.pv-gate__alt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-gate__alt .p-btn {
+  flex: 1 1 10rem;
+}
+.pv-float {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+  font-size: var(--pv-14);
+}
+
+/* ----------------------------------------------------- horários */
+.pv-info {
+  margin: 2.5rem 0 0;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-info summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 52px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pv-info .p-list {
+  color: var(--pv-muted);
+}
+
+/* O selo do cabeçalho só no computador: no celular a capa já diz. */
+@media (max-width: 799px) {
+  .pv .p-header__status {
+    display: none;
+  }
+}
+/* Endereço: bairro e cidade lado a lado também no celular. */
+.pv-address .p-grid2,
+.pv-addform .p-grid2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* ======================================================= finalizar */
+.pv-checkout__grid {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 0.5rem;
+}
+.pv-checkout__main {
+  display: grid;
+  gap: 2.5rem;
+  min-width: 0;
+}
+/* Seção = título + espaço. Sem caixa. */
+.pv-sec {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  min-width: 0;
+}
+.pv-checkout__main > .pv-sec {
+  margin-top: 0;
+}
+.pv-sec__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pv-sec__lead {
+  margin: 0;
+  max-width: 60ch;
+}
+.pv-sec .p-field {
+  margin: 0;
+}
+.pv-sec > p {
+  margin: 0;
+}
+
+.pv-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.pv-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem 0.875rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-line:first-child {
+  border-top: 0;
+  padding-top: 0.25rem;
+}
+.pv-line--foto {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.pv-line .p-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.pv-line__body {
+  min-width: 0;
+}
+.pv-line__name {
+  margin: 0;
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+}
+.pv-line__body .p-muted {
+  margin: 0.15rem 0 0;
+}
+.pv-line__act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pv-line--foto .pv-line__act {
+  grid-column: 2;
+}
+.pv-line__total {
+  font: 600 var(--pv-16) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.pv-line .p-note__btn {
+  min-height: 32px;
+  padding: 0.2rem 0;
+  font-size: var(--pv-14);
+  color: var(--pv-brand);
+}
+.pv-line .p-stepper__btn {
+  width: 40px;
+  height: 40px;
+}
+.pv-line .p-stepper__input {
+  width: 2.6rem;
+  height: 40px;
+}
+.pv-line--off .pv-line__name {
+  color: var(--pv-muted);
+}
+.pv-lines--plain .pv-line {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.pv-lines--plain .pv-line > strong {
+  font: 600 var(--pv-16) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.pv-line__qty {
+  min-width: 2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-muted);
+}
+
+/* Opções em linha (receber, pagamento, endereço): rádio, texto, valor; fio fino entre elas. */
+.pv-opts {
+  display: grid;
+  border-top: 1px solid var(--pv-line);
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 60px;
+  padding: 0.75rem 0;
+  cursor: pointer;
+}
+.pv-opt + .pv-opt {
+  border-top: 1px solid var(--pv-line);
+}
+.pv-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid var(--p-input-line);
+  background: #fff;
+  cursor: pointer;
+  transition: border-width 0.12s, border-color 0.12s;
+}
+.pv-radio:checked {
+  border: 7px solid var(--pv-brand);
+}
+.pv .pv-radio:focus-visible {
+  outline: 3px solid var(--p-focus);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.pv-opt__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pv-opt__text strong {
+  font-weight: 600;
+}
+.pv-opt__text small {
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-opt__aside {
+  font: 600 var(--pv-16) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pv-address {
+  display: grid;
+  gap: 1rem;
+}
+.pv-sublabel {
+  margin: 0.75rem 0 -0.5rem;
+  font-weight: 600;
+  font-size: var(--pv-14);
+}
+.pv-fieldset {
+  display: grid;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pv-grid-rua {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  gap: 0.75rem;
+}
+.pv-when {
+  margin-top: 0.25rem;
+}
+
+/* Endereço em partes (EnderecoCampos.jsx). No celular: CEP e número lado a lado, rua inteira,
+   complemento e bairro, UF e cidade. Com espaço (o formulário, não a tela, decide): CEP, rua e número
+   numa linha. A ordem no HTML é a do preenchimento (CEP, rua, número...). */
+.pv-end {
+  container-type: inline-size;
+  min-width: 0;
+}
+.pv-end__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'cep num'
+    'msg msg'
+    'rua rua'
+    'comp bairro'
+    'uf cidade';
+  align-items: start;
+  gap: 0.75rem;
+}
+.pv-end__grid .p-field {
+  margin: 0;
+  min-width: 0;
+}
+.pv-end__cep {
+  grid-area: cep;
+}
+.pv-end__rua {
+  grid-area: rua;
+}
+.pv-end__num {
+  grid-area: num;
+}
+.pv-end__comp {
+  grid-area: comp;
+}
+.pv-end__bairro {
+  grid-area: bairro;
+}
+.pv-end__uf {
+  grid-area: uf;
+}
+.pv-end__cidade {
+  grid-area: cidade;
+}
+.pv-end__cepinput {
+  font-variant-numeric: tabular-nums;
+}
+/* Situação da consulta do CEP: some do fluxo quando vazia, mas continua sendo região anunciada. */
+.pv-end__msg {
+  grid-area: msg;
+  margin: -0.25rem 0 0;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-end__msg:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pv-end__msg--naoachado,
+.pv-end__msg--erro {
+  color: var(--p-warn-fg, #8a5a00);
+}
+.pv .pv-end select.p-input {
+  text-overflow: ellipsis;
+}
+.pv .pv-end select.p-input:disabled {
+  background-color: var(--pv-surface);
+  color: var(--pv-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+.pv-end__aviso {
+  margin: 0;
+  font-size: var(--pv-14);
+  color: var(--p-warn-fg, #8a5a00);
+}
+@container (min-width: 34rem) {
+  .pv-end__grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      'cep cep rua rua rua num'
+      'msg msg msg msg msg msg'
+      'comp comp comp bairro bairro bairro'
+      'uf uf cidade cidade cidade cidade';
+  }
+}
+.pv-addr__fix {
+  justify-self: start;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--pv-14);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pv-addr__fix:focus-visible {
+  outline: 2px solid var(--pv-ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Taxa por km: uma linha de texto; fora da área e endereço não achado em vermelho. */
+.pv-fee {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-fee .p-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.pv-fee--ok {
+  color: var(--pv-ink);
+}
+.pv-fee__nota {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-fee--fora,
+.pv-fee--naoachado {
+  color: var(--pv-danger);
+}
+.pv-money {
+  max-width: 12rem;
+}
+
+/* Resumo: o único bloco com fundo. No computador, coluna presa à direita. */
+.pv-summary {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 14px;
+  background: var(--pv-surface);
+}
+.pv-summary h2 {
+  margin: 0;
+}
+.pv-summary dl {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.pv-summary dl > div,
+dl.pv-summary > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+.pv-summary dt small {
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-summary dd {
+  margin: 0;
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.pv-summary__total {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pv-line);
+  font-size: var(--pv-20);
+}
+.pv-summary__total dt {
+  font: 600 var(--pv-20) / 1.2 var(--font-display);
+}
+.pv-summary__total dd {
+  font-size: var(--pv-20);
+}
+.pv-summary p {
+  margin: 0;
+}
+.pv-summary .p-summary__warn {
+  color: var(--pv-danger);
+  font-weight: 600;
+}
+/* Totais do pedido já feito: sem fundo, só um fio acima. */
+.pv-summary--flat {
+  gap: 0.5rem;
+  padding: 1rem 0 0;
+  border-radius: 0;
+  background: none;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-paybar {
+  margin-top: 0.25rem;
+}
+.pv-go {
+  min-height: 56px;
+}
+
+/* ====================================================== pedidos */
+.pv-orders {
+  list-style: none;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-orders > li {
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-order,
+.pv-order--live {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 0;
+  text-decoration: none;
+  color: inherit;
+}
+.pv-order--live:hover .pv-order__cta {
+  text-decoration: underline;
+}
+.pv-order__link {
+  display: grid;
+  gap: 0.35rem;
+  text-decoration: none;
+  color: inherit;
+}
+.pv-order__top,
+.pv-order__bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.pv-order__top strong {
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+}
+.pv-order__bottom strong {
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.pv-order__items {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pv-order__cta {
+  color: var(--pv-brand);
+  font-weight: 600;
+  font-size: var(--pv-14);
+}
+.pv-order__again {
+  justify-self: start;
+}
+.pv-progress {
+  display: block;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--pv-line);
+  overflow: hidden;
+}
+.pv-progress__bar {
+  display: block;
+  height: 100%;
+  width: max(8px, calc(var(--v, 0) * 100%));
+  border-radius: inherit;
+  background: var(--pv-brand);
+  transition: width 0.6s var(--pv-ease);
+}
+
+/* Acompanhar: situação em letra grande, barra larga e a linha do tempo. */
+.pv-status {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.pv-status__now {
+  margin: 0;
+  font: 600 var(--pv-34) / 1.1 var(--font-display);
+  letter-spacing: -0.015em;
+}
+.pv-status__hint {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--pv-muted);
+}
+.pv-status__eta {
+  margin: 0;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-status__eta strong {
+  color: var(--pv-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-ride {
+  position: relative;
+  margin: 1.25rem 0 0.5rem;
+  height: 36px;
+  display: flex;
+  align-items: center;
+}
+.pv-ride__track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 12px;
+  border-radius: 99px;
+  background: var(--pv-line);
+  overflow: hidden;
+}
+.pv-ride__fill {
+  display: block;
+  height: 100%;
+  width: max(12px, calc(var(--v, 0) * 100%));
+  border-radius: inherit;
+  background: var(--pv-brand);
+  transition: width 0.8s var(--pv-ease);
+}
+.pv-ride--end .pv-ride__fill {
+  background: var(--pv-ok);
+}
+/* Saiu para entrega: a moto anda do fim do preenchido até perto do fim da barra. */
+.pv-ride__moto {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--v, 0) * 100%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--pv-brand);
+  border: 2px solid var(--pv-brand);
+  animation: pv-ride 5s var(--pv-ease) infinite;
+}
+@keyframes pv-ride {
+  0% {
+    left: calc(var(--v, 0) * 100%);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 18px);
+    opacity: 0;
+  }
+}
+
+.pv-steps {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+}
+.pv-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 0.875rem;
+  align-items: start;
+  padding: 0.5rem 0;
+  color: var(--pv-muted);
+}
+/* fio entre os pontos */
+.pv-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 1.85rem;
+  bottom: -0.5rem;
+  width: 2px;
+  background: var(--pv-line);
+}
+.pv-step--done:not(:last-child)::before {
+  background: var(--pv-ok);
+}
+.pv-step__dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid var(--p-input-line);
+  background: #fff;
+  color: #fff;
+}
+.pv-step--done,
+.pv-step--now {
+  color: var(--pv-ink);
+}
+.pv-step--done .pv-step__dot {
+  background: var(--pv-ok);
+  border-color: var(--pv-ok);
+}
+.pv-step--now {
+  font-weight: 600;
+}
+.pv-step--now .pv-step__dot {
+  border: 6px solid var(--pv-brand);
+}
+.pv-step__time {
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-facts {
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}
+.pv-facts > div {
+  display: grid;
+  gap: 0.15rem;
+}
+.pv-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+}
+.pv-facts dd {
+  margin: 0 0 0 1.625rem;
+  max-width: 60ch;
+}
+
+/* Sucesso do pedido: círculo e check que se desenham + confete (respostas ao toque de "Fazer pedido"). */
+.pv-done {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(31 35 40 / 45%);
+  font-family: var(--font-sans);
+  color: var(--p-ink);
+  animation: pv-fade 0.2s ease-out;
+}
+@keyframes pv-fade {
+  from {
+    opacity: 0;
+  }
+}
+.pv-done__card {
+  position: relative;
+  width: min(100%, 24rem);
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem 1.5rem;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+.pv-done__check {
+  width: 96px;
+  height: 96px;
+}
+.pv-done__check circle {
+  fill: none;
+  stroke: var(--pv-ok);
+  stroke-width: 6;
+  stroke-dasharray: 283;
+  stroke-dashoffset: 283;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  animation: pv-draw 0.6s ease-out 0.1s forwards;
+}
+.pv-done__check path {
+  fill: none;
+  stroke: var(--pv-ok);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 60;
+  stroke-dashoffset: 60;
+  animation: pv-draw 0.3s ease-out 0.6s forwards;
+}
+@keyframes pv-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pv-done__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0.5rem 0 0;
+  font-size: var(--pv-26);
+}
+.pv-done__title:focus {
+  outline: none;
+}
+.pv-done__text {
+  color: var(--p-muted);
+  margin-bottom: 0.75rem;
+}
+.pv-done__text p {
+  margin: 0;
+}
+.pv-done .p-btn--primary {
+  background: var(--p-accent);
+  color: #fff !important;
+}
+.pv-done__confetti {
+  position: absolute;
+  left: 50%;
+  top: 84px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.pv-conf {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: pv-conf 1.25s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d, 0ms) forwards;
+}
+.pv-conf--0 {
+  background: var(--p-accent);
+}
+.pv-conf--1 {
+  background: var(--pv-ok);
+}
+.pv-conf--2 {
+  background: #f2b632;
+}
+.pv-conf--3 {
+  background: var(--cor-loja, #3b82f6);
+}
+@keyframes pv-conf {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(540deg);
+  }
+}
+
+/* ========================================================= conta */
+.pv-profile {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+}
+.pv-profile__avatar {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--pv-brand);
+  color: #fff;
+  font: 600 var(--pv-20) / 1 var(--font-display);
+}
+.pv-profile__id {
+  display: grid;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv-profile__id strong {
+  font: 600 var(--pv-20) / 1.25 var(--font-display);
+}
+.pv-profile__tag {
+  margin-top: 0.25rem;
+  font-size: var(--pv-14);
+  font-weight: 600;
+  color: var(--pv-brand);
+}
+.pv-addrs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-addrs:empty {
+  display: none;
+}
+.pv-addr {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 60px;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-addr__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pv-addr__text strong {
+  font-weight: 600;
+}
+.pv-addr__text small {
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv-addform {
+  display: grid;
+  gap: 0.75rem;
+}
+.pv-mini {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-mini__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-mini__link {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 12rem;
+  text-decoration: none;
+}
+.pv-mini__link strong {
+  font: 600 var(--pv-16) / 1.3 var(--font-display);
+}
+.pv-mini__items {
+  color: var(--pv-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pv-narrow > .p-actions--stack {
+  margin-top: 1.5rem;
+}
+.pv-narrow > .p-muted.p-small {
+  margin-top: 2.5rem;
+}
+.pv .p-confirm {
+  border-radius: 0;
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--pv-danger);
+  padding: 0.25rem 0 0.25rem 1rem;
+}
+
+/* ===================================================== entrar e cadastro */
+.pv .p-narrow {
+  max-width: 30rem;
+  margin: 0 auto;
+}
+.pv .p-narrow > .p-form,
+.pv .p-narrow > form {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.pv-remember span {
+  display: grid;
+}
+.pv-remember small {
+  color: var(--pv-muted);
+  font-size: var(--pv-14);
+}
+.pv .p-choice {
+  border-width: 1px;
+  border-radius: 10px;
+}
+.pv .p-choice:has(input:checked) {
+  background: none;
+  border-color: var(--pv-brand);
+}
+.pv .p-choice input,
+.pv .p-check input {
+  accent-color: var(--pv-brand);
+}
+.pv .p-back .p-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+  color: var(--pv-ink);
+  font-weight: 500;
+}
+
+/* ================================================== telas maiores */
+@media (min-width: 640px) {
+  .pv-chipsbar {
+    margin: 0;
+    padding: 0;
+  }
+  .pv-hero__logo {
+    width: 72px;
+    height: 72px;
+    border-radius: 16px;
+  }
+  .pv-hero__title {
+    font-size: var(--pv-34);
+  }
+  .pv-photo {
+    width: 72px;
+    height: 72px;
+  }
+  .pv .p-h1 {
+    font-size: var(--pv-34);
+  }
+}
+
+@media (min-width: 640px) {
+  .pv-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pv-line--foto {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+  }
+  .pv-line__act,
+  .pv-line--foto .pv-line__act {
+    grid-column: auto;
+    grid-row: 1;
+    grid-column-end: -1;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 0.4rem;
+  }
+}
+
+@media (min-width: 800px) {
+  .pv .p-nav {
+    background: transparent;
+    border: 0;
+  }
+  .pv .p-nav__link--on,
+  .pv .p-nav__link[aria-current='page'] {
+    background: none;
+    color: var(--pv-ink) !important;
+    box-shadow: inset 0 -2px 0 var(--pv-brand);
+    border-radius: 0;
+  }
+  .pv .p-main {
+    padding-top: 2rem;
+  }
+  .pv-cartbar {
+    bottom: 1.25rem;
+  }
+  .pv-group .pv-items,
+  .pv-extra .pv-items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3rem;
+  }
+  .pv-group .pv-items > .pv-item,
+  .pv-extra .pv-items > .pv-item {
+    border-bottom: 1px solid var(--pv-line);
+  }
+  .pv-group .pv-items > .pv-item:last-child:nth-child(odd),
+  .pv-extra .pv-items > .pv-item:last-child:nth-child(odd),
+  .pv-group .pv-items > .pv-item:nth-last-child(2):nth-child(odd),
+  .pv-extra .pv-items > .pv-item:nth-last-child(2):nth-child(odd),
+  .pv-group .pv-items > .pv-item:last-child,
+  .pv-extra .pv-items > .pv-item:last-child {
+    border-bottom: 0;
+  }
+  .pv-h2 {
+    font-size: var(--pv-26);
+  }
+  .pv-group,
+  .pv-extra {
+    padding-top: 2.5rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .pv-checkout__grid {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+    gap: 4rem;
+  }
+  .pv-checkout__side {
+    position: sticky;
+    top: calc(var(--pv-head) + 1.5rem);
+  }
+  .pv-checkout .p-pagehead,
+  .pv-checkout__notes {
+    max-width: none;
+  }
+}
+
+/* Movimento reduzido: tudo vira corte seco (nada voa nem anda; a moto fica parada no meio do caminho). */
+@media (prefers-reduced-motion: reduce) {
+  .pv *,
+  .pv *::before,
+  .pv *::after,
+  .pv-done,
+  .pv-done *,
+  .pv-fly {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .pv-ride__moto {
+    animation: none !important;
+    left: calc((var(--v, 0) + (1 - var(--v, 0)) / 2) * 100%);
+  }
+  .pv-fly,
+  .pv-conf {
+    display: none;
+  }
+}
+
+/* Endereço no cadastro (EnderecoCampos com legendaVisivel): título como o dos outros grupos e uma linha de ajuda. */
+.pv .pv-end__legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+.pv .pv-end__intro {
+  margin: -0.25rem 0 0;
+}
+
+/* ---------------------------------------- fotos e logos sempre inteiros
+   Logo e foto de produto chegam em qualquer proporção (logo largo, garrafa
+   em pé, pacote deitado). "cover" cortava as bordas: aqui a imagem inteira
+   cabe na caixa (contain), sobre fundo branco e com um fio de borda, para a
+   foto de fundo branco não "sumir" na página. */
+.pv .p-brand__logo,
+.pv img.pv-hero__logo,
+.pv .pv-photo,
+.pv .p-thumb,
+.pv .p-photo {
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--pv-line);
+}
+.pv .p-brand__logo,
+.pv img.pv-hero__logo {
+  padding: 2px;
+}
+.pv .p-sheet .pv-photo--big {
+  border: 0;
+  border-bottom: 1px solid var(--pv-line);
+  max-height: min(42dvh, 340px);
+}
+
+/* ------------------------------------------------- barra de baixo (celular)
+   O traço da aba ativa ficava 6px abaixo do ícone, em cima do rótulo
+   ("Cardápio" perdia o acento). Agora fica no alto da aba, longe do texto. */
+.pv .p-nav__link--on .p-nav__icon::after,
+.pv .p-nav__link[aria-current='page'] .p-nav__icon::after {
+  top: -10px;
+  bottom: auto;
+  width: 24px;
+  margin-left: -12px;
+}
+@media (min-width: 800px) {
+  /* No computador, o espaço entre ícone e rótulo é só o gap do link. */
+  .pv .p-nav__icon {
+    margin-right: 0;
+  }
+}
+
+/* Celular estreito: o preço desce para baixo do nome, que deixa de quebrar
+   em três ou quatro linhas ("Ovos / brancos / bandeja / 30"). */
+@media (max-width: 479px) {
+  .pv-item__line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+  .pv-item__price {
+    text-align: left;
+  }
+}
+
+/* Passo atual da agenda: cheio na cor da loja, sem o anel (parecia foco de teclado). */
+.pv .p-wstep--now .p-wstep__bar {
+  box-shadow: none;
+  background: var(--p-accent-text);
+}

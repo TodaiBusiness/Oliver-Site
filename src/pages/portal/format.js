@@ -1,4 +1,5 @@
 /* Formatação e rótulos do portal (pt-BR). */
+import { comporEndereco, enderecoIniciado, errosEndereco, partesDoEndereco } from '../../../shared/endereco.js';
 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const QTY = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -35,7 +36,20 @@ export const ESTADOS = {
 export const ESTADOS_FINAIS = new Set(['entregue', 'recusado', 'cancelado']);
 export const ETAPAS = ['recebido', 'aceito', 'em_preparo', 'pronto', 'entregue'];
 
-export const estadoInfo = (estado) => ESTADOS[estado] ?? { label: estado || 'Em andamento', tone: 'info', hint: '' };
+/*
+  Nomes que a loja deu aos estados (Configuração de Operação do PDV, ex.: "No forno"), vindos da vitrine. Só troca o rótulo: o tom e a dica
+  continuam os de fábrica. Sem nomes (loja ou servidor antigo), vale o de fábrica.
+*/
+let nomesDaLoja = null;
+export function definirNomesEstados(nomes) {
+  nomesDaLoja = nomes && typeof nomes === 'object' ? nomes : null;
+}
+
+export const estadoInfo = (estado, nomeDoPedido = null) => {
+  const base = ESTADOS[estado] ?? { label: estado || 'Em andamento', tone: 'info', hint: '' };
+  const nome = nomeDoPedido || nomesDaLoja?.[estado];
+  return nome ? { ...base, label: nome } : base;
+};
 
 export const PAGAMENTOS = {
   na_entrega: 'Pagar na entrega',
@@ -57,12 +71,32 @@ export function horariosEmLinhas(horarios) {
       .filter(Boolean);
   }
   if (typeof horarios === 'object') {
+    /* Formato que a API manda: { dom: [{ abre, fecha }], seg: [...] }; dia com lista vazia = fechado. */
+    const porDia = DIAS_API.filter(([k]) => Array.isArray(horarios[k]));
+    if (porDia.length) {
+      return porDia.map(([k, nome]) => {
+        const faixas = horarios[k]
+          .filter((f) => f && typeof f.abre === 'string' && typeof f.fecha === 'string')
+          .map((f) => `${f.abre} às ${f.fecha}`);
+        return `${nome}: ${faixas.length ? faixas.join(' e ') : 'fechado'}`;
+      });
+    }
     return Object.entries(horarios)
       .filter(([k, v]) => k !== 'faixas' && typeof v === 'string')
       .map(([dia, texto]) => `${dia}: ${texto}`);
   }
   return [];
 }
+
+const DIAS_API = [
+  ['seg', 'Segunda'],
+  ['ter', 'Terça'],
+  ['qua', 'Quarta'],
+  ['qui', 'Quinta'],
+  ['sex', 'Sexta'],
+  ['sab', 'Sábado'],
+  ['dom', 'Domingo'],
+];
 
 const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -87,6 +121,9 @@ export function statusDaLoja(loja, nowMs = Date.now()) {
   const quando = aberturaEmTexto(loja.proximaAbertura, nowMs);
   return { aberto: false, texto: quando ? `Fechado agora · abre ${quando}` : 'Fechado agora' };
 }
+
+/** O selo em frase curta, para a tela: "Fechado agora. Abre amanhã às 08:00". */
+export const fraseDoStatus = (status) => (status ? status.texto.replace(' · abre ', '. Abre ') : '');
 
 /** Cliente pode cancelar? Prazo 0 = a loja não permite; senão vale o que a API disse (`podeCancelar`) ou a conta do prazo. */
 export function podeCancelarPedido(pedido, prazoMin, nowMs = Date.now()) {
@@ -234,3 +271,123 @@ export function podeAlterarAgendamento(ag, prazoMin, nowMs = Date.now()) {
   if (!Number.isFinite(inicio)) return false;
   return inicio - nowMs >= (prazoMin ?? 0) * 60000;
 }
+
+/**
+ * "Pedir de novo": produtos dos pedidos anteriores (os mais recentes primeiro, sem repetir),
+ * só os que ainda estão no catálogo e disponíveis.
+ */
+export function produtosParaPedirDeNovo(pedidos, produtos, max = 10) {
+  if (!Array.isArray(pedidos) || !Array.isArray(produtos)) return [];
+  const porId = new Map(produtos.map((p) => [p.id, p]));
+  const ordenados = [...pedidos].sort((a, b) => String(b.criadoEm ?? '').localeCompare(String(a.criadoEm ?? '')));
+  const vistos = new Set();
+  const lista = [];
+  for (const pedido of ordenados) {
+    for (const item of pedido?.itens ?? []) {
+      const produto = porId.get(item?.produtoId);
+      if (!produto || !produto.disponivel || vistos.has(produto.id)) continue;
+      vistos.add(produto.id);
+      lista.push(produto);
+      if (lista.length >= max) return lista;
+    }
+  }
+  return lista;
+}
+
+/** Faixa de mais vendidos: os disponíveis com posição no campo pedido, na ordem da posição. */
+export function produtosMaisVendidos(produtos, campo = 'maisVendido') {
+  if (!Array.isArray(produtos)) return [];
+  return produtos
+    .filter((p) => p?.disponivel && Number.isInteger(p[campo]))
+    .sort((a, b) => a[campo] - b[campo]);
+}
+
+/**
+ * Quantidade digitada: com vírgula é o jeito brasileiro ("1.234,5"); sem vírgula, o ponto é decimal quando o produto vende fração
+ * (teclado do celular que só tem "." : "1.5" kg é 1,5 e não 15) e separador de milhar quando vende inteiro ("1.200" un).
+ */
+export function parseQtd(text, step = 1) {
+  const t = String(text ?? '').trim();
+  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'));
+  return Number(step < 1 ? t : t.replace(/\./g, ''));
+}
+
+
+/* ------------------------------------------------------------ portal v2 */
+
+/** Formas de pagamento (contrato v2): paga na entrega ou na retirada; nada é cobrado online. */
+export const FORMAS = {
+  pix: { label: 'Pix', hint: 'Na entrega ou na retirada', icon: 'pix' },
+  cartao: { label: 'Cartão', hint: 'Crédito ou débito na maquininha', icon: 'card' },
+  dinheiro: { label: 'Dinheiro', hint: 'Diga se precisa de troco', icon: 'cash' },
+};
+
+/** 3.7 → "3,7 km". */
+export const kmTexto = (km) => (Number.isFinite(km) ? `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km` : '');
+
+/**
+ * Endereço em uma linha para mostrar, no mesmo formato enviado à loja:
+ * "Rua das Flores, 120 - apto 3, Centro, São Paulo - SP, 01001-000". Texto (endereço antigo ou da API) sai como veio.
+ */
+export const enderecoEmLinha = (e) => comporEndereco(e);
+
+/** Endereço com o mínimo para entrega (rua, número, bairro e cidade). */
+export const enderecoCompleto = (e) => Boolean(e && e.rua?.trim() && e.numero?.trim() && e.bairro?.trim() && e.cidade?.trim());
+
+/** Chave de comparação de dois endereços (para não repetir na lista). */
+export const chaveEndereco = (e) =>
+  [e?.rua, e?.numero, e?.complemento, e?.bairro, e?.cidade].map((x) => String(x ?? '').trim().toLowerCase()).join('|');
+
+/** Rótulo de uma etapa na linha do tempo: o "pronto" de entrega é "Saiu para entrega" (se a loja não deu outro nome). */
+export function rotuloEtapa(etapa, tipo) {
+  if (etapa === 'pronto' && !nomesDaLoja?.pronto) return tipo === 'entrega' ? 'Saiu para entrega' : 'Pronto para retirar';
+  return estadoInfo(etapa).label;
+}
+
+/** Telefone digitado → só números com DDD (10 ou 11 dígitos) ou null. */
+export function telefoneValido(text) {
+  const d = String(text ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  return d.length === 10 || d.length === 11 ? d : null;
+}
+
+/** "(11) 98888-7777" enquanto digita. */
+export function mascaraTelefone(text) {
+  const d = String(text ?? '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+/** "100", "100,50", "R$ 100" → 100.5; vazio → null; inválido → NaN. */
+export function parseDinheiro(text) {
+  const t = String(text ?? '').replace(/[R$\s]/g, '');
+  if (!t) return null;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
+/* ------------------------------------------------------------- cadastro */
+
+/**
+ * Corpo de POST /api/portal/:slug/register. `address` leva sempre as sete partes (cep, rua, numero,
+ * complemento, bairro, cidade, uf), as mesmas chaves que o servidor já lia; ele limpa e repassa à
+ * API como `endereco`.
+ */
+export function corpoCadastro(form, endereco) {
+  const revenda = form.type === 'revenda';
+  return {
+    type: form.type,
+    name: form.name,
+    email: form.email.trim(),
+    phone: form.phone,
+    password: form.password,
+    ...(revenda ? { business: form.business } : {}),
+    ...(form.document?.trim() ? { document: form.document } : {}),
+    address: partesDoEndereco(endereco),
+    acceptPrivacy: form.accept === true,
+  };
+}
+
+/** Endereço do cadastro: estabelecimento sempre completa; cliente pode deixar em branco, mas não pela metade. */
+export const errosEnderecoCadastro = (endereco, revenda) => (revenda || enderecoIniciado(endereco) ? errosEndereco(endereco) : {});
