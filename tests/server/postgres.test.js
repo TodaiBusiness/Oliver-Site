@@ -70,13 +70,13 @@ test('RETURNING não é duplicado', () => {
   assert.equal(withReturningId(sql), sql);
 });
 
-test('a URI do Neon é lida em campos separados', () => {
+test('a URI do PostgreSQL é lida em campos separados', () => {
   const dados = parseConnectionString(
-    'postgresql://todai:s3nh%40forte@ep-teste-pooler.sa-east-1.aws.neon.tech/todai_site?sslmode=require&channel_binding=require'
+    'postgresql://todai:s3nh%40forte@postgres.exemplo.internal/todai_site?sslmode=require&channel_binding=require'
   );
 
   assert.deepEqual(dados, {
-    host: 'ep-teste-pooler.sa-east-1.aws.neon.tech',
+    host: 'postgres.exemplo.internal',
     port: 5432,
     user: 'todai',
     password: 's3nh@forte', // a senha vem codificada na URI e é decodificada

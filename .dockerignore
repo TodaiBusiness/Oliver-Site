@@ -10,6 +10,5 @@ server/data
 graphify-out
 tests
 docs
-netlify
 .claude
 public/sistema/video

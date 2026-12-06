@@ -1,4 +1,4 @@
-/* Cabeçalhos de segurança: fonte única, netlify.toml sem divergência e código
+/* Cabeçalhos de segurança: fonte única, e código
    do front compatível com CSP sem 'unsafe-inline' em style-src. */
 
 import { test } from 'node:test';
@@ -26,13 +26,6 @@ test('os cabeçalhos exigidos existem', () => {
   assert.ok(!CSP.includes("'unsafe-eval'"));
   assert.match(CSP, /frame-ancestors 'none'/);
   assert.match(SECURITY_HEADERS['Strict-Transport-Security'], /max-age=\d{8,}/);
-});
-
-test('netlify.toml repete exatamente os valores do servidor', () => {
-  const toml = readFileSync(join(raiz, 'netlify.toml'), 'utf8');
-  for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) {
-    assert.ok(toml.includes(`${nome} = "${valor}"`), `netlify.toml diverge em ${nome}`);
-  }
 });
 
 function arquivos(dir, acc = []) {

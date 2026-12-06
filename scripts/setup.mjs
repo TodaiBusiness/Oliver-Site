@@ -33,7 +33,7 @@ async function main() {
   linha('');
   linha('  TODAI — preparando o ambiente');
   linha('  ─────────────────────────────────────────');
-  linha(`  Banco: ${usandoPostgres ? 'PostgreSQL (Neon)' : 'SQLite (desenvolvimento)'}`);
+  linha(`  Banco: ${usandoPostgres ? 'PostgreSQL' : 'SQLite (desenvolvimento)'}`);
 
   /* ---------------------------------------------------------- credenciais */
   let email = normalizeEmail(config.admin.email);
