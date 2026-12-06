@@ -16,7 +16,7 @@ bugs que achou e corrigiu os itens marcados com a data, e de novo em 16/11/2026 
   - login: 20 por 10 minutos por endereço; cadastro: 5 por 10 minutos e 15 por hora (o scrypt é caro de propósito e, sem teto,
     poucas requisições travavam o processo). O bloqueio depois de 5 senhas erradas agora é por (e-mail + IP), com espera crescente (seção abaixo).
   - os limites ficam num `Map` por processo: somem num reinício e não se somam entre instâncias. Com um processo só na
-    VPS isso basta; numa função serverless (Netlify) cada instância fria teria o seu e o limite efetivo se multiplica.
+    VPS isso basta; com várias instâncias (ou funções serverless) cada uma teria o seu e o limite efetivo se multiplicaria.
     As janelas vencidas são varridas e o teto de chaves vale (teste `tests/seo-rota.test.js`, 21/10/2026).
 
 ## Contas, sessões e segundo fator (16/11/2026)
@@ -107,7 +107,7 @@ bugs que achou e corrigiu os itens marcados com a data, e de novo em 16/11/2026 
 
 ### Pendente (e por quê)
 
-Ver `docs/PENDENCIAS.md`, P-019: telas ainda sem rota no `App.jsx`; `netlify/functions/api.js` não repassa os cabeçalhos da API; 2FA ainda
+Ver `docs/PENDENCIAS.md`, P-019: telas ainda sem rota no `App.jsx`; 2FA ainda
 opcional (obrigar só depois de todo admin ativar); sem QR code; SQL novo testado só em SQLite; limite por IP e por e-mail em memória (por
 instância); sem verificação de e-mail no cadastro.
 
@@ -120,7 +120,7 @@ instância); sem verificação de e-mail no cadastro.
 - Disparam em qualquer criação de mensagem (cliente, admin do site, resposta do Panel via serviço) e quando mensagens são lidas (leitura pelo cliente, ou "lida" pelo Panel/admin). O gancho é único: `createMessageHooks` (`server/services/messageEvents.js`), chamado por `messages.js` e `panelConversations.js`; erro no gancho nunca falha a mensagem.
 - Limites: 3 conexões por usuário e 500 no processo (`429` com mensagem clara). O servidor encerra a conexão no logout e, a cada batimento, quando a sessão venceu ou passou do limite de inatividade (sem renovar a sessão: o stream não mantém ninguém logado). `server.js` fecha todas as conexões ao receber SIGTERM.
 - **Limitação: hub em memória, por processo.** Com mais de uma instância o evento só chega a quem está conectado na MESMA instância que gravou a mensagem; o front tem polling de segurança (30 s sem stream, 2 min com stream) e ressincroniza ao reconectar. Para várias instâncias, trocar `publish` por Redis pub/sub ou LISTEN/NOTIFY.
-- **Netlify:** função com tempo limite não sustenta SSE. `/api/events` responde `501 STREAM_INDISPONIVEL` e o front cai para polling (nada quebra). Em produção real (Render/VPS, `server.js`) o SSE funciona.
+- **Onde roda:** produção só na VPS (`server.js`), que sustenta o SSE. Se o stream cair, o front continua pelo polling de segurança (nada quebra). A antiga função do Netlify (sem SSE, `501 STREAM_INDISPONIVEL`) saiu do repositório em 01/12/2026.
 - **Proxy reverso:** nginx precisa de `proxy_buffering off;` (e `proxy_read_timeout` maior que 25 s) em `/api/events`; Caddy, `flush_interval -1`. O servidor já manda `X-Accel-Buffering: no`.
 - Fora de escopo por decisão: "digitando…" e presença online.
 
@@ -150,10 +150,10 @@ subdomínios; `src/utils/checkoutUrl.js`).
 
 ## Configuração
 
-- `ALLOWED_ORIGINS` (lista separada por vírgula) e `RENDER_EXTERNAL_URL` formam as origens aceitas na conferência de
-  `Origin` (defesa de CSRF). `server/http/origins.js` tira espaços, barra final e repetidos, e é usado pelo `server.js` e
-  pela função do Netlify (antes a função não tirava a barra final, e `https://site.com/` nunca casava). Em produção, lista
-  vazia derruba a subida nos dois caminhos.
+- `ALLOWED_ORIGINS` (lista separada por vírgula) e, com `NODE_ENV=production`, os domínios oficiais (`todaibusiness.com`,
+  `www.`, e `todai.com.br` enquanto o redirecionamento existir) formam as origens aceitas na conferência de `Origin` (defesa
+  de CSRF). `server/http/origins.js` tira espaços, barra final e repetidos e é usado pelo `server.js`. Em produção, lista vazia
+  derruba a subida. `RENDER_EXTERNAL_URL` não vale mais (Render fora desde 01/12/2026; teste em `tests/seo-rota.test.js`).
 
 - `SITE_PUBLIC_URL` é obrigatória para a compra (sem ela `/comprar` responde 503); vem do `.env` do compose da VPS.
 - `SESSION_SECRET` não derruba o boot, mas em produção é necessária para o 2FA (cifra o segredo TOTP; ver seção acima). As sessões
@@ -183,7 +183,7 @@ subdomínios; `src/utils/checkoutUrl.js`).
   `body` passa a ser opcional se houver imagem, máx. 4000):
   - **Corpo grande só com chave válida.** O teto do corpo é 32 KB em todo `/api/service/*`; sobe para 4,8 MB (`SERVICE_IMAGE_MAX_BODY_BYTES`)
     apenas nesse POST. A chave (e a ausência de `Origin`) é conferida em `app.bodyPolicy` ANTES de ler o corpo (`server.js`,
-    `scripts/dev-api.mjs`, função Netlify): sem chave, chave errada, serviço desligado ou com `Origin`, o corpo não é lido, a resposta
+    `scripts/dev-api.mjs`): sem chave, chave errada, serviço desligado ou com `Origin`, o corpo não é lido, a resposta
     é 401/503/403 (`Connection: close`) e o teto grande nunca vale. `/api/auth/*` e demais rotas mantêm seus tetos.
   - **O conteúdo manda.** Mesma validação do chat (`validarImagemBase64`): PNG/JPEG/GIF/WebP por magic bytes, ≤ 3 MB decodificado
     (413 se passar), base64 estrito. O `contentType` informado é ignorado; grava-se e devolve-se o tipo detectado (HTML/SVG com

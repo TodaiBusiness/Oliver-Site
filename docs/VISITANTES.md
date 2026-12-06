@@ -69,8 +69,7 @@ receber tráfego pelo proxy (na VPS, porta fechada para fora, só o Caddy/CDN).
 ### Visitantes únicos e várias instâncias
 
 O sal diário, o conjunto de visitantes já vistos no dia e o limitador de pedidos ficam **na memória de cada instância**.
-No servidor Node único (VPS/Render) isso não importa. Em deploy com várias instâncias ou funções sem estado (Netlify
-Functions), o mesmo visitante pode cair em instâncias diferentes e ser contado de novo, então **visitantes únicos saem
+No servidor Node único (a VPS) isso não importa. Em deploy com várias instâncias ou funções sem estado, o mesmo visitante pode cair em instâncias diferentes e ser contado de novo, então **visitantes únicos saem
 inflados** (visitas e páginas não), e o teto por IP vale por instância.
 
 ## Rotas
@@ -115,7 +114,7 @@ visita; cada ranking traz até 20 linhas, da mais visitada para a menos):
 
 | Variável | Onde | O que faz |
 | --- | --- | --- |
-| `ANALYTICS_READ_KEY` | servidor do site (`.env`, Render, VPS) | Chave de leitura do relatório. Mín. 32 caracteres. Sem ela, relatório desligado e coleta ativa. Nunca com prefixo `VITE_`. |
+| `ANALYTICS_READ_KEY` | servidor do site (`.env` da VPS) | Chave de leitura do relatório. Mín. 32 caracteres. Sem ela, relatório desligado e coleta ativa. Nunca com prefixo `VITE_`. |
 
 A tabela `site_visit_stats` está nos schemas (`npm run db:migrate`) e também é criada sozinha na primeira coleta
 (`CREATE TABLE IF NOT EXISTS`), então um deploy sem rodar a migração não quebra nada. Na VPS o banco é o mesmo que o site já usa.
