@@ -211,6 +211,19 @@ da própria VPS. O passo a passo completo está em
 > (decisão de 01/12/2026). Os arquivos `render.yaml`, `netlify.toml` e
 > `netlify/` saíram do repositório; o histórico fica no git.
 
+### Esquema do banco ao subir
+
+O servidor (`npm start`) **aplica o schema ao subir** (o mesmo `db.init()` do
+`npm run db:migrate`; tudo `IF NOT EXISTS`, rodar de novo não muda nada). Se a
+migração falhar ou passar de 60 s, o servidor **não morre**: loga o erro e segue
+no ar, e o `/api/health` responde **503** (`BANCO_DESATUALIZADO` ou
+`BANCO_INDISPONIVEL`) até o banco ter todas as tabelas e colunas que o código
+usa (lidas do próprio `server/db/schema.postgres.sql`). A lista exata do que
+falta vai para o log (`docker logs`), não para a resposta pública. Com isso o
+teste de fumaça do `deploy.sh` da VPS reprova uma versão com o banco atrasado e
+volta sozinho para a anterior. `DB_MIGRATE_ON_START=false` desliga a migração
+ao subir (aí rode `npm run db:migrate` à mão a cada versão nova).
+
 ### Administração: agora é no Panel
 
 Com `SITE_ADMIN_ENABLED` ausente ou `false` (padrão), o `/admin` do site está
