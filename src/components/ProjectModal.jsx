@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import MockupTag from './MockupTag.jsx';
 import ThemedShot from './ThemedShot.jsx';
+import PhoneShowcase from './PhoneShowcase.jsx';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
 import {
   createWhatsAppLink,
@@ -67,10 +68,16 @@ export default function ProjectModal({ project, onClose }) {
         </header>
 
         <div className="modal__body">
-          <figure className="modal__media">
-            <ThemedShot base={project.image} alt={project.imageAlt} />
-            {project.isMockup ? <MockupTag /> : null}
-          </figure>
+          {project.showcase ? (
+            <div className="modal__media--show">
+              <PhoneShowcase tour={project.showcase.tour} splash={project.showcase.splash} compact />
+            </div>
+          ) : (
+            <figure className="modal__media">
+              <ThemedShot base={project.image} alt={project.imageAlt} />
+              {project.isMockup ? <MockupTag /> : null}
+            </figure>
+          )}
 
           {project.gallery?.length ? (
             <div className="modal__gallery">
@@ -103,6 +110,11 @@ export default function ProjectModal({ project, onClose }) {
                 </li>
               ))}
             </ul>
+            {project.moreFeatures?.length ? (
+              <p className="modal__more">
+                Também tem: {project.moreFeatures.join(', ')}.
+              </p>
+            ) : null}
           </Block>
 
           <Block title="Tecnologias">
@@ -134,6 +146,12 @@ export default function ProjectModal({ project, onClose }) {
               </a>
             ) : null}
 
+            {project.cta ? (
+              <Link className="btn btn--soft btn--sm" to={project.cta.to} onClick={onClose}>
+                {project.cta.label}
+              </Link>
+            ) : null}
+
             {/* Caminho para acompanhar um projeto assim de dentro do painel. */}
             <Link
               className="btn btn--soft btn--sm"
@@ -147,7 +165,8 @@ export default function ProjectModal({ project, onClose }) {
             <a
               className="btn btn--primary btn--sm"
               href={createWhatsAppLink(
-                `${WHATSAPP_MESSAGES.projectPrefix} "${project.title}".`
+                project.whatsappMessage ??
+                  `${WHATSAPP_MESSAGES.projectPrefix} "${project.title}".`
               )}
               onClick={() =>
                 track(EVENTS.WHATSAPP_CLICKED, {
@@ -158,7 +177,7 @@ export default function ProjectModal({ project, onClose }) {
               {...whatsappLinkProps}
             >
               <Icon name="whatsapp" size={15} />
-              Quero algo assim
+              {project.whatsappMessage ? 'Falar no WhatsApp' : 'Quero algo assim'}
             </a>
           </div>
         </footer>
