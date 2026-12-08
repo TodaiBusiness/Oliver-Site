@@ -9,9 +9,140 @@
    Campos: id, title, tagline, category, status, technologies, image, imageAlt,
    featured, gallery, problem, solution, features, link.
    `link: null` esconde o botão "Abrir projeto" em vez de gerar link morto.
+
+   Opcionais: `showcase` troca a imagem pelo celular em 3D com o tour das
+   telas (ver PhoneShowcase); `perks` são as vantagens listadas no destaque;
+   `moreFeatures` aparece no detalhe como "Também tem"; `cta` é um botão
+   interno extra; `whatsappMessage` substitui a mensagem padrão.
    ========================================================================= */
 
 export const projects = [
+  {
+    id: 'celular',
+    title: 'TODAI no celular',
+    tagline: 'O mesmo PDV TODAI, no seu bolso.',
+    category: 'App',
+    status: 'Entregue',
+    technologies: ['React', 'PWA', 'Offline', 'NFC-e'],
+    image: '/celular/mesas',
+    imageAlt: 'App TODAI no celular com o mapa de mesas do salão.',
+    featured: true,
+    gallery: [],
+    showcase: {
+      splash: '/celular/abertura',
+      desktop: {
+        shot: '/celular/pdv-cozinha',
+        splash: '/celular/pdv-abertura',
+        syncStep: 'comanda',
+        ticket: {
+          title: 'Mesa 12',
+          subtitle: 'Comanda 12 · Ana, pelo celular',
+          item: '1× Hambúrguer da casa',
+          note: 'Ao ponto, + Bacon extra, sem Cebola',
+        },
+      },
+      tour: [
+        {
+          id: 'mesas',
+          shot: '/celular/mesas',
+          group: 'Mesas e comandas',
+          label: 'Mesas',
+          caption: 'O mapa mostra o que está na cozinha, o que está pronto e quem espera há mais tempo.',
+          tap: [50, 53],
+        },
+        {
+          id: 'comanda',
+          shot: '/celular/comanda',
+          group: 'Mesas e comandas',
+          label: 'Comanda',
+          caption: 'Adicionais e observações. Ao enviar, o pedido aparece na Cozinha do PDV.',
+          tap: [66, 95.5],
+        },
+        {
+          id: 'pix',
+          shot: '/celular/pix',
+          group: 'Pix e cartão',
+          label: 'Pagamento',
+          caption: 'Pix com QR Code, cartão ou dinheiro com troco, cobrado ali mesmo.',
+          tap: [50, 95.5],
+        },
+        {
+          id: 'nfce',
+          shot: '/celular/nfce',
+          group: 'NFC-e',
+          label: 'NFC-e',
+          caption: 'Nota autorizada na hora, com DANFE para compartilhar ou imprimir.',
+          tap: null,
+        },
+        {
+          id: 'delivery',
+          shot: '/celular/delivery',
+          group: 'Delivery',
+          label: 'Delivery',
+          caption: 'Pedidos do iFood, da 99Food e do WhatsApp chegam no mesmo lugar.',
+          tap: [82, 48],
+        },
+        {
+          id: 'painel',
+          shot: '/celular/painel',
+          group: 'Painel ao vivo',
+          label: 'Painel',
+          caption: 'Faturamento do dia, caixas abertos e o que pede atenção.',
+          tap: null,
+        },
+        {
+          id: 'estoque',
+          shot: '/celular/estoque',
+          group: 'Estoque',
+          label: 'Estoque',
+          caption: 'Busca por nome ou código de barras, com alerta de estoque baixo.',
+          tap: null,
+        },
+        {
+          id: 'ponto',
+          shot: '/celular/ponto',
+          group: 'Ponto',
+          label: 'Meu ponto',
+          caption: 'Cada pessoa registra entrada, intervalo e saída no próprio celular.',
+          tap: [50, 28.5],
+        },
+      ],
+    },
+    perks: [
+      'Incluso no seu plano',
+      'Celular e tablet, Android e iPhone',
+      'Instala pelo navegador, sem loja de apps',
+      'Comandas continuam sem internet',
+      'Acesso também fora da loja',
+    ],
+    problem:
+      'O PDV ficava preso ao balcão: o garçom anotava no papel, o pedido era digitado de novo no caixa e o dono só via o faturamento quando chegava na loja.',
+    solution:
+      'Um app que instala pelo navegador no celular ou tablet de cada pessoa e trabalha junto com o PDV da loja. Garçom, caixa, cozinha e gestão usam os mesmos cadastros, cada um com o próprio PIN e as permissões do seu perfil.',
+    features: [
+      'Mesas e comandas com envio à cozinha',
+      'Caixa no celular: Pix, cartão e dinheiro com troco',
+      'NFC-e com DANFE para compartilhar ou imprimir',
+      'Cozinha no tablet ou no computador, com alerta de atraso',
+      'Delivery do iFood, da 99Food e do WhatsApp',
+      'Painel de faturamento ao vivo',
+      'Estoque com leitor de código pela câmera',
+      'Ponto e equipe pelo celular',
+    ],
+    moreFeatures: [
+      'agenda de atendimentos',
+      'senhas de retirada',
+      'contas a pagar e fiado',
+      'comissões',
+      'pedidos de compra e entrada de NF-e',
+      'fichas técnicas',
+      'impressora térmica Bluetooth',
+      'tema claro e escuro',
+    ],
+    cta: { label: 'Testar o PDV', to: '/sistema/pdv' },
+    whatsappMessage: 'Olá! Vi o site da TODAI e quero conhecer o PDV TODAI no celular.',
+    link: null,
+  },
   {
     id: 'erp',
     title: 'Sistema de Gestão Empresarial',
@@ -22,7 +153,7 @@ export const projects = [
     image: '/sistema/painel',
     imageAlt:
       'Painel do TODAI com os filtros do período e a tabela de caixas abertos, com vendas e total por forma de pagamento.',
-    featured: true,
+    featured: false,
     gallery: ['/sistema/comandas', '/sistema/caixa', '/sistema/estoque'],
     problem:
       'Venda, estoque e comandas viviam em fluxos separados, obrigando a repetir a mesma informação em mais de um lugar e dificultando enxergar a operação como um todo.',

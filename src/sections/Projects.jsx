@@ -3,6 +3,8 @@ import Icon from '../components/Icon.jsx';
 import ProjectModal from '../components/ProjectModal.jsx';
 import MockupTag from '../components/MockupTag.jsx';
 import ThemedShot from '../components/ThemedShot.jsx';
+import PhoneShowcase from '../components/PhoneShowcase.jsx';
+import { Link } from 'react-router-dom';
 import { projects as staticProjects } from '../data/projects.js';
 import { api } from '../api/client.js';
 import { pickProjects } from '../utils/publicProjects.js';
@@ -54,18 +56,28 @@ export default function Projects() {
       <div className="container">
         {/* ---------- Projeto em destaque ---------- */}
         <div className="featured">
-          <button
-            type="button"
-            className="featured__media"
-            onClick={() => open(featuredProject)}
-            aria-label={`Ver detalhes de ${featuredProject.title}`}
-          >
-            <ThemedShot base={featuredProject.image} alt={featuredProject.imageAlt} />
-            {featuredProject.isMockup ? <MockupTag /> : null}
-            <span className="featured__zoom" aria-hidden="true">
-              <Icon name="arrowUpRight" size={18} />
-            </span>
-          </button>
+          {featuredProject.showcase ? (
+            <div className="featured__media featured__media--show">
+              <PhoneShowcase
+                tour={featuredProject.showcase.tour}
+                desktop={featuredProject.showcase.desktop}
+                splash={featuredProject.showcase.splash}
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="featured__media"
+              onClick={() => open(featuredProject)}
+              aria-label={`Ver detalhes de ${featuredProject.title}`}
+            >
+              <ThemedShot base={featuredProject.image} alt={featuredProject.imageAlt} />
+              {featuredProject.isMockup ? <MockupTag /> : null}
+              <span className="featured__zoom" aria-hidden="true">
+                <Icon name="arrowUpRight" size={18} />
+              </span>
+            </button>
+          )}
 
           <div className="featured__body">
             <span className="featured__flag">
@@ -75,6 +87,17 @@ export default function Projects() {
 
             <h3 className="featured__title">{featuredProject.title}</h3>
             <p className="featured__tagline">{featuredProject.tagline}</p>
+
+            {featuredProject.perks?.length ? (
+              <ul className="featured__perks">
+                {featuredProject.perks.map((perk) => (
+                  <li key={perk}>
+                    <Icon name="check" size={16} />
+                    {perk}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
 
             <ul className="featured__tech">
               {featuredProject.technologies.map((tech) => (
@@ -90,6 +113,12 @@ export default function Projects() {
               >
                 Ver projeto
               </button>
+
+              {featuredProject.cta ? (
+                <Link className="btn btn--ghost btn--sm" to={featuredProject.cta.to}>
+                  {featuredProject.cta.label}
+                </Link>
+              ) : null}
 
               <span className="featured__status">
                 <span className="featured__status-dot" aria-hidden="true" />
