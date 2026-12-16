@@ -24,13 +24,13 @@ export const SERVICES_NAV = [
   },
 ];
 
-/** Links principais do menu. `services: true` abre o submenu de serviços. */
+/** Links principais do menu. `services: true` abre o submenu de serviços;
+    `hash: true` é uma âncora da home (fica fora do destaque de página ativa). */
 export const MAIN_NAV = [
-  { label: 'Início', to: '/', end: true },
   { label: 'Sistema', to: '/sistema' },
-  { label: 'Serviços', to: '/servicos', services: true },
+  { label: 'App Todai Equipe', to: '/#app-equipe', hash: true },
+  { label: 'Sob medida', to: '/servicos', services: true },
   { label: 'Projetos', to: '/projetos' },
-  { label: 'Como funciona', to: '/como-funciona' },
   { label: 'Preços', to: '/precos' },
 ];
 
@@ -49,7 +49,7 @@ export const FOOTER_GROUPS = [
     ],
   },
   {
-    title: 'Serviços',
+    title: 'Sob medida',
     links: [
       { label: 'Comparar os três', to: '/servicos' },
       ...SERVICES_NAV.map(({ label, to }) => ({ label, to })),

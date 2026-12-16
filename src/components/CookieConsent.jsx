@@ -12,11 +12,13 @@ import {
 } from '../utils/consent.js';
 
 /**
- * Faixa de consentimento de cookies e painel de preferências.
- * A faixa fica no topo da página, fora do caminho do conteúdo, enquanto não há escolha válida (primeiro acesso ou política
- * nova) e não prende o foco nem cobre o site: a pessoa pode ignorá-la e
- * navegar, e nada de estatística é enviado até ela decidir. As três ações
- * têm o mesmo peso. O painel abre também pelo link do rodapé.
+ * Aviso de consentimento de cookies e painel de preferências.
+ * O aviso é um cartão pequeno fixo no canto inferior, enquanto não há escolha
+ * válida (primeiro acesso ou política nova). Não empurra a página nem prende o
+ * foco: a pessoa pode ignorá-lo e navegar, e nada de estatística é enviado até
+ * ela decidir. Vem antes do menu no HTML, para quem usa teclado ou leitor de
+ * tela encontrá-lo logo. As três ações têm o mesmo peso. O painel abre também
+ * pelo link do rodapé.
  */
 export default function CookieConsent() {
   const { consent, panelOpen } = useConsent();
@@ -33,7 +35,7 @@ function Banner() {
 
   return (
     <section className="consent" aria-labelledby={titleId}>
-     <div className="container consent__inner">
+     <div className="consent__inner">
       <div className="consent__copy">
       <h2 className="consent__title" id={titleId}>
         Você decide sobre os cookies

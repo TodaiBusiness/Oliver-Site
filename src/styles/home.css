@@ -1,0 +1,753 @@
+/* =========================================================
+   Home: abertura com dois caminhos, grade do sistema (bento),
+   preço e sob medida. Tudo com os tokens de tokens.css, para
+   funcionar nos temas claro e escuro.
+   ========================================================= */
+
+/* ---------- Abertura ---------- */
+/* Texto e visual com o mesmo peso. O seletor composto vence as regras antigas
+   de .hero__inner e .hero__title em sections.css e pages.css. */
+.hero .hero__inner {
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+}
+
+.hero .hero__title {
+  max-width: 17ch;
+  font-size: clamp(2.2rem, 4.3vw, 3.3rem);
+  line-height: 1.06;
+}
+
+.hero .hero__whats {
+  min-height: 2.75rem;
+}
+
+.hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-300);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  animation: hero-fade 600ms var(--ease) 120ms both;
+}
+
+.hero__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.hero__accent {
+  color: var(--accent-400);
+}
+
+.hero__paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  flex-basis: 100%;
+}
+
+.hero-path {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+}
+
+.hero-path--store {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, var(--bg-elev), var(--accent-soft));
+}
+
+.hero-path:hover {
+  border-color: var(--accent-500);
+  box-shadow: 0 14px 30px -18px var(--accent-glow);
+  transform: translateY(-2px);
+}
+
+.hero-path:hover .btn__icon {
+  transform: translateX(3px);
+}
+
+.hero-path__kicker {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hero-path__title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.hero-path__text {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.hero-path__text strong {
+  color: var(--white);
+  font-weight: 650;
+}
+
+.hero-path__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  font-weight: 600;
+  color: var(--accent-400);
+}
+
+/* Visual: o PDV no computador e o celular do app Todai Equipe por cima. */
+.hero__visual {
+  position: relative;
+  padding: 0 clamp(2.25rem, 5vw, 3.75rem) 2rem 0;
+}
+
+/* Mais específico que .tour__frame (sistema.css vem depois e trocaria a animação). */
+.hero__visual .hero__screen {
+  animation: frame-open 1100ms var(--ease) 200ms both;
+}
+
+.hero__phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30%;
+  overflow: hidden;
+  border: 6px solid #0b1220;
+  border-radius: 26px;
+  background: #0b1220;
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    0 24px 48px -18px rgba(10, 18, 34, 0.55);
+  animation: phone-in 700ms var(--ease) 650ms both;
+}
+
+.hero__phone img,
+.bento__phone img,
+.bento__shot img {
+  width: 100%;
+  height: auto;
+  vertical-align: top;
+}
+
+.hero__chip {
+  position: absolute;
+  left: -0.75rem;
+  bottom: 3.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--white);
+  animation: phone-in 600ms var(--ease) 1100ms both;
+}
+
+@keyframes phone-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* ---------- Grade do sistema (bento) ---------- */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.bento__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1.35rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+}
+
+.bento__card--2 {
+  grid-column: span 2;
+}
+
+.bento__card--3 {
+  grid-column: span 3;
+}
+
+.bento__card--4 {
+  grid-column: span 4;
+}
+
+.bento__title {
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.bento__facts {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.bento__facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.bento__facts svg {
+  flex: none;
+  margin-top: 0.22rem;
+  color: var(--accent-400);
+}
+
+.bento__shot {
+  margin-top: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+/* App Todai Equipe: azul escuro nos dois temas, texto claro. */
+.bento__card--app {
+  flex-direction: row;
+  align-items: center;
+  gap: 1.25rem;
+  border: 0;
+  background-color: #132f73;
+  background-image: linear-gradient(160deg, #0f1d3d, #1d4ed8);
+  color: #dbe6ff;
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+
+.bento__app-copy {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.bento__card--app .bento__title {
+  color: #ffffff;
+}
+
+.bento__card--app .bento__facts {
+  color: #dbe6ff;
+}
+
+.bento__card--app .bento__facts svg {
+  color: #93c5fd;
+}
+
+.bento__tag {
+  width: fit-content;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.bento__app-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.45);
+  text-underline-offset: 0.25em;
+}
+
+.bento__app-link:hover .btn__icon {
+  transform: translateX(3px);
+}
+
+.bento__app-link:focus-visible {
+  outline-color: #ffffff;
+}
+
+.bento__phones {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.bento__phone {
+  width: 118px;
+  overflow: hidden;
+  border: 5px solid #050a16;
+  border-radius: 18px;
+  background: #050a16;
+}
+
+.bento__phone:first-child {
+  width: 104px;
+}
+
+.bento__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1.25rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.bento__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bento__chips li {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+.bento__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  color: var(--accent-400);
+}
+
+.bento__all:hover .btn__icon {
+  transform: translateX(3px);
+}
+
+/* ---------- Preço ---------- */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.plan__card {
+  padding: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-elev);
+}
+
+.plan__card--main {
+  border-color: var(--accent-line);
+  background: linear-gradient(180deg, var(--accent-soft), rgba(var(--ink), 0.015));
+}
+
+.plan__side {
+  display: grid;
+  gap: 1rem;
+}
+
+.plan__price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.4rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+}
+
+.plan__price strong {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 4vw, 3rem);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--white);
+}
+
+.plan__from {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+}
+
+.plan__note {
+  margin-top: 0.45rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.plan__card .pricing__rows {
+  margin: 1.1rem 0 0;
+}
+
+.plan__card .pricing__row strong {
+  font-size: 1.2rem;
+}
+
+.plan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+
+.plan__actions .btn--sm {
+  min-height: 2.75rem;
+}
+
+.plan__card .buy__legal a {
+  color: var(--accent-400);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.plan__title {
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.plan__text {
+  margin-top: 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.plan__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.addons {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: 1rem 2rem;
+  align-items: start;
+  margin-top: 1rem;
+  padding: 1.4rem 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-elev);
+}
+
+.addons__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.addons__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.addons__name {
+  font-weight: 650;
+  color: var(--white);
+}
+
+.addons__item .plan__text {
+  margin-top: 0.25rem;
+}
+
+.addons__price {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-align: right;
+}
+
+.addons__price strong {
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--white);
+  white-space: nowrap;
+}
+
+/* ---------- Sob medida ---------- */
+.custom__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.custom__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+  padding: 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+  transition: border-color var(--t-fast), transform var(--t-fast);
+}
+
+.custom__card:hover {
+  border-color: var(--accent-line);
+  transform: translateY(-2px);
+}
+
+.custom__card:hover .btn__icon {
+  transform: translateX(3px);
+}
+
+.custom__name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.custom__text {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.custom__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent-400);
+}
+
+.custom__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.custom__steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 2.25rem 0 0.9rem;
+}
+
+.custom__steps-head .inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: var(--fs-sm);
+}
+
+.custom__steps-title {
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.custom__steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.custom__steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.custom__steps strong {
+  color: var(--white);
+  font-weight: 650;
+}
+
+.custom__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-300);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 1000px) {
+  .hero .hero__inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero__chip {
+    left: 0.5rem;
+  }
+
+  .bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bento__card--3 {
+    grid-column: span 1;
+  }
+
+  .bento__card--2,
+  .bento__card--4 {
+    grid-column: span 2;
+  }
+
+  .custom__steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .plan,
+  .addons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .custom__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .hero__paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero__visual {
+    padding-right: 2rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .hero__chip {
+    left: 0;
+    bottom: 0;
+    font-size: 0.8rem;
+  }
+
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bento__card--2,
+  .bento__card--3,
+  .bento__card--4 {
+    grid-column: auto;
+  }
+
+  .bento__card--app {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bento__phones {
+    justify-content: center;
+  }
+
+  .addons__list,
+  .custom__steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan__actions .btn,
+  .custom__actions .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .addons__item {
+    flex-direction: column;
+  }
+
+  .addons__price {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__eyebrow,
+  .hero__phone,
+  .hero__chip,
+  .hero__visual .hero__screen {
+    animation: none;
+    clip-path: none;
+  }
+}
