@@ -55,7 +55,7 @@ test('API fora, com erro, resposta estranha ou desligada: estimativa local, nunc
       const r = await get(app, { devices: '2', billingDay: '20' });
       assert.equal(r.status, 200);
       assert.deepEqual(r.body, {
-        estimated: true, amount: 150, firstChargeAmount: 150,
+        estimated: true, amount: 180, firstChargeAmount: 180,
         firstChargeDate: '2026-11-20', nextDueDate: '2026-12-20', billingDay: 20,
       });
     }

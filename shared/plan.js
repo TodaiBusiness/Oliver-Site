@@ -11,12 +11,13 @@
 export const PLAN = Object.freeze({
   name: 'TODAI',
   /** Mensalidade com o computador incluído. */
-  basePrice: 130,
-  /** Instalação, paga uma vez. Só informativo no site: não entra na cobrança online. */
+  basePrice: 150,
+  /** Instalação a partir deste valor, paga uma vez; varia com o número de
+      computadores. Só informativo no site: não entra na cobrança online. */
   installPrice: 550,
   includedDevices: 1,
   /** Por computador a mais. */
-  extraDevicePrice: 20,
+  extraDevicePrice: 30,
   /** Teto do formulário de compra; acima disso é negociação pelo WhatsApp. */
   maxDevices: 20,
 });

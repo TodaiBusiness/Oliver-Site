@@ -15,7 +15,7 @@ export default function Terms() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Termos de uso do {PLAN.name}</h1>
-        <p className="legal__updated">Versão de 19/10/2026</p>
+        <p className="legal__updated">Versão de 16/12/2026</p>
 
         <h2>1. Quem oferece o serviço</h2>
         <p>
@@ -35,7 +35,10 @@ export default function Terms() {
 
         <h2>3. Preço e computadores</h2>
         <ul>
-          <li>Instalação de {formatBRL(PLAN.installPrice)}, paga uma vez.</li>
+          <li>
+            Instalação a partir de {formatBRL(PLAN.installPrice)}, paga uma vez. O valor varia com o número de
+            computadores e é combinado antes da instalação.
+          </li>
           <li>
             Mensalidade a partir de {formatBRL(PLAN.basePrice)} com {PLAN.includedDevices} computador incluído. O valor
             final depende das funcionalidades contratadas.

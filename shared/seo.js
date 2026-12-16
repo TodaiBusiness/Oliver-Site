@@ -9,7 +9,7 @@
 import { PLAN } from './plan.js';
 
 const COMPANY = 'TODAI';
-const PRICE = `instalação de R$ ${PLAN.installPrice} e mensalidade a partir de R$ ${PLAN.basePrice}`;
+const PRICE = `instalação a partir de R$ ${PLAN.installPrice} e mensalidade a partir de R$ ${PLAN.basePrice}`;
 
 /** Rotas públicas: aparecem no Google. */
 const PUBLIC = {
@@ -31,7 +31,7 @@ const PUBLIC = {
   },
   '/precos': {
     title: `Preços | ${PLAN.name} e serviços sob orçamento | ${COMPANY}`,
-    description: `${PRICE} no ${PLAN.name}. Landing pages, sites e sistemas sob medida saem em proposta, sem compromisso.`,
+    description: `${PLAN.name}: ${PRICE}. Landing pages, sites e sistemas sob medida saem em proposta, sem compromisso.`,
   },
   '/servicos': {
     title: `Serviços: landing page, site ou sistema | ${COMPANY}`,
