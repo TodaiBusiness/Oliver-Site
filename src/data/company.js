@@ -52,6 +52,8 @@ export const WHATSAPP_MESSAGES = {
   default: `Olá! Vi o site da ${COMPANY_NAME} e gostaria de conhecer melhor os projetos e soluções de software.`,
   project: `Olá! Vi o site da ${COMPANY_NAME} e gostaria de conversar sobre um projeto de software.`,
   quote: `Olá! Vi o site da ${COMPANY_NAME} e gostaria de um orçamento do TODAI para a minha loja.`,
+  demo: `Olá! Vi o site da ${COMPANY_NAME} e quero agendar uma conversa para conhecer o sistema TODAI.`,
+  pack: `Olá! Vi o site da ${COMPANY_NAME} e quero um orçamento de pacote do TODAI para vários computadores ou lojas.`,
   contact: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de entrar em contato.`,
   floating: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de conhecer os serviços.`,
   clientArea: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de solicitar acesso à área do cliente.`,

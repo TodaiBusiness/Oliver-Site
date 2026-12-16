@@ -5,6 +5,8 @@ import Pricing from '../sections/Pricing.jsx';
 import FinalCta from '../sections/FinalCta.jsx';
 import Faq from '../components/Faq.jsx';
 import { SERVICES } from '../data/services.js';
+import { PLAN } from '../../shared/plan.js';
+import { reais } from '../utils/money.js';
 
 const FAQ = [
   {
@@ -17,7 +19,7 @@ const FAQ = [
   },
   {
     q: 'O TODAI também é sob orçamento?',
-    a: 'O sistema tem preço fixo de instalação e mensalidade a partir de um valor. O total da mensalidade muda conforme os computadores da loja, e dá para ver na hora da compra.',
+    a: `Não. A mensalidade parte de ${reais(PLAN.basePrice)} com ${PLAN.includedDevices} computador, mais ${reais(PLAN.extraDevicePrice)} por computador a mais, e dá para ver o total na hora da compra. A instalação parte de ${reais(PLAN.installPrice)} e varia com o número de computadores; para pacotes grandes fazemos preço especial.`,
   },
 ];
 

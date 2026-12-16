@@ -155,10 +155,6 @@
   }
 }
 
-.hero__visual {
-  animation: frame-open 1100ms var(--ease) 200ms both;
-}
-
 @keyframes frame-open {
   from {
     clip-path: inset(0 100% 0 0 round var(--r-lg));
@@ -167,75 +163,6 @@
   to {
     clip-path: inset(0 0 0 0 round var(--r-lg));
   }
-}
-
-/* ---------- Índice de serviços (home) ---------- */
-.svc-index {
-  border-top: 1px solid var(--border);
-}
-
-.svc-index__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 1.5rem 0.25rem;
-  border-bottom: 1px solid var(--border);
-  transition: padding-left var(--t-mid), background-color var(--t-mid);
-}
-
-.svc-index__row:hover {
-  padding-left: 1rem;
-  background: linear-gradient(90deg, var(--accent-soft), transparent 70%);
-}
-
-.svc-index__name {
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.6vw, 1.85rem);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  color: var(--white);
-}
-
-.svc-index__text {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  max-width: 34rem;
-}
-
-.svc-index__go {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--accent-300);
-  white-space: nowrap;
-}
-
-.svc-index__arrow {
-  transition: transform var(--t-mid);
-}
-
-.svc-index__row:hover .svc-index__arrow {
-  transform: translateX(5px);
-}
-
-/* ---------- Chamada do sistema (home) ---------- */
-.teaser {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: clamp(1.75rem, 5vw, 4rem);
-  align-items: center;
-}
-
-.teaser__price {
-  margin-top: 1rem;
-  color: var(--text);
-}
-
-.teaser__price strong {
-  color: var(--white);
 }
 
 /* ---------- Faixa de convite ---------- */
@@ -725,23 +652,12 @@
 /* ---------- Responsivo ---------- */
 @media (max-width: 900px) {
   .split,
-  .split--wide,
-  .teaser {
+  .split--wide {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .verdict {
     position: static;
-  }
-
-  .svc-index__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.5rem 1rem;
-  }
-
-  .svc-index__text {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 
   .quote-list__item,
@@ -764,12 +680,6 @@
   .delivery__part {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.15rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero__visual {
-    clip-path: none;
   }
 }
 

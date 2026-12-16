@@ -124,6 +124,25 @@ export const MORE_MODULES = [
   },
 ];
 
+/* Adicionais que a loja contrata além da mensalidade, em reais por mês.
+   `from: true` mostra "a partir de". Valores informativos: não entram na
+   cobrança online. */
+export const ADDONS = [
+  {
+    id: 'pedidos',
+    name: 'Página de pedidos',
+    price: 49.9,
+    text: 'O cliente faz o pedido pelo site da loja e ele chega direto no PDV.',
+  },
+  {
+    id: 'ia',
+    name: 'IA no WhatsApp',
+    price: 100,
+    from: true,
+    text: 'Atende e manda mensagens para os seus clientes pelo WhatsApp.',
+  },
+];
+
 export const STEPS = [
   { title: 'Compre pelo site', text: 'Preencha os dados da empresa e pague pelo Mercado Pago.' },
   { title: 'Receba por e-mail', text: 'Em poucos minutos chegam o código de ativação e o link do instalador.' },

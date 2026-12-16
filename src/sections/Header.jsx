@@ -163,6 +163,12 @@ export default function Header() {
             {MAIN_NAV.map((item) =>
               item.services ? (
                 <ServicesMenu key={item.to} item={item} />
+              ) : item.hash ? (
+                <li key={item.to}>
+                  <Link className="header__link" to={item.to}>
+                    {item.label}
+                  </Link>
+                </li>
               ) : (
                 <li key={item.to}>
                   <NavLink className={navClass} to={item.to} end={item.end}>
@@ -228,6 +234,10 @@ export default function Header() {
                       ))}
                     </ul>
                   </>
+                ) : item.hash ? (
+                  <Link className="mobile-menu__link" to={item.to} onClick={close}>
+                    <span>{item.label}</span>
+                  </Link>
                 ) : (
                   <NavLink
                     className={({ isActive }) => `mobile-menu__link${isActive ? ' is-active' : ''}`}

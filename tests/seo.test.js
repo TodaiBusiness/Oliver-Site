@@ -16,8 +16,8 @@ test('cada rota pública tem título próprio e vende o produto', () => {
   const titles = ROTAS_PUBLICAS.map((path) => seoFor(path).title);
   assert.equal(new Set(titles).size, titles.length);
   assert.match(seoFor('/').title, /TODAI/);
-  assert.match(seoFor('/sistema').description, /mensalidade a partir de R\$ 130/);
-  assert.match(seoFor('/comprar').description, /mensalidade a partir de R\$ 130/);
+  assert.match(seoFor('/sistema').description, /mensalidade a partir de R\$ 150/);
+  assert.match(seoFor('/comprar').description, /mensalidade a partir de R\$ 150/);
   assert.equal(seoFor('/comprar/').title, seoFor('/comprar').title);
   for (const path of ROTAS_PUBLICAS) assert.equal(seoFor(path).noindex, false);
 });
