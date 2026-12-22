@@ -224,6 +224,7 @@ responde 410. As conversas com clientes são respondidas pelo Panel por
 ### Conferir no ar
 
 - `https://todaibusiness.com/api/health` → deve responder `{"ok":true}`
+  (com o banco fora do ar ou atrás do código responde **503**, e o deploy volta para a versão anterior; o que falta aparece no log)
 - `/login` → entrar com uma conta de cliente
 
 `VITE_SITE_URL` é lido no build da imagem e carimba canonical e Open Graph.
