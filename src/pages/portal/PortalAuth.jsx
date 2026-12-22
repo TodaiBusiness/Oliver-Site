@@ -63,7 +63,8 @@ function ErrorSummary({ error, summary }) {
 
 /* --------------------------------------------------------------- entrar */
 export function PortalLogin() {
-  const { signIn, signedIn, path, flash, clearFlash, aceitaConvidado } = usePortal();
+  const { loja, signIn, signedIn, path, flash, clearFlash, aceitaConvidado } = usePortal();
+  const soAgenda = Boolean(loja.data?.temAgenda) && !loja.data?.aceitaPedidos;
   const location = useLocation();
   const navigate = useNavigate();
   /* "Continuar conectado" vem marcado: no mesmo aparelho a pessoa não precisa entrar de novo (até sair). */
@@ -93,7 +94,7 @@ export function PortalLogin() {
       <PageTitle sub="Use o e-mail e a senha do seu cadastro nesta loja.">Entrar</PageTitle>
       {location.state?.registered ? (
         <Notice tone="ok" title="Cadastro recebido">
-          Agora é só entrar. A loja analisa o cadastro e, enquanto isso, você já pode pedir com preços de varejo.
+          {soAgenda ? 'Agora é só entrar para agendar.' : 'Agora é só entrar. A loja analisa o cadastro e, enquanto isso, você já pode pedir com preços de varejo.'}
         </Notice>
       ) : null}
       {location.state?.reset ? (
@@ -144,15 +145,15 @@ export function PortalLogin() {
       </p>
       <p className="p-center-text p-muted">
         Ainda não tem conta?{' '}
-        <Link className="p-link" to={path('cadastro')}>
+        <Link className="p-link" to={path('cadastro')} state={{ from: location.state?.from }}>
           Criar conta
         </Link>
       </p>
       {aceitaConvidado ? (
         <p className="p-center-text p-muted">
           Prefere não criar conta?{' '}
-          <Link className="p-link" to={path()}>
-            Peça sem cadastro
+          <Link className="p-link" to={path(soAgenda ? 'agendar' : '')}>
+            {soAgenda ? 'Agende sem cadastro' : 'Peça sem cadastro'}
           </Link>
         </p>
       ) : null}
@@ -185,13 +186,14 @@ const ID_DO_CAMPO = {
 export function PortalRegister() {
   const { api, signedIn, path } = usePortal();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState(VAZIO);
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
   const [sending, setSending] = useState(false);
   const errors = useFormErrors();
   const revenda = form.type === 'revenda';
 
-  if (signedIn) return <Navigate to={path()} replace />;
+  if (signedIn) return <Navigate to={location.state?.from ?? path()} replace />;
 
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
   const err = (field) => errors.fields[field];
@@ -212,7 +214,7 @@ export function PortalRegister() {
     setSending(true);
     try {
       await api.register(corpoCadastro(form, endereco));
-      navigate(path('entrar'), { state: { registered: true, email: form.email.trim() }, replace: true });
+      navigate(path('entrar'), { state: { registered: true, email: form.email.trim(), from: location.state?.from }, replace: true });
     } catch (e) {
       errors.fail(e);
     } finally {

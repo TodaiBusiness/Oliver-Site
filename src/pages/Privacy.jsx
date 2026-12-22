@@ -69,7 +69,7 @@ export default function Privacy() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Política de privacidade</h1>
-        <p className="legal__updated">Versão de 18/11/2026</p>
+        <p className="legal__updated">Versão de 22/12/2026</p>
         <p className="legal__note">
           Texto a ser revisado por profissional jurídico. Ele descreve o que o site e o sistema
           fazem hoje.
@@ -183,8 +183,14 @@ export default function Privacy() {
             visitas do site.
           </li>
           <li>
-            <strong>E-mails:</strong> enviamos avisos do pedido e do cadastro
-            e, se você pedir, o link para criar nova senha, em nome da loja.
+            <strong>Pedir ou agendar sem cadastro:</strong> se a loja permitir,
+            pedimos só nome e telefone. Ao agendar, o e-mail é opcional: serve
+            para os avisos daquele horário e é apagado depois do atendimento.
+          </li>
+          <li>
+            <strong>E-mails:</strong> enviamos avisos do pedido, do agendamento
+            (com um lembrete um dia antes) e do cadastro e, se você pedir, o
+            link para criar nova senha, em nome da loja.
           </li>
           <li>
             <strong>Seus direitos:</strong> para corrigir ou apagar o cadastro,

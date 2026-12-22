@@ -212,6 +212,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       mensagemAviso: null,
       horarios: ['Ter a sáb: 9h às 19h'],
       logo: null,
+      aceitaSemCadastro: true, // agenda sem conta; a petshop-demo continua pedindo cadastro
+      whatsapp: '11988880000', // opcional: a API de verdade ainda não manda
       agenda: AGENDA_BARBEARIA,
     },
     'petshop-demo': {
@@ -300,7 +302,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
 
   /* ---------------------------------------------------------- agenda */
 
-  const ATIVOS = new Set(['solicitado', 'confirmado']);
+  const ATIVOS = new Set(['solicitado', 'confirmado', 'remarcado']); // os três seguram o horário, como na API
 
   function duracaoDe(agenda, ids, porte) {
     let dur = 0;
@@ -346,10 +348,10 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     );
     if (profissionalId && !pros.length) return { erro: problem(400, 'invalid_professional', 'Profissional inválido.') };
     const mapa = new Map();
-    let temExpediente = false;
+    const dia0 = brMs(data, '00:00');
+    const foraDoPrazo = dia0 > agora + r.antecedenciaMaxDias * 86400000 ? 'antecedencia_maxima' : dia0 + 86400000 <= agora + r.antecedenciaMinMin * 60000 ? 'antecedencia_minima' : null;
     for (const p of pros) {
       for (const faixa of p.horarios[dow] ?? []) {
-        temExpediente = true;
         for (let m = hhmmToMin(faixa.abre); m + calc.dur <= hhmmToMin(faixa.fecha); m += r.slotMin) {
           const ini = brMs(data, minToHhmm(m));
           if (ini < agora + r.antecedenciaMinMin * 60000 || ini > agora + r.antecedenciaMaxDias * 86400000) continue;
@@ -360,7 +362,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       }
     }
     const slots = [...mapa.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-    const motivoVazio = slots.length ? undefined : !temExpediente ? 'sem_expediente' : 'sem_horarios';
+    /* Os mesmos códigos da API: dia fechado e dia lotado chegam iguais (`sem_horarios`). */
+    const motivoVazio = slots.length ? undefined : foraDoPrazo ?? (pros.length ? 'sem_horarios' : 'profissional_nao_atende');
     return { slots, motivoVazio, calc };
   }
 
@@ -536,6 +539,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
         temAgenda: Boolean(loja.agenda),
         ...(loja.entregaModo ? { entregaModo: loja.entregaModo, entregaKm: { base: loja.entregaKm.base, porKm: loja.entregaKm.porKm, maxKm: loja.entregaKm.maxKm } } : {}),
         ...(loja.aceitaSemCadastro !== undefined ? { aceitaSemCadastro: loja.aceitaSemCadastro } : {}),
+        ...(loja.whatsapp ? { whatsapp: loja.whatsapp } : {}),
         ...(loja.formasPagamento ? { formasPagamento: loja.formasPagamento } : {}),
       });
     }

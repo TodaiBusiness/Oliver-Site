@@ -9,6 +9,7 @@
    ========================================================================= */
 
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {
   parseConnectionString,
@@ -53,6 +54,17 @@ test('tabela de chave composta não ganha RETURNING id', () => {
   const sql = `INSERT INTO client_projects (user_id, project_id, created_at)
          VALUES (?, ?, ?)`;
   assert.equal(withReturningId(sql), sql, 'client_projects não tem coluna id');
+});
+
+test('toda tabela do esquema sem coluna id fica de fora do RETURNING id', async () => {
+  /* O SQLite dos testes não passa por aqui: sem esta conferência, uma tabela nova sem id só quebraria em produção. */
+  const sql = await readFile(new URL('../../server/db/schema.postgres.sql', import.meta.url), 'utf8');
+  const tabelas = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([\s\S]*?)\n\)/g)];
+  assert.ok(tabelas.length > 15, `só ${tabelas.length} tabelas lidas`);
+  for (const [, nome, corpo] of tabelas) {
+    const insert = `INSERT INTO ${nome} (x) VALUES (?)`;
+    assert.equal(withReturningId(insert) !== insert, /^\s+id\s/m.test(corpo), nome);
+  }
 });
 
 test('UPDATE e DELETE não são tocados', () => {

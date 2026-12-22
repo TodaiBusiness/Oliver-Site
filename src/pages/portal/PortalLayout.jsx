@@ -76,17 +76,12 @@ function Shell() {
         ...(dados?.fiadoAtivo ? [['fiado', 'Fiado', 'wallet']] : []),
         ['conta', 'Conta', 'user'],
       ]
-    : aceitaConvidado && !soAgenda
-      ? [
-          ['', 'Cardápio', 'store'],
-          ['carrinho', 'Carrinho', 'cart'],
-          ['entrar', 'Entrar', 'user'],
-        ]
-      : [
-          ['', 'Início', 'home'],
-          ['entrar', 'Entrar', 'user'],
-          ['cadastro', 'Criar conta', 'plus'],
-        ];
+    : [
+        ...(aceitaConvidado && !soAgenda ? [['', 'Cardápio', 'store'], ['carrinho', 'Carrinho', 'cart']] : [['', 'Início', 'home']]),
+        ...(dados?.temAgenda ? [['agendar', 'Agendar', 'calendar']] : []),
+        ['entrar', 'Entrar', 'user'],
+        ...(!aceitaConvidado && !soAgenda ? [['cadastro', 'Criar conta', 'plus']] : []),
+      ];
   const naHome = pathname === base || pathname === `${base}/` || pathname === `${base}/catalogo`;
 
   const pronto = loja.status === 'ready';
@@ -149,7 +144,7 @@ function Shell() {
         <p>
           {signedIn ? (
             <>
-              {isGuest ? `Pedindo sem cadastro como ${session.account?.nome}.` : `Você está logado como ${session.account?.nome}.`}{' '}
+              {isGuest ? `${soAgenda ? 'Agendando' : 'Pedindo'} sem cadastro como ${session.account?.nome}.` : `Você está logado como ${session.account?.nome}.`}{' '}
               {isGuest ? null : (
                 <button type="button" className="p-linkbtn" onClick={signOut}>
                   Sair

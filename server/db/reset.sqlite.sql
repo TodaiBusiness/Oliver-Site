@@ -25,6 +25,8 @@
 -- `npm run db:seed-admin`.
 -- ===========================================================================
 
+DROP TABLE IF EXISTS portal_bookings;
+
 DROP TABLE IF EXISTS portal_resets;
 
 DROP TABLE IF EXISTS portal_sessions;
@@ -106,3 +108,5 @@ SELECT * FROM portal_accounts;
 SELECT * FROM portal_sessions;
 
 SELECT * FROM portal_resets;
+
+SELECT * FROM portal_bookings;

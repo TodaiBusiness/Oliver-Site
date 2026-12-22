@@ -25,7 +25,7 @@ export default function PortalApp() {
         <Route path="carrinho" element={<RequireLogin allowGuest><PortalCart /></RequireLogin>} />
         <Route path="pedidos" element={<RequireLogin><PortalOrders /></RequireLogin>} />
         <Route path="pedidos/:id" element={<RequireLogin><PortalOrder /></RequireLogin>} />
-        <Route path="agendar" element={<RequireLogin><PortalBooking /></RequireLogin>} />
+        <Route path="agendar" element={<PortalBooking />} />
         <Route path="agendamentos" element={<RequireLogin><PortalAppointments /></RequireLogin>} />
         <Route path="agendamentos/:id" element={<RequireLogin><PortalAppointment /></RequireLogin>} />
         <Route path="fiado" element={<RequireLogin><PortalFiado /></RequireLogin>} />

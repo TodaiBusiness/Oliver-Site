@@ -194,6 +194,14 @@ export const PORTAL = Object.freeze({
   NOTE_MAX: 500,
   /** Aviso por e-mail dos callbacks da API: não repetir o mesmo evento nesta janela. */
   EVENT_DEDUPE_MS: 10 * 60 * 1000,
+  /** Agendar sem cadastro: horários em aberto por WhatsApp, em cada loja (freia reserva falsa). */
+  GUEST_OPEN_BOOKINGS_MAX: 3,
+  /** Lembrete por e-mail (a hora de cada um sai de shared/agendaLembrete.js). */
+  REMINDER_INTERVAL_MS: 10 * 60 * 1000,
+  /** Envio que falhou volta à fila depois deste tempo, até o teto de tentativas. */
+  REMINDER_RETRY_MS: 30 * 60 * 1000,
+  /** Cobre as 24 h até o horário: provedor fora do ar por algumas horas não perde o lembrete. */
+  REMINDER_ATTEMPTS_MAX: 48,
 });
 
 /* ------------------------------------------------------------- limites */

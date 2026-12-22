@@ -350,3 +350,29 @@ CREATE TABLE IF NOT EXISTS portal_resets (
 );
 
 CREATE INDEX IF NOT EXISTS ix_portal_resets_account ON portal_resets (account_id);
+
+/* Agendamentos feitos pelo site: só o que o site precisa para avisar (o agendamento em si fica na API).
+   `contact_email` é o e-mail que quem marcou sem cadastro deixou para ESTE horário; `remind_at` é a hora
+   do lembrete (nulo = sem lembrete ou já enviado); `request_key` reconhece o mesmo envio repetido;
+   `closed_at` = recusado ou cancelado pela loja (não conta mais). A linha some um dia depois do horário. */
+CREATE TABLE IF NOT EXISTS portal_bookings (
+  store_slug    VARCHAR(40)  NOT NULL,
+  booking_id    VARCHAR(64)  NOT NULL,
+  account_id    VARCHAR(64)  NOT NULL,
+  phone         VARCHAR(20)  NOT NULL,
+  contact_email VARCHAR(190) NULL,
+  request_key   VARCHAR(80)  NULL,
+  start_at      BIGINT       NOT NULL,
+  closed_at     BIGINT       NULL,
+  remind_at     BIGINT       NULL,
+  claimed_at    BIGINT       NULL,
+  attempts      INTEGER      NOT NULL DEFAULT 0,
+  created_at    BIGINT       NOT NULL,
+  updated_at    BIGINT       NOT NULL,
+  CONSTRAINT pk_portal_bookings PRIMARY KEY (store_slug, booking_id),
+  CONSTRAINT fk_portal_bookings_account FOREIGN KEY (account_id) REFERENCES portal_accounts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_portal_bookings_remind ON portal_bookings (remind_at);
+CREATE INDEX IF NOT EXISTS ix_portal_bookings_phone ON portal_bookings (store_slug, phone);
+CREATE INDEX IF NOT EXISTS ix_portal_bookings_account ON portal_bookings (account_id);

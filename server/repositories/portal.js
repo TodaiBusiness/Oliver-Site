@@ -165,5 +165,89 @@ export function portalRepository(db) {
       );
       return affectedRows;
     },
+
+    /* ------------------------------------------- agendamentos (avisos) */
+    /** Grava ou atualiza. Sem e-mail novo, mantém o que a pessoa já tinha deixado; o lembrete recomeça do zero. */
+    async saveBooking({ slug, id, accountId, phone, contactEmail = null, requestKey = null, startAt, remindAt = null, now = Date.now() }) {
+      await db.execute(
+        `INSERT INTO portal_bookings
+           (store_slug, booking_id, account_id, phone, contact_email, request_key, start_at, remind_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (store_slug, booking_id) DO UPDATE SET
+           contact_email = COALESCE(portal_bookings.contact_email, excluded.contact_email),
+           start_at = excluded.start_at, remind_at = excluded.remind_at,
+           closed_at = NULL, claimed_at = NULL, attempts = 0, updated_at = excluded.updated_at`,
+        [slug, id, accountId, phone, contactEmail, requestKey, startAt, remindAt, now, now]
+      );
+    },
+
+    /** O agendamento que este mesmo envio já criou (a resposta se perdeu e a pessoa tocou de novo). */
+    async findBookingByRequest(slug, accountId, requestKey) {
+      return db.queryOne('SELECT * FROM portal_bookings WHERE store_slug = ? AND account_id = ? AND request_key = ?', [slug, accountId, requestKey]);
+    },
+
+    /** Recusado ou cancelado: não conta mais no limite nem recebe lembrete. */
+    async closeBooking(slug, id, accountId, now = Date.now()) {
+      await db.execute(
+        'UPDATE portal_bookings SET closed_at = ?, remind_at = NULL, updated_at = ? WHERE store_slug = ? AND booking_id = ? AND account_id = ?',
+        [now, now, slug, id, accountId]
+      );
+    },
+
+    /** Só da própria conta: o id sozinho não abre o agendamento de outra pessoa. */
+    async findBooking(slug, id, accountId) {
+      return db.queryOne('SELECT * FROM portal_bookings WHERE store_slug = ? AND booking_id = ? AND account_id = ?', [slug, id, accountId]);
+    },
+
+    async deleteBooking(slug, id, accountId) {
+      await db.execute('DELETE FROM portal_bookings WHERE store_slug = ? AND booking_id = ? AND account_id = ?', [slug, id, accountId]);
+    },
+
+    /** Horários em aberto marcados sem cadastro com este WhatsApp. */
+    async countOpenGuestBookings(slug, phone, guestPrefix, now = Date.now()) {
+      const row = await db.queryOne(
+        `SELECT COUNT(*) AS n FROM portal_bookings
+          WHERE store_slug = ? AND phone = ? AND start_at > ? AND closed_at IS NULL AND account_id LIKE ?`,
+        [slug, phone, now, `${guestPrefix}%`]
+      );
+      return Number(row?.n ?? 0);
+    },
+
+    /** Lembretes na hora de sair (os reservados por outra rodada só voltam depois de `retryBefore`). */
+    async dueReminders({ now, retryBefore, attemptsMax, limit = 50 }) {
+      return db.query(
+        `SELECT b.*, a.name, a.email
+           FROM portal_bookings b
+           JOIN portal_accounts a ON a.id = b.account_id AND a.store_slug = b.store_slug
+          WHERE b.remind_at <= ? AND b.start_at > ? AND b.attempts < ?
+            AND (b.claimed_at IS NULL OR b.claimed_at <= ?)
+          ORDER BY b.remind_at
+          LIMIT ?`,
+        [now, now, attemptsMax, retryBefore, limit]
+      );
+    },
+
+    /** Reserva antes de enviar: duas rodadas ao mesmo tempo não mandam o mesmo lembrete. */
+    async claimReminder(slug, id, { now, retryBefore }) {
+      const { affectedRows } = await db.execute(
+        `UPDATE portal_bookings SET claimed_at = ?, attempts = attempts + 1
+          WHERE store_slug = ? AND booking_id = ? AND remind_at <= ? AND (claimed_at IS NULL OR claimed_at <= ?)`,
+        [now, slug, id, now, retryBefore]
+      );
+      return affectedRows === 1;
+    },
+
+    /** Encerra o lembrete desta reserva (se o horário mudou no meio, `claimed_at` é outro e nada se perde). */
+    async finishReminder(slug, id, claimedAt) {
+      await db.execute(
+        'UPDATE portal_bookings SET remind_at = NULL, claimed_at = NULL WHERE store_slug = ? AND booking_id = ? AND claimed_at = ?',
+        [slug, id, claimedAt]
+      );
+    },
+
+    async deleteBookingsBefore(before) {
+      const { affectedRows } = await db.execute('DELETE FROM portal_bookings WHERE start_at <= ?', [before]);
+      return affectedRows;
+    },
   };
 }

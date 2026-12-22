@@ -2026,3 +2026,298 @@ dl.pv-summary > div {
   box-shadow: none;
   background: var(--p-accent-text);
 }
+
+/* ====================================================== agendamento
+   Três passos com nome, quem atende junto dos horários, e o total com o
+   botão sempre à vista embaixo. */
+.pv-book {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+.pv-book .p-pagehead {
+  margin-bottom: 1rem;
+}
+.pv-book .p-wsteps {
+  margin-bottom: 0.75rem;
+}
+.pv .p-wstep__bar {
+  height: 4px;
+  border-radius: 2px;
+}
+.p-wstep__nome {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 500 var(--pv-14) / 1.2 var(--font-sans);
+  color: var(--pv-muted);
+  text-align: left;
+}
+button.p-wstep__nome {
+  color: var(--p-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.p-wstep--now .p-wstep__nome {
+  font-weight: 600;
+  color: var(--pv-ink);
+}
+.pv-book .p-service__price small {
+  display: block;
+}
+
+/* Com quem? Uma fila que corre de lado no celular e quebra em linhas no computador. */
+.pv-quem {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  margin: 0 -4px;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+.pv-quem__op {
+  position: relative;
+  flex: 0 0 6rem;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 0.5rem 0;
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.pv-quem__op input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pv-quem__foto {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--pv-surface);
+  box-shadow: inset 0 0 0 1px var(--p-input-line);
+  font: 600 var(--pv-16) / 1 var(--font-display);
+  color: var(--pv-ink);
+}
+.pv-quem__nome {
+  font-size: var(--pv-14);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pv-quem__op:has(input:checked) .pv-quem__foto {
+  background: var(--pv-brand);
+  color: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--pv-brand);
+}
+.pv-quem__op:has(input:checked) .pv-quem__nome {
+  font-weight: 600;
+}
+.pv-quem__op:has(input:focus-visible) {
+  outline: 3px solid var(--p-focus);
+  outline-offset: 0;
+}
+.pv-quem__so {
+  margin: 0 0 1rem;
+}
+.pv-book .p-slotpicker {
+  margin-top: 0;
+}
+.pv-book .p-slotpicker > .p-fieldset {
+  margin-bottom: 1.25rem;
+}
+.pv-book .p-days {
+  margin-bottom: 0.25rem;
+}
+.pv .pv-outradata {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+.pv-outradata .p-field__label {
+  margin: 0;
+}
+.pv-vazio__acoes {
+  justify-content: center;
+}
+
+/* Total, escolha e botão: ficam presos acima do menu do celular. */
+.pv-bookbar {
+  position: sticky;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.5rem -1rem 0;
+  padding: 0.7rem 1rem;
+  background: #fff;
+  border-top: 1px solid var(--pv-line);
+}
+.pv-bookbar__voltar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -0.5rem;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--pv-ink);
+  cursor: pointer;
+}
+.pv-bookbar__voltar:hover {
+  background: var(--pv-surface);
+}
+.pv-bookbar__resumo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  margin: 0;
+  line-height: 1.3;
+}
+.pv-bookbar__resumo strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pv-bookbar__resumo strong span {
+  font: 400 var(--pv-14) / 1.3 var(--font-sans);
+  color: var(--pv-muted);
+  white-space: nowrap;
+}
+.pv-bookbar__resumo small {
+  font-size: var(--pv-14);
+  color: var(--pv-muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pv-bookbar__go {
+  flex: none;
+  min-height: 52px;
+}
+.pv .pv-bookbar__go[aria-disabled='true'] {
+  background: var(--pv-surface);
+  color: var(--pv-muted) !important;
+  box-shadow: inset 0 0 0 1px var(--p-input-line);
+}
+/* Campo ou botão com foco nunca fica escondido atrás da barra. */
+.pv-book :is(input, select, textarea, button, a) {
+  scroll-margin-bottom: 10rem;
+}
+
+.pv-dados {
+  display: grid;
+  gap: 1.5rem;
+}
+.pv-dados > .p-fieldset,
+.pv-dados__quem {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+}
+.pv-dados__quem p {
+  margin: 0;
+}
+.pv-dados legend.pv-h3 {
+  padding: 0;
+  margin-bottom: 0.6rem;
+}
+/* Porte do pet: três opções lado a lado, para os horários não descerem. */
+.pv-book .p-grid3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.pv-book .p-choice--compact {
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.7rem 0.6rem;
+}
+@media (max-width: 519.98px) {
+  .pv-book .p-choice--compact {
+    flex-direction: column;
+  }
+}
+.pv-dados__conta {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+  margin: 0;
+}
+
+/* Serviços e preços na página da loja */
+.pv-servicos {
+  padding-top: 1.5rem;
+}
+.pv-servicos__lista {
+  margin: 0.5rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.pv-servicos__lista > li {
+  border-bottom: 1px solid var(--pv-line);
+}
+.pv-servicos__item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 64px;
+  padding: 0.6rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+.pv-servicos__item:hover strong {
+  text-decoration: underline;
+}
+.pv-servicos__item .p-icon {
+  color: var(--pv-muted);
+}
+
+/* Depois de marcar */
+.pv-depois {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.pv-cal > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.pv-cal > summary::-webkit-details-marker {
+  display: none;
+}
+.pv-cal__opcoes {
+  display: grid;
+  justify-items: start;
+  padding: 0.25rem 0.5rem;
+}
+.pv-cal__opcoes > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+@media (min-width: 800px) {
+  .pv-quem {
+    flex-wrap: wrap;
+  }
+  .pv-bookbar {
+    bottom: 0;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}

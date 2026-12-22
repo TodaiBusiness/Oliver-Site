@@ -93,12 +93,10 @@ test('vitrine diz temAgenda só nas lojas com agenda publicada; /agenda 404 nas 
   }
 });
 
-test('/agenda exige sessão e entrega só a lista branca (sem campos extras da API)', async () => {
+test('/agenda é pública (serviços, preços e horários) e entrega só a lista branca; marcar continua pedindo sessão', async () => {
   const { app, close } = await agendaApp({ leaky: true });
   try {
-    assert.equal((await portal(app, 'GET', BARBER, '/agenda')).status, 401);
-    const user = await entrar(app);
-    const r = await portal(app, 'GET', BARBER, '/agenda', { token: user.token });
+    const r = await portal(app, 'GET', BARBER, '/agenda');
     assert.equal(r.status, 200);
     const { agenda } = r.body;
     assert.equal(agenda.preset, 'Barbearia');
@@ -109,6 +107,11 @@ test('/agenda exige sessão e entrega só a lista branca (sem campos extras da A
     assert.equal(agenda.regras.prazoCancelarMin, 120);
     const texto = JSON.stringify(r.body);
     assert.ok(!texto.includes('custoInterno') && !texto.includes('comissao') && !texto.includes('horarios'));
+    const livres = await portal(app, 'GET', BARBER, '/agenda/horarios', { query: { servicos: 's-corte', data: diaUtil() } });
+    assert.ok(livres.body.slots.length > 0);
+    for (const [metodo, rota] of [['POST', '/agendamentos'], ['GET', '/agendamentos'], ['POST', '/agendamentos/abcdefgh1/cancelar']]) {
+      assert.equal((await portal(app, metodo, BARBER, rota, { body: {} })).status, 401, rota);
+    }
   } finally {
     close();
   }
@@ -162,7 +165,7 @@ test('horários: valida a entrada antes de chamar a API e repassa a consulta cer
     while (domingo.getUTCDay() !== 0) domingo.setUTCDate(domingo.getUTCDate() + 1);
     const vazio = await portal(app, 'GET', BARBER, '/agenda/horarios', { token: user.token, query: { servicos: 's-corte', data: domingo.toISOString().slice(0, 10) } });
     assert.deepEqual(vazio.body.slots, []);
-    assert.equal(vazio.body.motivoVazio, 'sem_expediente');
+    assert.equal(vazio.body.motivoVazio, 'sem_horarios');
   } finally {
     close();
   }

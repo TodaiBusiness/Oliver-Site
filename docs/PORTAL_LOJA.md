@@ -40,7 +40,7 @@ Tudo aditivo: sem os campos novos na vitrine, o site se comporta como antes.
 | POST `/login` | pública | + `remember`: `true` = sessão de 60 dias renovada a cada uso (cookie reenviado com o prazo novo, no máximo 1x/min); `false` = cookie sem `Max-Age` (some ao fechar o navegador); ausente = como antes |
 
 - Sessão lembrada (`portal_sessions.remember = 1`) não cai pelos 7 dias de inatividade; só pelo prazo, que cada uso renova. A faxina também respeita isso.
-- Convidado não recebe e-mail de evento (o aviso é pelo WhatsApp, no PDV) e não pode pedir link de senha nem entrar pelo login.
+- Convidado não recebe e-mail de evento de PEDIDO (o aviso é pelo WhatsApp, no PDV; no agendamento ele pode informar um e-mail) e não pode pedir link de senha nem entrar pelo login.
 - Banco: colunas novas `portal_accounts.addresses` (lista JSON) e `portal_sessions.remember` (migração automática nos dois bancos).
 - Teste: `tests/server/portal-v2.test.js`. API falsa: loja `pizzaria-demo` em `scripts/mock-portal-api.mjs`.
 
@@ -100,24 +100,28 @@ Contrato: `CONTRATO_AGENDA_PORTAL.md`. O PDV publica regras e ocupação; a API 
 
 - **Aba "Agendar"**: só aparece com `temAgenda: true` na vitrine (B1/vitrine). Loja que tem agenda e não recebe pedidos (`aceitaPedidos` falso) vira "só agenda": o menu esconde Catálogo/Carrinho/Pedidos, e a entrada mostra "Agendar horário". `/agenda` 404 vira `AGENDA_INATIVA` ("Esta loja não recebe agendamentos pelo portal").
 - **Cliente HTTP** (`portalApi.js`): `agenda`, `horarios`, `criarAgendamento`, `agendamentos`, `agendamento`, `cancelarAgendamento`, `remarcarAgendamento` (B1 a B4), todos com lista branca. Serviços chegam só com `id, nome, categoria, duracao, preco, exigePorte, porte{P,M,G:{duracao,preco}}` (o preço da loja, nunca custo, comissão ou outra tabela); profissionais só com `id, nome, cor, servicos[ids]` (jornada, folgas e ocupação ficam na API). Recusas de escrita e de horários (`slot_taken`, `too_soon`, `too_far`, `cancel_window_closed`, `porte_required`...) têm texto próprio em PT-BR; outros erros viram "portal indisponível".
-- **BFF** (sessão da conta; `contaId` SEMPRE o da sessão, `?contaId=` ou `contaId` no corpo do navegador são ignorados):
+- **BFF** (`/agenda` e `/agenda/horarios` são públicas, com teto por IP; o resto exige sessão, da conta ou de convidado; `contaId` SEMPRE o da sessão, `?contaId=` ou `contaId` no corpo do navegador são ignorados):
 
 | Método e rota | Nota |
 |---|---|
 | GET `/agenda` | preset, rótulos, serviços ativos, profissionais, regras |
 | GET `/agenda/horarios?servicos=a,b&profissionalId=id\|qualquer&data=YYYY-MM-DD[&porte=P\|M\|G]` | valida tudo antes de chamar a API; só esses 4 parâmetros passam |
-| POST `/agendamentos` | `servicos[]` (1 a 10 ids), `profissionalId\|null`, `inicio`, `pet{nome,especie,raca,porte}`, `porte`, `observacao` (500), `idempotencyKey`; escrita exige `X-Portal-Request`; 20/h por conta |
+| POST `/agendamentos` | `servicos[]` (1 a 10 ids), `profissionalId\|null`, `inicio`, `pet{nome,especie,raca,porte}`, `porte`, `observacao` (500), `idempotencyKey`, `emailContato` (opcional, só de convidado); escrita exige `X-Portal-Request`; 20/h por conta |
 | GET `/agendamentos`, GET `/agendamentos/:id` | só da conta; id de outra conta/loja dá 404 |
 | POST `/agendamentos/:id/cancelar`, `/remarcar {novoInicio, profissionalId?}` | a API confere o prazo (`prazoCancelarMin`) e o horário novo; remarcar volta a `solicitado` |
 
-- **SPA**: `/l/:slug/agendar` (passos: serviço(s), profissional ou "qualquer", dia e horário, pet só no preset Pet shop, revisar e enviar), `/l/:slug/agendamentos` e `/agendamentos/:id` (status, cancelar, remarcar). Horários em botões por período (manhã, tarde, noite), em hora de Brasília. Serviço com porte pede o porte ANTES dos horários (a duração muda com ele); preset Pet shop sem serviço por porte pede o porte no passo do pet. Horário ocupado (409 `SLOT_TAKEN`) volta ao passo dos horários, recarrega a lista e avisa. Fora do horário da loja: "a loja confirma quando abrir". Sem pagamento online. Rótulos: Barbearia = Barbeiro, Pet shop = Tosador, demais = Profissional (o que a loja publicar em `rotulos.profissional` vence). Cancelar e remarcar aparecem só enquanto `podeCancelar` (se a API mandar) ou o prazo da loja permitir.
+- **Sem cadastro**: vale para a loja com `aceitaSemCadastro` (a mesma opção do PDV que libera pedido sem cadastro). Contra horário falso: até 3 horários em aberto por WhatsApp e loja (409 `GUEST_BOOKING_LIMIT`), 10 agendamentos por hora por IP em cada loja. O mesmo envio repetido (`idempotencyKey`) não conta de novo nem avisa de novo. Como o e-mail não é verificado, cada destinatário recebe no máximo 8 avisos de pedido ou confirmação por dia, somando criar e remarcar; o que a loja decide (recusa, cancelamento, troca de horário) sai sempre. A leitura pública da agenda tem teto de 60/min por IP em cada loja e cache de 15 s. Loja sem a opção mostra serviços, preços e horários, e pede a conta só no último passo (as escolhas ficam em `sessionStorage` por 30 min).
+
+- **SPA**: `/l/:slug/agendar` (3 passos em `?passo=`: Serviço; Horário, com "Com quem?" e porte; Seus dados, com pet, contato e recado; total e botão fixos embaixo), `/l/:slug/agendamentos` e `/agendamentos/:id` (status, cancelar, remarcar, pôr no calendário e, se a vitrine trouxer `whatsapp`, falar com a loja). Horários em botões por período (manhã, tarde, noite), em hora de Brasília. Serviço com porte pede o porte ANTES dos horários (a duração muda com ele); preset Pet shop sem serviço por porte pede o porte no passo do pet. Horário ocupado (409 `SLOT_TAKEN`) volta ao passo dos horários, recarrega a lista e avisa. Fora do horário da loja: "a loja confirma quando abrir". Sem pagamento online. Rótulos: Barbearia = Barbeiro, Pet shop = Tosador, demais = Profissional (o que a loja publicar em `rotulos.profissional` vence). Cancelar e remarcar aparecem só enquanto `podeCancelar` (se a API mandar) ou o prazo da loja permitir.
 - **E-mail (B5)**: callback `tipo: 'agendamento'` com `{slug, agendamentoId, contaId, estado, motivo?, inicio}`. Manda e-mail em `solicitado`, `confirmado`, `recusado`, `cancelado_cliente`, `cancelado_loja` e `remarcado` (`concluido` e `nao_compareceu` respondem `sent:false, reason:'sem_aviso'`). Texto com nome da loja, serviço, profissional (do detalhe, se a API responder) e horário "em horário de Brasília"; HTML escapado. Não repete o mesmo estado + horário em 10 min (remarcar para outro horário avisa de novo).
-- **Suposições** (confirmar com a API): vitrine traz `temAgenda`; `rotulos` é um mapa com `profissional`/`profissionais`/`qualquer`/`agendar` (todos opcionais); horários vêm como ISO com ou sem fuso (sem fuso = Brasília); `motivoVazio` aceito: `sem_expediente`, `sem_profissional`, `antecedencia`, `muito_longe`, `folga` (qualquer outro vira "todos os horários estão ocupados"); detalhe do agendamento pode trazer `podeCancelar`.
-- **Testes**: `tests/server/portal-agenda.test.js` (BFF, isolamento por conta e por loja, validação, cliente HTTP com `fetch` falso, e-mail) e `tests/portal-agenda-format.test.js` (hora de Brasília, rótulos, prazo). Capturas: `docs/evidencias/agenda-*-390.png` e `-1280.png` (fluxo completo no mock: horários, revisar, detalhe, lista, remarcar, conflito 409, porte do pet).
+- **Avisos do site**: a API só avisa o que a LOJA faz, então o site manda sozinho o e-mail de pedido recebido (ou confirmado, na confirmação automática; o aviso repetido da API é ignorado). Conta usa o e-mail dela; convidado, o `emailContato` guardado em `portal_bookings` (apagado na faxina, um dia depois do horário).
+- **Lembrete da véspera**: a cada 10 min o servidor manda o e-mail dos horários que começam em 24 h (`shared/agendaLembrete.js`), só `confirmado` ou `remarcado` pela loja, relendo o agendamento na API antes. Marcado com menos de 27 h não tem lembrete. Falha tenta de novo a cada 30 min até a hora do atendimento. Só cobre o que foi marcado pelo site e precisa de `RESEND_API_KEY` e `MAIL_FROM`.
+- **Suposições** (confirmar com a API): vitrine traz `temAgenda`; `rotulos` é um mapa com `profissional`/`profissionais`/`qualquer`/`agendar` (todos opcionais); horários vêm como ISO com ou sem fuso (sem fuso = Brasília); `motivoVazio`: `antecedencia_minima`, `antecedencia_maxima`, `profissional_nao_atende`, `sem_horarios` (dia fechado ou lotado; qualquer outro cai neste); a vitrine pode trazer `whatsapp` (a API ainda não manda); detalhe do agendamento pode trazer `podeCancelar`.
+- **Testes**: `tests/server/portal-agenda.test.js` (BFF, isolamento por conta e por loja, validação, cliente HTTP com `fetch` falso, e-mail) e `tests/portal-agenda-format.test.js` (hora de Brasília, rótulos, prazo), `tests/server/portal-agenda-avisos.test.js` (sem cadastro, limites, e-mails, lembrete) e `tests/portal-agenda-depois.test.js` (calendário, WhatsApp, rascunho, dia vazio). Capturas: `docs/evidencias/agenda-*-390.png` e `-1280.png` (fluxo completo no mock: horários, revisar, detalhe, lista, remarcar, conflito 409, porte do pet).
 
 ## Testar sem a API real
 
-`node scripts/mock-portal-api.mjs` sobe a API falsa (porta 8799, lojas `loja-demo`, `so-retirada`, `cor-ruim`, `loja-fechada` (fechada agora, abre amanhã às 08:00, prazo de cancelar 0), `barbearia-demo` (agenda preset Barbearia, só agenda), `petshop-demo` (agenda preset Pet shop, serviços por porte, fechada agora), `loja-inativa`). Site local:
+`node scripts/mock-portal-api.mjs` sobe a API falsa (porta 8799, lojas `loja-demo`, `so-retirada`, `cor-ruim`, `loja-fechada` (fechada agora, abre amanhã às 08:00, prazo de cancelar 0), `barbearia-demo` (agenda preset Barbearia, só agenda, aceita sem cadastro), `petshop-demo` (agenda preset Pet shop, serviços por porte, fechada agora, pede conta), `loja-inativa`). Site local:
 
 ```
 LICENSING_API_BASE_URL=http://localhost:8799 \
@@ -128,7 +132,7 @@ Os testes (`tests/server/portal.test.js`) usam o mesmo mock por `fetch` falso. C
 
 ## Banco
 
-`npm run db:migrate` cria as três tabelas (SQLite e Postgres; `schema.*.sql` e `reset.*.sql`).
+`npm run db:migrate` cria as quatro tabelas (`portal_accounts`, `portal_sessions`, `portal_resets`, `portal_bookings`; SQLite e Postgres; `schema.*.sql` e `reset.*.sql`).
 
 ## Integração real da Parte 5 (API + site + PDV rodando juntos)
 

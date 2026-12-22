@@ -601,22 +601,25 @@ export function createApp(
   }));
 
   /* Agenda (Parte 5): sessão da conta; `contaId` SEMPRE o da sessão. */
-  router.get('/api/portal/:slug/agenda', portalRoute(async (request) => {
-    const account = await portalAccount(request);
-    return { status: 200, body: await portal.agenda(request.params.slug, account) };
+  /* Serviços, preços e horários livres: públicos, para a pessoa escolher antes de se identificar. */
+  router.get('/api/portal/:slug/agenda', async ({ params, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.agenda(params.slug, portalIp(headers, remoteAddress)),
   }));
 
-  router.get('/api/portal/:slug/agenda/horarios', portalRoute(async (request) => {
-    const account = await portalAccount(request);
-    const query = pick(request.query, ['servicos', 'profissionalId', 'data', 'porte']);
-    return { status: 200, body: await portal.horarios(request.params.slug, account, query) };
+  router.get('/api/portal/:slug/agenda/horarios', async ({ params, query, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.horarios(params.slug, portalIp(headers, remoteAddress), pick(query, ['servicos', 'profissionalId', 'data', 'porte'])),
   }));
 
   router.post('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
-    const input = pick(request.body, ['servicos', 'profissionalId', 'inicio', 'pet', 'porte', 'observacao', 'idempotencyKey']);
+    const input = pick(request.body, ['servicos', 'profissionalId', 'inicio', 'pet', 'porte', 'observacao', 'idempotencyKey', 'emailContato']);
     if (input.pet && typeof input.pet === 'object') input.pet = pick(input.pet, ['nome', 'especie', 'raca', 'porte']);
-    const agendamento = await portal.createBooking(request.params.slug, account, input, { headers: request.headers });
+    const agendamento = await portal.createBooking(request.params.slug, account, input, {
+      headers: request.headers,
+      ip: portalIp(request.headers, request.remoteAddress),
+    });
     return { status: 201, body: { agendamento } };
   }));
 
@@ -1659,7 +1662,7 @@ export function createApp(
     }
   }
 
-  return { handle, bodyPolicy, openEventStream, events, ctx, maintenance, services: { auth, projects, requests, messages } };
+  return { handle, bodyPolicy, openEventStream, events, ctx, maintenance, sendPortalReminders: portal.sendDueReminders, services: { auth, projects, requests, messages } };
 }
 
 /* ------------------------------------------------------------- helpers */
