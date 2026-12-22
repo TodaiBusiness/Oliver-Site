@@ -210,6 +210,9 @@ export function quandoCurto(inicio) {
   return `${c.sem}, ${c.num} de ${c.mes} às ${p.hora}`;
 }
 
+/** 7 → "7 vagas", 1 → "1 vaga", 0 → "sem vaga". */
+export const vagasEmTexto = (n) => (n === 0 ? 'sem vaga' : n === 1 ? '1 vaga' : `${n} vagas`);
+
 /** 45 → "45 min", 90 → "1 h 30 min", 120 → "2 h". */
 export function duracaoEmTexto(min) {
   if (!Number.isFinite(min) || min <= 0) return '';

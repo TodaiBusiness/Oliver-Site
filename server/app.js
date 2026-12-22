@@ -619,6 +619,11 @@ export function createApp(
     body: await portal.horarios(params.slug, portalIp(headers, remoteAddress), pick(query, ['servicos', 'profissionalId', 'data', 'porte'])),
   }));
 
+  router.get('/api/portal/:slug/agenda/vagas', async ({ params, query, headers, remoteAddress }) => ({
+    status: 200,
+    body: await portal.vagas(params.slug, portalIp(headers, remoteAddress), pick(query, ['servicos', 'profissionalId', 'de', 'dias', 'porte'])),
+  }));
+
   router.post('/api/portal/:slug/agendamentos', portalRoute(async (request) => {
     const account = await portalAccount(request);
     const input = pick(request.body, ['servicos', 'profissionalId', 'inicio', 'pet', 'porte', 'observacao', 'idempotencyKey', 'emailContato']);

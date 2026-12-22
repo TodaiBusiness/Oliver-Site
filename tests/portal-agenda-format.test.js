@@ -12,6 +12,7 @@ import {
   rotulosDaAgenda,
   servicoPorPorte,
   somaDias,
+  vagasEmTexto,
 } from '../src/pages/portal/format.js';
 
 test('partesBrasilia entende horário com fuso e sem fuso (Brasília)', () => {
@@ -51,6 +52,7 @@ test('serviço por porte, preço inicial, duração e período do dia', () => {
   assert.equal(duracaoEmTexto(0), '');
   assert.deepEqual(['09:00', '12:00', '17:30', '18:00'].map(periodoDoHorario), ['Manhã', 'Tarde', 'Tarde', 'Noite']);
   assert.equal(somaDias('2026-11-30', 1), '2026-12-01');
+  assert.deepEqual([0, 1, 7].map(vagasEmTexto), ['sem vaga', '1 vaga', '7 vagas']);
 });
 
 test('podeAlterarAgendamento: estado, prazo da loja e o que a API disser', () => {

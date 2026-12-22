@@ -24,7 +24,7 @@ import { hashPassword, verifyPassword } from '../security/password.js';
 import { createSessionToken, hashToken } from '../security/tokens.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
 import { horaDoLembrete } from '../../shared/agendaLembrete.js';
-import { SERVICOS_MAX } from '../../shared/agendaLimites.js';
+import { SERVICOS_MAX, VAGAS_DIAS_MAX } from '../../shared/agendaLimites.js';
 import { comporEndereco, normalizarNome, ufValida } from '../../shared/endereco.js';
 import { cleanDisplayName } from './mailer.js';
 import { eventMessage, agendamentoMessage, lembreteMessage, resetMessage, duplicateMessage, instanteBrasilia } from './portalMail.js';
@@ -111,7 +111,7 @@ export function portalService(
     booking: [20, HOUR],
     guestBooking: [10, HOUR],
     /* Páginas públicas da agenda: bem abaixo da cota da loja na API (600/min para todo o site). */
-    agendaPublica: [60, MIN],
+    agendaPublica: [90, MIN], // cada escolha de serviço ou profissional faz duas consultas: os horários do dia e as vagas do período
     /* Avisos de agendamento por destinatário: o e-mail não é verificado, então pode ser o de outra pessoa. */
     bookingMail: [8, 24 * HOUR],
     ...limits,
@@ -870,22 +870,40 @@ export function portalService(
     return { agenda: await api.agenda(slug) };
   }
 
-  async function horarios(slug, ip, query) {
-    assertSlug(slug);
-    hit('agendaPublica', `${slug}|${ip}`);
-    const v = createValidator();
+  /** O que as consultas de horários e de vagas têm em comum. `campo` é o nome do dia em cada uma (`data` ou `de`). */
+  function parseSlotsQuery(query, v, campo) {
     const servicos = parseServiceIds(query?.servicos, { csv: true });
     if (!servicos) v.fail('servicos', 'Escolha ao menos um serviço.');
     const profissionalId = professionalOrNull(query?.profissionalId, v);
-    const data = typeof query?.data === 'string' && DATE.test(query.data) && !Number.isNaN(Date.parse(query.data)) ? query.data : null;
-    if (!data) v.fail('data', 'Escolha a data.');
+    const dia = query?.[campo];
+    const data = typeof dia === 'string' && DATE.test(dia) && !Number.isNaN(Date.parse(dia)) ? dia : null;
+    if (!data) v.fail(campo, 'Escolha a data.');
     let porte;
     if (query?.porte !== undefined && query.porte !== '') {
       if (PORTES.includes(query.porte)) porte = query.porte;
       else v.fail('porte', 'Escolha o porte do pet.');
     }
+    return { servicos, profissionalId, [campo]: data, porte };
+  }
+
+  async function horarios(slug, ip, query) {
+    assertSlug(slug);
+    hit('agendaPublica', `${slug}|${ip}`);
+    const v = createValidator();
+    const consulta = parseSlotsQuery(query, v, 'data');
     v.assert();
-    return api.horarios(slug, { servicos, profissionalId, data, porte });
+    return api.horarios(slug, consulta);
+  }
+
+  async function vagas(slug, ip, query) {
+    assertSlug(slug);
+    hit('agendaPublica', `${slug}|${ip}`);
+    const v = createValidator();
+    const consulta = parseSlotsQuery(query, v, 'de');
+    const dias = /^\d{1,2}$/.test(query?.dias) ? Number(query.dias) : 0;
+    if (dias < 1 || dias > VAGAS_DIAS_MAX) v.fail('dias', `Consulte de 1 a ${VAGAS_DIAS_MAX} dias por vez.`);
+    v.assert();
+    return api.vagas(slug, { ...consulta, dias });
   }
 
   function cleanPet(raw, v) {
@@ -1301,6 +1319,7 @@ export function portalService(
     fiado,
     agenda,
     horarios,
+    vagas,
     createBooking,
     listBookings,
     getBooking,

@@ -2131,6 +2131,55 @@ button.p-wstep__nome {
 .pv-book .p-slotpicker {
   margin-top: 0;
 }
+/* Primeiro horário livre. O espaço é o mesmo antes de chegar, com o botão e depois do toque. */
+.pv-primeiro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 64px;
+  margin-bottom: 1.25rem;
+  border-radius: 14px;
+  background: var(--pv-surface);
+}
+.pv-primeiro p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  color: var(--pv-muted);
+}
+.pv-primeiro__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--p-soft);
+  color: var(--p-on-soft);
+  text-align: left;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.pv-primeiro__btn span {
+  min-width: 0;
+}
+.pv-primeiro__btn small {
+  display: block;
+  font-size: var(--pv-14);
+}
+/* Nome comprido é cortado aqui e aparece inteiro na barra de baixo depois do toque. */
+.pv-primeiro__btn strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-primeiro .p-icon {
+  flex: none;
+}
 .pv-book .p-slotpicker > .p-fieldset {
   margin-bottom: 1.25rem;
 }
