@@ -51,6 +51,9 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 
 - **P-019** · 2026-11-16 · **Fechar as pontas da segurança de contas (2FA, recuperação de senha, sessões).** O servidor já tem tudo
   (ver `docs/SEGURANCA.md`); falta, por ordem:
+  **Conferido no código em 21/12/2026:** os itens 1, 2 e 3 estão feitos (rotas e link "Segurança" nos dois menus em
+  `src/App.jsx`, `ClientLayout.jsx` e `AdminLayout.jsx`; o Netlify saiu do repositório em 01/12/2026; os três caminhos estão em
+  `PRIVATE_PREFIXES`). Falta só o que depende do dono: itens 4 e 5 (e o 6, opcional).
   1. **Ligar as telas** no `src/App.jsx`: `/esqueci-senha` (`ForgotPassword`), `/redefinir-senha` (`ResetPassword`) e
      `seguranca` dentro de `/cliente` e `/admin` (`SecuritySettings`), mais o link "Segurança" nos dois menus laterais.
   2. **Netlify:** `netlify/functions/api.js` ignora `result.headers` da API em respostas JSON (só repassa `Set-Cookie`), então lá
