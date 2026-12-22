@@ -412,6 +412,24 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       if (r.erro) return r.erro;
       return json(200, { slots: r.slots, ...(r.motivoVazio ? { motivoVazio: r.motivoVazio } : {}) });
     }
+    /* B2b: a contagem é a da lista de cada dia. */
+    if (method === 'GET' && parts[1] === 'vagas') {
+      const ids = String(query.servicos ?? '').split(',').filter(Boolean);
+      const pro = query.profissionalId && query.profissionalId !== 'qualquer' ? query.profissionalId : null;
+      const quantos = Number(query.dias);
+      if (!ids.length || !/^\d{4}-\d{2}-\d{2}$/.test(query.de ?? '')) return problem(400, 'invalid_request', 'Pedido inválido.');
+      if (!Number.isInteger(quantos) || quantos < 1 || quantos > 14) return problem(400, 'invalid_days', 'Consulte de 1 a 14 dias por vez.');
+      const dias = [];
+      let primeiro = null;
+      for (let i = 0; i < quantos; i++) {
+        const data = brDia(brMs(query.de, '12:00') + i * 86400000);
+        const r = slotsDe(slug, agenda, { ids, profissionalId: pro, data, porte: query.porte });
+        if (r.erro) return r.erro;
+        dias.push({ data, vagas: r.slots.length, ...(leaky ? { ocupados: 3 } : {}) });
+        primeiro ??= r.slots[0] ?? null;
+      }
+      return json(200, { dias, primeiro });
+    }
     return null;
   }
 

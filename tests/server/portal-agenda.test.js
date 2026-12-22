@@ -186,6 +186,151 @@ test('horários: pet exige porte e a duração muda com ele', async () => {
   }
 });
 
+/* --------------------------------------------------------- vagas por dia */
+
+const hojeBR = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+
+test('vagas: pública, só a lista branca, e os números batem com /horarios dia a dia', async () => {
+  const { app, close, backend } = await agendaApp({ leaky: true });
+  try {
+    backend.state.ocupacao.push({ slug: BARBER, profissionalId: 'pr-rafa', ini: Date.now(), fim: Date.now() + 2 * 86400000 });
+    for (const [slug, consulta] of [
+      [BARBER, { servicos: 's-corte' }],
+      [BARBER, { servicos: 's-corte,s-barba', profissionalId: 'pr-rafa' }],
+      [BARBER, { servicos: 's-corte', profissionalId: 'pr-dani' }],
+      [PET, { servicos: 's-banho', porte: 'G' }],
+    ]) {
+      const r = await portal(app, 'GET', slug, '/agenda/vagas', { query: { ...consulta, de: hojeBR(), dias: '14', extra: 'x' } });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(backend.calls.at(-1).query.extra, undefined);
+      assert.equal(r.body.dias.length, 14);
+      assert.deepEqual(Object.keys(r.body.dias[0]).sort(), ['data', 'vagas']);
+      let primeiro = null;
+      for (const { data, vagas } of r.body.dias) {
+        const lista = await portal(app, 'GET', slug, '/agenda/horarios', { query: { ...consulta, data } });
+        assert.equal(vagas, lista.body.slots.length, `${data} ${JSON.stringify(consulta)}`);
+        primeiro ??= lista.body.slots[0] ?? null;
+      }
+      assert.ok(primeiro);
+      assert.deepEqual(r.body.primeiro, primeiro);
+      assert.ok(r.body.dias.some((d) => d.vagas === 0), 'o domingo aparece, sem vaga');
+    }
+  } finally {
+    close();
+  }
+});
+
+test('vagas: a mesma validação dos horários, mais o período de 1 a 14 dias (nada inválido chega na API)', async () => {
+  const { app, close, backend } = await agendaApp();
+  try {
+    const boa = { servicos: 's-corte', de: diaUtil(), dias: '7' };
+    const antes = backend.calls.length;
+    for (const ruim of [
+      { servicos: '' },
+      { servicos: 's-corte;drop' },
+      { de: '20/11/2026' },
+      { de: '' },
+      { profissionalId: '../x' },
+      { porte: 'XG' },
+      { dias: '0' },
+      { dias: '15' },
+      { dias: '-1' },
+      { dias: '7.5' },
+      { dias: '1e1' },
+      { dias: '' },
+    ]) {
+      const r = await portal(app, 'GET', BARBER, '/agenda/vagas', { query: { ...boa, ...ruim } });
+      assert.equal(r.status, 400, JSON.stringify(ruim));
+    }
+    assert.equal(backend.calls.length, antes);
+    assert.equal((await portal(app, 'GET', BARBER, '/agenda/vagas', { query: boa })).status, 200);
+    assert.equal((await portal(app, 'GET', 'loja-demo', '/agenda/vagas', { query: boa })).body.error, 'AGENDA_INATIVA');
+  } finally {
+    close();
+  }
+});
+
+/** Cliente da API ligado à loja falsa, com relógio na mão; `trocar` responde no lugar dela em algumas rotas. */
+function clienteComRelogio({ cacheMs, trocar = () => null } = {}) {
+  const backend = createMockBackend();
+  const loja = mockFetch(backend);
+  const relogio = { ms: Date.now() };
+  let consultas = 0;
+  const api = portalApiClient({
+    fetchImpl: async (url, init) => {
+      if (String(url).includes('/agenda/vagas')) consultas++;
+      return trocar(String(url)) ?? loja(url, init);
+    },
+    licensing: { baseUrl: 'https://api.exemplo', serviceKey: MOCK_SERVICE_KEY, timeoutMs: 5000 },
+    now: () => relogio.ms,
+    ...(cacheMs === undefined ? {} : { cacheMs }),
+  });
+  return { api, backend, relogio, consultas: () => consultas };
+}
+
+test('vagas: guardadas por 30 s para a mesma consulta; cacheMs 0 desliga', async () => {
+  const pedido = { servicos: ['s-corte'], profissionalId: null, de: diaUtil(), dias: 7 };
+  const { api, relogio, consultas } = clienteComRelogio();
+  const primeira = await api.vagas(BARBER, pedido);
+  relogio.ms += 29_000;
+  assert.deepEqual(await api.vagas(BARBER, pedido), primeira);
+  assert.equal(consultas(), 1);
+  /* Outro serviço, profissional, porte, dia ou período é outra consulta. */
+  for (const outra of [{ servicos: ['s-barba'] }, { profissionalId: 'pr-rafa' }, { porte: 'P' }, { de: diaUtil(5) }, { dias: 6 }]) await api.vagas(BARBER, { ...pedido, ...outra });
+  await api.vagas(PET, { ...pedido, servicos: ['s-unha'] });
+  assert.equal(consultas(), 7);
+  relogio.ms += 2_000;
+  await api.vagas(BARBER, pedido);
+  assert.equal(consultas(), 8, 'passados 30 s, consulta de novo');
+
+  const semCache = clienteComRelogio({ cacheMs: 0 });
+  await semCache.api.vagas(BARBER, pedido);
+  await semCache.api.vagas(BARBER, pedido);
+  assert.equal(semCache.consultas(), 2);
+});
+
+test('vagas: marcar, perder o horário, remarcar ou cancelar joga fora a contagem guardada daquela loja', async () => {
+  const { api, backend, consultas } = clienteComRelogio();
+  const pedido = { servicos: ['s-corte'], profissionalId: 'pr-rafa', de: diaUtil(), dias: 1 };
+  const doPet = { servicos: ['s-unha'], profissionalId: null, de: diaUtil(), dias: 1 };
+  backend.state.contas.set(`${BARBER}|c1`, { slug: BARBER, contaId: 'c1', nome: 'Joana', email: 'j@teste.com', estado: 'ativa' });
+  const antes = await api.vagas(BARBER, pedido);
+  await api.vagas(PET, doPet);
+  const corpo = { contaId: 'c1', servicos: ['s-corte'], profissionalId: 'pr-rafa', inicio: antes.primeiro.inicio, idempotencyKey: key() };
+
+  const criado = await api.criarAgendamento(BARBER, corpo);
+  const depois = await api.vagas(BARBER, pedido);
+  assert.ok(depois.dias[0].vagas < antes.dias[0].vagas);
+  assert.notEqual(depois.primeiro.inicio, antes.primeiro.inicio);
+
+  /* A loja ocupa o próximo pelo sistema dela: a contagem guardada só muda quando alguém perde o horário. */
+  const ini = Date.parse(depois.primeiro.inicio);
+  backend.state.ocupacao.push({ slug: BARBER, profissionalId: 'pr-rafa', ini, fim: ini + 1800000 });
+  assert.deepEqual(await api.vagas(BARBER, pedido), depois);
+  await assert.rejects(api.criarAgendamento(BARBER, { ...corpo, inicio: depois.primeiro.inicio, idempotencyKey: key() }), { code: 'SLOT_TAKEN' });
+  const perdido = await api.vagas(BARBER, pedido);
+  assert.notEqual(perdido.primeiro.inicio, depois.primeiro.inicio);
+
+  await api.remarcarAgendamento(BARBER, criado.id, 'c1', { novoInicio: perdido.primeiro.inicio });
+  assert.equal((await api.vagas(BARBER, pedido)).primeiro.inicio, antes.primeiro.inicio, 'remarcar devolve o horário antigo');
+  await api.cancelarAgendamento(BARBER, criado.id, 'c1');
+  await api.vagas(BARBER, pedido);
+  assert.equal(consultas(), 6, 'uma por mudança, mais a do pet');
+  await api.vagas(PET, doPet);
+  assert.equal(consultas(), 6, 'a contagem da outra loja continua valendo');
+});
+
+test('vagas: API antiga (404 sem a rota) ou resposta estranha não derruba os horários', async () => {
+  const semRota = clienteComRelogio({ trocar: (url) => (url.includes('/agenda/vagas') ? new Response('', { status: 404 }) : null) });
+  const pedido = { servicos: ['s-corte'], profissionalId: null, de: diaUtil(), dias: 7 };
+  await assert.rejects(semRota.api.vagas(BARBER, pedido), { status: 404 });
+  assert.ok((await semRota.api.horarios(BARBER, { servicos: ['s-corte'], profissionalId: null, data: diaUtil() })).slots.length > 0);
+
+  const lixo = { dias: [{ data: '<b>', vagas: 3 }, { data: '2026-11-24', vagas: -1 }, { data: '2026-11-25', vagas: 'x' }, null, { data: '2026-11-26', vagas: 2 }], primeiro: { inicio: 5 } };
+  const estranha = clienteComRelogio({ trocar: (url) => (url.includes('/agenda/vagas') ? Response.json(lixo) : null) });
+  assert.deepEqual(await estranha.api.vagas(BARBER, pedido), { dias: [{ data: '2026-11-26', vagas: 2 }], primeiro: null });
+});
+
 /* ---------------------------------------------------------- criar agendamento */
 
 test('criar: contaId vem da sessão, lista branca de campos, idempotência e total da API', async () => {

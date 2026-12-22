@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
 import PassoDados, { PortePicker, validaDados } from './PortalBookingDados.jsx';
-import { SERVICOS_MAX } from '../../../shared/agendaLimites.js';
+import { SERVICOS_MAX, VAGAS_DIAS_MAX } from '../../../shared/agendaLimites.js';
 import { apagarRascunho, guardarRascunho, lerRascunho } from './agendaRascunho.js';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
 import {
@@ -20,12 +20,14 @@ import {
   rotulosDaAgenda,
   servicoPorPorte,
   somaDias,
+  vagasEmTexto,
 } from './format.js';
 
 const newKey = () =>
   globalThis.crypto?.randomUUID?.().replace(/-/g, '') ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
-const DIAS_NA_FAIXA = 14;
+/* A contagem de vagas é um extra: sem ela (API antiga, falha), a tela de horários funciona igual, só sem os números. */
+const SEM_CONTAGEM = { status: 'error', dias: {}, primeiro: null };
 
 /** Abas "Novo agendamento" e "Meus agendamentos", comuns às duas telas. */
 export function AgendaTabs({ atual }) {
@@ -77,18 +79,22 @@ export function AgendaIndisponivel({ state, reload }) {
 
 /* ======================================================= escolha de horário */
 
+const escolhaDe = ({ inicio, profissionalId, profissionalNome, duracaoMin, total }) => ({ inicio, profissionalId, profissionalNome, duracaoMin, total });
+
 /**
  * Dia + horários livres. Os horários vêm prontos da API (jornada, pausas, folgas, ocupação):
  * aqui só se escolhe. Mostrados em hora de Brasília, em botões por período.
+ * `onPrimeiro(horario, dia)`: com ele, o primeiro horário livre vem pronto para tocar, acima dos dias.
  */
-export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, onData, value, onChange, reloadToken = 0, rotulos, profissionalNome, onQualquer, notice }) {
+export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, onData, value, onChange, onPrimeiro, reloadToken = 0, rotulos, profissionalNome, onQualquer, notice }) {
   const { api } = usePortal();
   const hoje = hojeBrasilia();
   const maxDias = Number.isFinite(regras?.antecedenciaMaxDias) && regras.antecedenciaMaxDias > 0 ? regras.antecedenciaMaxDias : 60;
   const minDia = hoje;
   const maxDia = somaDias(hoje, maxDias);
-  const dias = useMemo(() => Array.from({ length: Math.min(DIAS_NA_FAIXA, maxDias + 1) }, (_, i) => somaDias(hoje, i)), [hoje, maxDias]);
+  const dias = useMemo(() => Array.from({ length: Math.min(VAGAS_DIAS_MAX, maxDias + 1) }, (_, i) => somaDias(hoje, i)), [hoje, maxDias]);
   const [state, setState] = useState({ status: 'loading', slots: [], motivo: null, error: null });
+  const [vagas, setVagas] = useState({ ...SEM_CONTAGEM, status: 'loading' });
   const [retry, setRetry] = useState(0);
   const chave = `${servicoIds.join(',')}|${profissionalId ?? ''}|${porte ?? ''}|${data}|${reloadToken}|${retry}`;
   const lastValue = useRef(value);
@@ -104,7 +110,7 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
         /* Um horário por início (com "qualquer", a API pode mandar o mesmo horário de mais de uma pessoa). */
         const vistos = new Set();
         const slots = r.slots.filter((s) => (vistos.has(s.inicio) ? false : vistos.add(s.inicio)));
-        setState({ status: 'ready', slots, motivo: r.motivoVazio ?? null, error: null });
+        setState({ status: 'ready', dia: data, slots, motivo: r.motivoVazio ?? null, error: null });
         /* Horário escolhido que sumiu da lista (outro cliente levou): limpa a escolha. */
         if (lastValue.current && !slots.some((s) => s.inicio === lastValue.current.inicio)) onChange(null);
       })
@@ -114,6 +120,23 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, chave]);
+
+  useEffect(() => {
+    let vivo = true;
+    /* O espaço dos números fica guardado enquanto eles não chegam; depois de uma falha, só volta com a resposta. */
+    setVagas((v) => ({ ...SEM_CONTAGEM, status: v.status === 'error' ? 'error' : 'loading' }));
+    api
+      .vagas({ servicos: servicoIds, profissionalId, de: dias[0], dias: dias.length, porte })
+      .then((r) => {
+        if (!vivo) return;
+        setVagas(r.dias.length ? { status: 'ready', dias: Object.fromEntries(r.dias.map((d) => [d.data, d.vagas])), primeiro: r.primeiro } : SEM_CONTAGEM);
+      })
+      .catch(() => vivo && setVagas(SEM_CONTAGEM));
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, dias, servicoIds.join(','), profissionalId, porte, reloadToken, retry]);
 
   const porPeriodo = useMemo(() => {
     const grupos = new Map();
@@ -129,20 +152,61 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
 
   const proximoDia = somaDias(data, 1);
   const quantos = state.slots.length;
+  /* A contagem pode ter alguns segundos: no dia que está aberto, vale a lista que está na tela. */
+  const diaNaTela = state.status === 'ready' ? state.dia : null;
+  const contando = vagas.status !== 'error';
+  const vagasDe = (dia) => (vagas.status !== 'ready' ? undefined : dia === diaNaTela ? quantos : vagas.dias[dia]);
+  const primeiro = vagas.primeiro && partesBrasilia(vagas.primeiro.inicio)?.dia === diaNaTela ? state.slots[0] : vagas.primeiro;
+  const escolherPrimeiro = () => {
+    onPrimeiro(escolhaDe(primeiro), partesBrasilia(primeiro.inicio).dia);
+    /* O botão sai da tela depois do toque: o foco vai para o título dos horários em vez de se perder. */
+    document.getElementById('ag-horarios-titulo')?.focus({ preventScroll: true });
+  };
   const vazio = motivoSemHorario(state.motivo, { regras, rotulos, profissionalNome: profissionalId ? profissionalNome : null, ultimoDia: maxDia });
 
   return (
     <div className="p-slotpicker">
+      {onPrimeiro && contando ? (
+        <div className="pv-primeiro">
+          {primeiro && value?.inicio !== primeiro.inicio ? (
+            <button type="button" className="pv-primeiro__btn" onClick={escolherPrimeiro}>
+              <span>
+                <small>Primeiro horário livre</small>
+                <strong>
+                  {quandoCurto(primeiro.inicio)}
+                  {primeiro.profissionalNome ? ` com ${primeiro.profissionalNome}` : ''}
+                </strong>
+              </span>
+              <PIcon name="chevron" />
+            </button>
+          ) : primeiro ? (
+            <p>
+              <PIcon name="check" /> Você escolheu o primeiro horário livre.
+            </p>
+          ) : vagas.status === 'ready' && !vagas.primeiro ? (
+            <p>Nenhum horário livre nos próximos {dias.length} dias.</p>
+          ) : null}
+        </div>
+      ) : null}
       <fieldset className="p-fieldset p-fieldset--flat">
         <legend className="p-legend">Escolha o dia</legend>
         <div className="p-days" role="group" aria-label="Próximos dias">
           {dias.map((dia) => {
             const c = diaCurto(dia);
+            const n = vagasDe(dia);
             return (
-              <button key={dia} type="button" className="p-day" aria-pressed={data === dia} onClick={() => onData(dia)} aria-label={diaExtenso(dia)}>
+              <button
+                key={dia}
+                type="button"
+                className={`p-day${contando ? ' p-day--vagas' : ''}${n === 0 ? ' p-day--cheio' : ''}`}
+                aria-pressed={data === dia}
+                onClick={() => onData(dia)}
+                aria-label={`${diaExtenso(dia)}${n === undefined ? '' : `, ${vagasEmTexto(n)}`}`}
+              >
                 <span className="p-day__sem">{dia === hoje ? 'hoje' : c.sem}</span>
                 <span className="p-day__num">{c.num}</span>
                 <span className="p-day__mes">{c.mes}</span>
+                {contando ? <span className="p-day__vagas">{n === undefined ? '\u00a0' : vagasEmTexto(n)}</span> : null}
               </button>
             );
           })}
@@ -223,7 +287,7 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
                     type="button"
                     className="p-slot"
                     aria-pressed={value?.inicio === slot.inicio}
-                    onClick={() => onChange({ inicio: slot.inicio, profissionalId: slot.profissionalId, profissionalNome: slot.profissionalNome, duracaoMin: slot.duracaoMin, total: slot.total })}
+                    onClick={() => onChange(escolhaDe(slot))}
                   >
                     {slot.hora}
                   </button>
@@ -575,6 +639,7 @@ function BookingFlow({ agenda, loja }) {
                 onData={(d) => (setData(d), setSlot(null), setSlotAviso(null))}
                 value={slot}
                 onChange={setSlot}
+                onPrimeiro={(s, d) => (setData(d), setSlot(s), setSlotAviso(null))}
                 reloadToken={reloadToken}
                 rotulos={rot}
                 notice={slotAviso}

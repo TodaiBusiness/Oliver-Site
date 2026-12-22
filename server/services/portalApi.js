@@ -16,6 +16,7 @@ import { config, DEFAULT_TIMEOUT_MS, PORTAL } from '../config.js';
 import { AppError } from '../http/errors.js';
 import { detectarTipoReal } from '../security/imageValidation.js';
 import { onlyDigits } from '../../shared/taxId.js';
+import { VAGAS_DIAS_MAX } from '../../shared/agendaLimites.js';
 
 const UNAVAILABLE = 'O portal da loja está indisponível agora. Tente novamente em instantes.';
 const INACTIVE = 'Esta loja não está recebendo pedidos pelo portal agora.';
@@ -91,6 +92,7 @@ function pickEntregaKm(value) {
   if (base === null || porKm === null || base < 0 || porKm < 0) return null;
   return { base, porKm, maxKm: maxKm !== null && maxKm > 0 ? maxKm : null };
 }
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
 /* Próxima abertura da API: yyyy-MM-ddTHH:mm em hora de Brasília (sem fuso). */
 const ISO_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
@@ -126,6 +128,9 @@ export function portalApiClient({
     : null;
   const vitrineCache = new Map();
   const agendaCache = new Map();
+  /* A contagem de vagas é a consulta mais cara da agenda: vale um pouco mais que as outras. */
+  const vagasCache = new Map();
+  const vagasMs = cacheMs > 0 ? 30_000 : 0;
 
   const seg = (value) => encodeURIComponent(String(value));
 
@@ -408,6 +413,19 @@ export function portalApiClient({
     };
   }
 
+  function pickSlot(s) {
+    return {
+      inicio: clip(s?.inicio, 40),
+      fim: clip(s?.fim, 40),
+      profissionalId: clip(s?.profissionalId == null ? '' : String(s.profissionalId), 64),
+      profissionalNome: clip(s?.profissionalNome, 80),
+      /* Duração e total JÁ com o porte e as exceções do profissional (o que a API vai gravar). */
+      duracaoMin: num(s?.duracaoMin),
+      total: num(s?.total),
+    };
+  }
+  const slotValido = (s) => Boolean(s.inicio && s.profissionalId);
+
   function pickAgendamento(a) {
     const pet = a.pet && typeof a.pet === 'object' ? a.pet : null;
     return {
@@ -588,24 +606,32 @@ export function portalApiClient({
         business: true,
       });
       return {
-        slots: list(body.slots, 400)
-          .map((s) => ({
-            inicio: clip(s?.inicio, 40),
-            fim: clip(s?.fim, 40),
-            profissionalId: clip(s?.profissionalId == null ? '' : String(s.profissionalId), 64),
-            profissionalNome: clip(s?.profissionalNome, 80),
-            /* Duração e total JÁ com o porte e as exceções do profissional (o que a API vai gravar). */
-            duracaoMin: num(s?.duracaoMin),
-            total: num(s?.total),
-          }))
-          .filter((s) => s.inicio && s.profissionalId),
+        slots: list(body.slots, 400).map(pickSlot).filter(slotValido),
         motivoVazio: clip(body.motivoVazio, 60),
       };
     },
 
+    /** B2b. Quantas vagas cada dia do período tem e o primeiro horário livre dele. */
+    async vagas(slug, { servicos, profissionalId, de, dias, porte }) {
+      const query = { servicos: servicos.join(','), profissionalId: profissionalId ?? 'qualquer', de, dias, porte };
+      const chave = `${slug}|${JSON.stringify(query)}`;
+      const hit = vagasCache.get(chave);
+      if (hit && hit.until > now()) return hit.value;
+      const body = await json('GET', `${seg(slug)}/agenda/vagas`, { query, business: true });
+      const primeiro = pickSlot(body.primeiro);
+      const value = {
+        dias: list(body.dias, VAGAS_DIAS_MAX)
+          .map((d) => ({ data: clip(d?.data, 10), vagas: num(d?.vagas) }))
+          .filter((d) => DIA.test(d.data) && Number.isInteger(d.vagas) && d.vagas >= 0),
+        primeiro: slotValido(primeiro) ? primeiro : null,
+      };
+      remember(vagasCache, chave, { value }, vagasMs);
+      return value;
+    },
+
     /** B3. Cria o agendamento (a API recalcula tudo e segura o horário). */
     async criarAgendamento(slug, agendamento) {
-      const body = await json('POST', `${seg(slug)}/agendamentos`, { body: agendamento, business: true });
+      const body = await json('POST', `${seg(slug)}/agendamentos`, { body: agendamento, business: true }).finally(() => esqueceVagas(slug));
       return {
         id: clip(String(body.id ?? body.agendamentoId ?? ''), 64),
         referencia: clip(body.referencia, 40),
@@ -628,12 +654,12 @@ export function portalApiClient({
     },
 
     async cancelarAgendamento(slug, id, contaId) {
-      const body = await json('POST', `${seg(slug)}/agendamentos/${seg(id)}/cancelar`, { query: { contaId }, body: {}, business: true });
+      const body = await json('POST', `${seg(slug)}/agendamentos/${seg(id)}/cancelar`, { query: { contaId }, body: {}, business: true }).finally(() => esqueceVagas(slug));
       return { estado: clip(body.estado, 24) ?? 'cancelado_cliente' };
     },
 
     async remarcarAgendamento(slug, id, contaId, dados) {
-      const body = await json('POST', `${seg(slug)}/agendamentos/${seg(id)}/remarcar`, { query: { contaId }, body: dados, business: true });
+      const body = await json('POST', `${seg(slug)}/agendamentos/${seg(id)}/remarcar`, { query: { contaId }, body: dados, business: true }).finally(() => esqueceVagas(slug));
       return { estado: clip(body.estado, 24) ?? 'solicitado', inicio: clip(body.inicio, 40) };
     },
 
@@ -643,8 +669,13 @@ export function portalApiClient({
     },
   };
 
-  function remember(cache, slug, entry) {
+  function remember(cache, slug, entry, ms = cacheMs) {
     if (cache.size >= 500) cache.delete(cache.keys().next().value);
-    cache.set(slug, { ...entry, until: now() + cacheMs });
+    cache.set(slug, { ...entry, until: now() + ms });
+  }
+
+  /** Marcou, cancelou, remarcou ou perdeu o horário para outra pessoa: a contagem guardada da loja não vale mais. */
+  function esqueceVagas(slug) {
+    for (const chave of vagasCache.keys()) if (chave.startsWith(`${slug}|`)) vagasCache.delete(chave);
   }
 }

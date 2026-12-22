@@ -1956,6 +1956,26 @@ dl.p-summary > div {
   font-size: 1.25rem;
   font-weight: 800;
 }
+/* Com as vagas do dia: largura e altura fixas, para nada andar quando os números chegam. */
+.p-day--vagas {
+  width: 4.5rem;
+  min-height: 92px;
+  padding-inline: 0;
+}
+.p-day__vagas {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.p-day--cheio {
+  border-color: var(--p-line);
+  background: var(--p-surface);
+  color: var(--p-muted);
+}
+.p-day--cheio :is(.p-day__num, .p-day__vagas) {
+  font-weight: 500;
+}
 .p-day[aria-pressed='true'] {
   background: var(--p-accent);
   border-color: var(--p-accent);

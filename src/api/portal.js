@@ -31,7 +31,7 @@ export async function buscarCep(cep, { signal } = {}) {
 export const PORTAL_SESSION_EXPIRED = 'todai:portal-session-expired';
 
 /* Rotas públicas: um 401 nelas nunca quer dizer "sua sessão caiu". */
-const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado', '/agenda', '/agenda/horarios']);
+const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado', '/agenda', '/agenda/horarios', '/agenda/vagas']);
 
 async function request(slug, method, path, body) {
   let response;
@@ -103,6 +103,11 @@ export function portalApi(slug) {
       const q = new URLSearchParams({ servicos: servicos.join(','), profissionalId: profissionalId || 'qualquer', data });
       if (porte) q.set('porte', porte);
       return get(`/agenda/horarios?${q}`);
+    },
+    vagas: ({ servicos, profissionalId, de, dias, porte }) => {
+      const q = new URLSearchParams({ servicos: servicos.join(','), profissionalId: profissionalId || 'qualquer', de, dias });
+      if (porte) q.set('porte', porte);
+      return get(`/agenda/vagas?${q}`);
     },
     agendamentos: () => get('/agendamentos'),
     agendamento: (id) => get(`/agendamentos/${encodeURIComponent(id)}`),
