@@ -202,6 +202,14 @@ export function quandoEmTexto(inicio) {
   return p ? `${diaExtenso(p.dia)} às ${p.hora}` : '';
 }
 
+/** "qua, 23 de dez às 09:00", para onde o texto inteiro não cabe. */
+export function quandoCurto(inicio) {
+  const p = partesBrasilia(inicio);
+  if (!p) return '';
+  const c = diaCurto(p.dia);
+  return `${c.sem}, ${c.num} de ${c.mes} às ${p.hora}`;
+}
+
 /** 45 → "45 min", 90 → "1 h 30 min", 120 → "2 h". */
 export function duracaoEmTexto(min) {
   if (!Number.isFinite(min) || min <= 0) return '';
@@ -248,6 +256,37 @@ export function rotulosDaAgenda(agenda) {
     profissionais: r.profissionais || (r.profissional ? `${profissional}s` : base.profissionais),
     qualquer: r.qualquer || (r.profissional ? `Qualquer ${profissional.toLowerCase()}` : base.qualquer),
     agendar: r.agendar || 'Agendar horário',
+  };
+}
+
+/**
+ * Por que o dia não tem horário livre, com o que dá para fazer. Os códigos vêm da API; dia fechado e dia
+ * lotado chegam com o mesmo (`sem_horarios`), então o texto não afirma qual dos dois é.
+ */
+export function motivoSemHorario(motivo, { regras, rotulos, profissionalNome, ultimoDia } = {}) {
+  const papel = (rotulos?.profissional ?? 'Profissional').toLowerCase();
+  if (motivo === 'antecedencia_minima') {
+    const prazo = duracaoEmTexto(regras?.antecedenciaMinMin);
+    return {
+      titulo: 'Não dá mais tempo de marcar neste dia',
+      texto: prazo ? `A loja pede pelo menos ${prazo} de antecedência. Escolha outro dia.` : 'Escolha outro dia.',
+    };
+  }
+  if (motivo === 'antecedencia_maxima') {
+    return {
+      titulo: 'A agenda deste dia ainda não abriu',
+      texto: ultimoDia ? `Por enquanto dá para marcar até ${diaExtenso(ultimoDia)}.` : 'Escolha um dia mais próximo.',
+    };
+  }
+  if (motivo === 'profissional_nao_atende') {
+    return {
+      titulo: profissionalNome ? `${profissionalNome} não faz este atendimento` : 'Ninguém atende estes serviços juntos',
+      texto: profissionalNome ? `Escolha outro ${papel} para ver os horários.` : 'Marque os serviços em horários separados.',
+    };
+  }
+  return {
+    titulo: profissionalNome ? `${profissionalNome} não tem horário livre neste dia` : 'Nenhum horário livre neste dia',
+    texto: profissionalNome ? `Veja outro dia ou outro ${papel}.` : 'A loja pode estar fechada ou com a agenda cheia. Veja outro dia.',
   };
 }
 

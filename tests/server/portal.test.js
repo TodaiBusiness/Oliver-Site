@@ -1107,17 +1107,19 @@ test('/l/* é privado (noindex), responde 200 na SPA e o corpo do portal tem tet
   assert.equal(bodyLimitFor('/api/portal/loja-demo/pedidos'), 32 * 1024);
 });
 
+const PORTAL_TABLES = ['portal_accounts', 'portal_sessions', 'portal_resets', 'portal_bookings'];
+
 test('as tabelas do portal existem nos dois schemas e carregam store_slug; reset as apaga', async () => {
   const { db, close } = await portalApp();
   try {
     const nomes = (await db.query("SELECT name FROM sqlite_master WHERE type='table'")).map((r) => r.name);
-    for (const t of ['portal_accounts', 'portal_sessions', 'portal_resets']) assert.ok(nomes.includes(t), t);
+    for (const t of PORTAL_TABLES) assert.ok(nomes.includes(t), t);
   } finally {
     close();
   }
   for (const arquivo of ['schema.sqlite.sql', 'schema.postgres.sql']) {
     const sql = readFileSync(join(raiz, 'server/db', arquivo), 'utf8');
-    for (const t of ['portal_accounts', 'portal_sessions', 'portal_resets']) {
+    for (const t of PORTAL_TABLES) {
       const bloco = new RegExp(`CREATE TABLE IF NOT EXISTS ${t} \\(([\\s\\S]*?)\\n\\);`).exec(sql);
       assert.ok(bloco, `${arquivo}: ${t}`);
       assert.match(bloco[1], /store_slug/, `${arquivo}: ${t} sem store_slug`);
@@ -1126,7 +1128,7 @@ test('as tabelas do portal existem nos dois schemas e carregam store_slug; reset
   }
   for (const arquivo of ['reset.sqlite.sql', 'reset.postgres.sql']) {
     const sql = readFileSync(join(raiz, 'server/db', arquivo), 'utf8');
-    for (const t of ['portal_accounts', 'portal_sessions', 'portal_resets']) assert.match(sql, new RegExp(`DROP TABLE IF EXISTS ${t}`));
+    for (const t of PORTAL_TABLES) assert.match(sql, new RegExp(`DROP TABLE IF EXISTS ${t}`));
   }
 });
 

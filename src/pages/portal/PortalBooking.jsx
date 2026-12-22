@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, describedBy, useLoad } from './ui.jsx';
+import PassoDados, { PortePicker, validaDados } from './PortalBookingDados.jsx';
+import { SERVICOS_MAX } from '../../../shared/agendaLimites.js';
+import { apagarRascunho, guardarRascunho, lerRascunho } from './agendaRascunho.js';
+import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
 import {
   brl,
   diaCurto,
@@ -9,10 +12,11 @@ import {
   duracaoEmTexto,
   ehPetShop,
   hojeBrasilia,
+  motivoSemHorario,
   partesBrasilia,
   periodoDoHorario,
   precoMinimoServico,
-  quandoEmTexto,
+  quandoCurto,
   rotulosDaAgenda,
   servicoPorPorte,
   somaDias,
@@ -21,12 +25,6 @@ import {
 const newKey = () =>
   globalThis.crypto?.randomUUID?.().replace(/-/g, '') ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
-const PORTES = [
-  ['P', 'Pequeno', 'até 10 kg'],
-  ['M', 'Médio', '10 a 25 kg'],
-  ['G', 'Grande', 'acima de 25 kg'],
-];
-const ESPECIES = ['Cão', 'Gato', 'Outro'];
 const DIAS_NA_FAIXA = 14;
 
 /** Abas "Novo agendamento" e "Meus agendamentos", comuns às duas telas. */
@@ -79,20 +77,11 @@ export function AgendaIndisponivel({ state, reload }) {
 
 /* ======================================================= escolha de horário */
 
-const MOTIVOS_VAZIO = {
-  sem_expediente: 'A loja não atende neste dia.',
-  sem_profissional: 'Ninguém atende este serviço neste dia.',
-  antecedencia: 'Já passou do prazo para marcar neste dia.',
-  fora_antecedencia: 'Já passou do prazo para marcar neste dia.',
-  muito_longe: 'Este dia está além do prazo que a loja aceita.',
-  folga: 'Folga neste dia.',
-};
-
 /**
  * Dia + horários livres. Os horários vêm prontos da API (jornada, pausas, folgas, ocupação):
  * aqui só se escolhe. Mostrados em hora de Brasília, em botões por período.
  */
-export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, onData, value, onChange, reloadToken = 0, rotulos, notice }) {
+export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, onData, value, onChange, reloadToken = 0, rotulos, profissionalNome, onQualquer, notice }) {
   const { api } = usePortal();
   const hoje = hojeBrasilia();
   const maxDias = Number.isFinite(regras?.antecedenciaMaxDias) && regras.antecedenciaMaxDias > 0 ? regras.antecedenciaMaxDias : 60;
@@ -140,6 +129,7 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
 
   const proximoDia = somaDias(data, 1);
   const quantos = state.slots.length;
+  const vazio = motivoSemHorario(state.motivo, { regras, rotulos, profissionalNome: profissionalId ? profissionalNome : null, ultimoDia: maxDia });
 
   return (
     <div className="p-slotpicker">
@@ -157,7 +147,7 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
             );
           })}
         </div>
-        <Field id="ag-outra-data" label="Outra data" hint="Use se o dia que você quer não está na lista acima.">
+        <Field id="ag-outra-data" label="Outra data" className="pv-outradata">
           <input
             id="ag-outra-data"
             className="p-input p-input--date"
@@ -165,16 +155,15 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
             min={minDia}
             max={maxDia}
             value={data}
-            aria-describedby="ag-outra-data-hint"
             onChange={(e) => e.target.value && e.target.value >= minDia && e.target.value <= maxDia && onData(e.target.value)}
           />
         </Field>
       </fieldset>
 
-      <h3 className="p-h3" id="ag-horarios-titulo">
-        Horários livres em {diaExtenso(data)}
+      <h3 className="p-h3" id="ag-horarios-titulo" tabIndex={-1}>
+        Horários de {diaExtenso(data)}
       </h3>
-      <p className="p-muted p-small">Horários de Brasília.</p>
+      <p className="p-muted p-small">Horário de Brasília.</p>
       {notice ? (
         <div className="p-notice p-notice--warn" role="alert">
           <PIcon name="alert" />
@@ -182,7 +171,7 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
         </div>
       ) : null}
       <p className="sr-only" role="status" aria-live="polite">
-        {state.status === 'ready' ? (quantos ? `${quantos} horários livres em ${diaExtenso(data)}.` : 'Nenhum horário livre neste dia.') : ''}
+        {state.status === 'ready' ? (quantos ? `${quantos} horários livres em ${diaExtenso(data)}.` : `${vazio.titulo}. ${vazio.texto}`) : ''}
       </p>
 
       {state.status === 'loading' ? <Spinner label="Buscando horários livres" /> : null}
@@ -202,17 +191,23 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
       {state.status === 'ready' && quantos === 0 ? (
         <EmptyState
           icon="calendar"
-          title="Sem horários livres neste dia"
+          title={vazio.titulo}
           action={
-            proximoDia <= maxDia ? (
-              <button type="button" className="p-btn p-btn--ghost" onClick={() => onData(proximoDia)}>
-                Ver {diaExtenso(proximoDia)}
-              </button>
-            ) : null
+            <div className="p-actions pv-vazio__acoes">
+              {profissionalId && onQualquer ? (
+                <button type="button" className="p-btn p-btn--ghost" onClick={onQualquer}>
+                  Ver com {rotulos.qualquer.toLowerCase()}
+                </button>
+              ) : null}
+              {proximoDia <= maxDia && state.motivo !== 'profissional_nao_atende' ? (
+                <button type="button" className="p-btn p-btn--ghost" onClick={() => onData(proximoDia)}>
+                  Ver {diaExtenso(proximoDia)}
+                </button>
+              ) : null}
+            </div>
           }
         >
-          {MOTIVOS_VAZIO[state.motivo] ?? 'Todos os horários estão ocupados.'} Escolha outro dia
-          {rotulos && profissionalId ? ` ou outro ${rotulos.profissional.toLowerCase()}` : ''}.
+          {vazio.texto}
         </EmptyState>
       ) : null}
 
@@ -242,29 +237,60 @@ export function SlotPicker({ servicoIds, profissionalId, porte, regras, data, on
   );
 }
 
-/* ================================================================ porte */
+/* ============================================================ com quem? */
 
-export function PortePicker({ value, onChange, error }) {
+const iniciais = (nome) =>
+  nome
+    .trim()
+    .split(/\s+/)
+    .filter((_, i, partes) => i === 0 || i === partes.length - 1)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join('');
+
+/** Quem atende, à vista junto dos horários: "qualquer um" ou uma pessoa (só quem faz tudo que foi escolhido). */
+function QuemAtende({ profissionais, value, onChange, rotulos }) {
+  if (profissionais.length < 2) {
+    return profissionais.length ? (
+      <p className="pv-quem__so">
+        Quem atende: <strong>{profissionais[0].nome}</strong>
+      </p>
+    ) : null;
+  }
+  const opcoes = [{ id: 'qualquer', nome: rotulos.qualquer }, ...profissionais];
   return (
-    <fieldset className="p-fieldset p-fieldset--flat" aria-describedby={error ? 'ag-porte-error' : undefined}>
-      <legend className="p-legend">Porte do pet</legend>
-      <div className="p-grid3">
-        {PORTES.map(([id, nome, dica]) => (
-          <label key={id} className="p-choice p-choice--compact">
-            <input type="radio" name="ag-porte" checked={value === id} onChange={() => onChange(id)} />
-            <span>
-              <strong>{nome}</strong>
-              <small>{dica}</small>
+    <fieldset className="p-fieldset p-fieldset--flat">
+      <legend className="p-legend">Com quem?</legend>
+      <div className="pv-quem">
+        {opcoes.map((p) => (
+          <label key={p.id} className="pv-quem__op">
+            <input type="radio" name="ag-pro" checked={value === p.id} onChange={() => onChange(p.id)} />
+            <span className="pv-quem__foto" aria-hidden="true">
+              {p.id === 'qualquer' ? <PIcon name="people" size={24} /> : iniciais(p.nome)}
             </span>
+            <span className="pv-quem__nome">{p.nome}</span>
           </label>
         ))}
       </div>
-      {error ? (
-        <p className="p-field__error" id="ag-porte-error">
-          {error}
-        </p>
-      ) : null}
     </fieldset>
+  );
+}
+
+/* ============================================================== serviços */
+
+/** Nome, duração e preço de um serviço (na loja e no passo 1). */
+export function ServicoTexto({ servico }) {
+  const variavel = servico.exigePorte && servico.porte;
+  return (
+    <>
+      <span className="p-service__body">
+        <strong>{servico.nome}</strong>
+        <small>{variavel ? 'Duração e preço conforme o porte' : duracaoEmTexto(servico.duracao)}</small>
+      </span>
+      <span className="p-service__price">
+        {variavel ? <small>a partir de </small> : null}
+        {brl(precoMinimoServico(servico))}
+      </span>
+    </>
   );
 }
 
@@ -286,21 +312,39 @@ export default function PortalBooking() {
   return <BookingFlow agenda={state.data} loja={loja.data} />;
 }
 
+const PASSOS = [
+  ['servico', 'Serviço'],
+  ['horario', 'Horário'],
+  ['dados', 'Seus dados'],
+];
+
 function BookingFlow({ agenda, loja }) {
-  const { api, path } = usePortal();
+  const { slug, api, path, signedIn, isGuest, session, aceitaConvidado, startGuest } = usePortal();
+  /* Site sem provedor de e-mail configurado: não pede o e-mail nem promete aviso. */
+  const avisaPorEmail = Boolean(loja.avisaPorEmail);
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
   const rot = rotulosDaAgenda(agenda);
-  const pet = ehPetShop(agenda);
   const regras = agenda.regras ?? {};
 
-  const [passo, setPasso] = useState(0);
-  const [servicos, setServicos] = useState([]);
-  const [profissionalId, setProfissionalId] = useState('qualquer');
-  const [data, setData] = useState(hojeBrasilia());
-  const [slot, setSlot] = useState(null);
-  const [porte, setPorte] = useState('');
-  const [petDados, setPetDados] = useState({ nome: '', especie: 'Cão', raca: '' });
-  const [observacao, setObservacao] = useState('');
+  /* De volta do login com as escolhas guardadas, ou vindo da loja com um serviço já tocado. */
+  const [inicial] = useState(() => {
+    const tocado = location.state?.servico;
+    if (agenda.servicos.some((s) => s.id === tocado)) return { servicos: [tocado] };
+    return lerRascunho(slug, agenda) ?? {};
+  });
+  useEffect(() => apagarRascunho(slug), [slug]);
+
+  const [servicos, setServicos] = useState(inicial.servicos ?? []);
+  const [profissionalId, setProfissionalId] = useState(inicial.profissionalId ?? 'qualquer');
+  const [data, setData] = useState(inicial.data && inicial.data >= hojeBrasilia() ? inicial.data : hojeBrasilia());
+  const [slot, setSlot] = useState(inicial.slot ?? null);
+  const [porte, setPorte] = useState(inicial.porte ?? '');
+  const [pet, setPet] = useState(inicial.pet ?? { nome: '', especie: 'Cão', raca: '' });
+  const [observacao, setObservacao] = useState(inicial.observacao ?? '');
+  const [contato, setContato] = useState({ nome: '', telefone: '', email: '' });
+  const [trocarPessoa, setTrocarPessoa] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [slotAviso, setSlotAviso] = useState(null);
   const [erro, setErro] = useState(null);
@@ -311,99 +355,124 @@ function BookingFlow({ agenda, loja }) {
   const keyRef = useRef(null);
 
   const escolhidos = useMemo(() => agenda.servicos.filter((s) => servicos.includes(s.id)), [agenda.servicos, servicos]);
-  const precisaPorte = escolhidos.some((s) => s.exigePorte);
   const profissionais = useMemo(
     () => agenda.profissionais.filter((p) => servicos.every((id) => p.servicos.includes(id))),
     [agenda.profissionais, servicos]
   );
-  const profissionalAtual = profissionalId === 'qualquer' ? null : agenda.profissionais.find((p) => p.id === profissionalId);
+  const profissional = profissionais.find((p) => p.id === profissionalId) ?? null;
+  const precisaPorte = escolhidos.some((s) => s.exigePorte);
+  const pedePet = ehPetShop(agenda) || precisaPorte;
+  /* Quem marca: a conta (ou o convidado deste aparelho), ou nome e WhatsApp digitados agora. */
+  const pedeContato = aceitaConvidado && (!signedIn || (isGuest && trocarPessoa));
+  const pedeConta = !signedIn && !aceitaConvidado;
+  const semCadastro = pedeContato || isGuest;
 
-  const passos = useMemo(
-    () => [
-      ['servicos', 'Serviço'],
-      ['profissional', rot.profissional],
-      ['horario', 'Dia e horário'],
-      ...(pet ? [['pet', 'Seu pet']] : []),
-      ['revisar', 'Revisar e enviar'],
-    ],
-    [pet, rot.profissional]
-  );
-  const id = passos[passo][0];
+  /* ------------------------------------------------------------- passos
+     O passo fica no endereço: o botão voltar do celular volta um passo, em vez de perder as escolhas. */
+  const liberado = !servicos.length || !profissionais.length ? 0 : slot ? 2 : 1;
+  const pedido = Math.max(0, PASSOS.findIndex(([k]) => k === params.get('passo')));
+  const passo = Math.min(pedido, liberado);
+  const id = PASSOS[passo][0];
+  const irPara = (i, opcoes) => setParams(i ? { passo: PASSOS[i][0] } : {}, opcoes);
+  const montou = useRef(false);
 
-  /* Cada passo novo leva o foco ao título (leitor de tela anuncia). */
   useEffect(() => {
+    if (pedido !== passo) irPara(passo, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido, passo]);
+
+  /* Cada passo novo leva o foco ao título (leitor de tela anuncia); na chegada, quem recebe é o título da página. */
+  useEffect(() => {
+    if (!montou.current) {
+      montou.current = true;
+      return;
+    }
+    setErro(null);
+    setCampos({});
     titleRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [passo]);
 
-  /* Mudou algo que invalida o horário escolhido: nova chave de envio e horário limpo. */
+  /* Mudou o pedido: chave de envio nova (repetir o mesmo envio usa a mesma e não marca duas vezes). */
   useEffect(() => {
     keyRef.current = null;
-  }, [servicos, profissionalId, slot, porte, petDados, observacao]);
+  }, [servicos, profissionalId, slot, porte, pet, observacao]);
 
-  /* O horário escolhido traz duração e total da API (com o porte e a exceção do profissional); sem ele, a conta é pela tabela de serviços. */
-  const total = Number.isFinite(slot?.total) ? slot.total : escolhidos.reduce((s, sv) => s + (servicoPorPorte(sv, porte).preco ?? 0), 0);
-  const duracaoTotal = Number.isFinite(slot?.duracaoMin) ? slot.duracaoMin : escolhidos.reduce((s, sv) => s + (servicoPorPorte(sv, porte).duracao ?? 0), 0);
-  /* Se o profissional tem valor próprio num serviço, a soma da tabela não bate com o total da API: aí o resumo mostra só o total certo. */
-  const somaTabela = escolhidos.reduce((s, sv) => s + (servicoPorPorte(sv, porte).preco ?? 0), 0);
-  const linhasBatem = !Number.isFinite(slot?.total) || Math.abs(somaTabela - slot.total) < 0.005;
-  const algumPrecoVariavel = escolhidos.some((s) => s.exigePorte) && !porte;
+  /* ---------------------------------------------------------- resumo
+     O horário escolhido traz duração e total da API (com o porte e o valor do profissional); sem ele, a tabela de serviços. */
+  const semPorte = precisaPorte && !porte;
+  const soma = (f) => escolhidos.reduce((s, sv) => s + (f(sv) ?? 0), 0);
+  const total = Number.isFinite(slot?.total) ? slot.total : semPorte ? soma(precoMinimoServico) : soma((sv) => servicoPorPorte(sv, porte).preco);
+  const duracao = Number.isFinite(slot?.duracaoMin) ? slot.duracaoMin : semPorte ? null : soma((sv) => servicoPorPorte(sv, porte).duracao);
+  const quem = slot?.profissionalNome ?? profissional?.nome ?? null;
+  const resumo = slot ? `${quandoCurto(slot.inicio)}${quem ? ` com ${quem}` : ''}` : escolhidos.map((s) => s.nome).join(' + ');
 
   const alternarServico = (sid) => {
-    setServicos((atual) => (atual.includes(sid) ? atual.filter((x) => x !== sid) : [...atual, sid]));
+    const novos = servicos.includes(sid) ? servicos.filter((x) => x !== sid) : [...servicos, sid];
+    setServicos(novos);
     setSlot(null);
     setSlotAviso(null);
     setErro(null);
-    /* Quem não faz o conjunto escolhido deixa de valer: volta para "qualquer". */
-    setProfissionalId('qualquer');
+    /* A pessoa escolhida só continua se fizer tudo que está marcado. */
+    const continua = agenda.profissionais.some((p) => p.id === profissionalId && novos.every((s) => p.servicos.includes(s)));
+    if (!continua) setProfissionalId('qualquer');
+  };
+  const escolherQuem = (pid) => {
+    setProfissionalId(pid);
+    setSlot(null);
+    setSlotAviso(null);
   };
 
   const falha = (mensagem, detalhes) => {
+    const lista = detalhes && typeof detalhes === 'object' ? detalhes : {};
     setErro(mensagem);
-    setCampos(detalhes && typeof detalhes === 'object' ? detalhes : {});
-    setTimeout(() => errorRef.current?.focus(), 0);
+    setCampos(lista);
+    /* Leva ao primeiro campo com erro; sem campo, ao aviso. */
+    setTimeout(() => (document.querySelector('.pv-book [aria-invalid="true"]') ?? errorRef.current)?.focus(), 0);
   };
 
-  const validaPasso = () => {
-    setErro(null);
-    setCampos({});
-    if (id === 'servicos' && servicos.length === 0) return falha('Escolha ao menos um serviço para continuar.'), false;
+  const avancar = () => {
+    if (id === 'servico') {
+      if (!servicos.length) return falha('Escolha pelo menos um serviço.');
+      if (!profissionais.length) return falha('Ninguém faz esses serviços juntos. Marque em horários separados.');
+    }
     if (id === 'horario') {
-      if (precisaPorte && !porte) return setCampos({ 'pet.porte': 'Escolha o porte do pet para ver os horários.' }), falha('Escolha o porte do pet para ver os horários.'), false;
-      if (!slot) return falha('Escolha um horário livre para continuar.'), false;
+      if (semPorte) return falha('Escolha o porte do pet para ver os horários.', { 'pet.porte': 'Escolha o porte do pet.' });
+      if (!slot) return document.getElementById('ag-horarios-titulo')?.focus();
     }
-    if (id === 'pet') {
-      const c = {};
-      if (!petDados.nome.trim()) c['pet.nome'] = 'Informe o nome do pet.';
-      if (!porte) c['pet.porte'] = 'Escolha o porte do pet.';
-      if (Object.keys(c).length) return falha('Complete os dados do pet.', c), false;
-    }
-    return true;
+    irPara(passo + 1);
   };
 
-  const avancar = () => validaPasso() && setPasso((p) => Math.min(p + 1, passos.length - 1));
-  const voltar = () => {
-    setErro(null);
-    setCampos({});
-    setPasso((p) => Math.max(p - 1, 0));
-  };
+  const guardar = () => guardarRascunho(slug, { servicos, slot, profissionalId, data, porte, pet, observacao });
 
-  const enviar = async () => {
+  const enviar = async (event) => {
+    event.preventDefault();
+    if (enviando) return;
     setErro(null);
     setCampos({});
+    const faltas = validaDados({ pedePet, pet, porte, pedeContato, semCadastro, contato });
+    if (Object.keys(faltas).length) return falha('Confira os campos marcados.', faltas);
     keyRef.current ??= newKey();
     setEnviando(true);
     try {
+      if (pedeContato) {
+        await startGuest({ nome: contato.nome.trim(), telefone: contato.telefone });
+        setTrocarPessoa(false);
+      }
+      const email = semCadastro ? contato.email.trim() : '';
       const { agendamento } = await api.criarAgendamento({
         servicos,
         profissionalId: slot.profissionalId,
         inicio: slot.inicio,
-        ...(pet ? { pet: { nome: petDados.nome.trim(), especie: petDados.especie, raca: petDados.raca.trim(), porte } } : {}),
-        ...(precisaPorte || pet ? { porte } : {}),
+        ...(pedePet ? { pet: { nome: pet.nome.trim(), especie: pet.especie, raca: pet.raca.trim(), porte }, porte } : {}),
+        ...(email ? { emailContato: email } : {}),
         observacao: observacao.trim(),
         idempotencyKey: keyRef.current,
       });
-      navigate(path(`agendamentos/${agendamento.id}`), { state: { novo: true, estado: agendamento.estado }, replace: true });
+      navigate(path(`agendamentos/${agendamento.id}`), {
+        state: { novo: true, estado: agendamento.estado, email: avisaPorEmail && (Boolean(email) || !semCadastro) },
+        replace: true,
+      });
     } catch (e) {
       if (['SLOT_TAKEN', 'TOO_SOON', 'TOO_FAR', 'INVALID_SLOT'].includes(e.code)) {
         /* Horário ocupado (outra pessoa foi mais rápida) ou fora da janela: volta aos horários, já recarregados. */
@@ -414,7 +483,6 @@ function BookingFlow({ agenda, loja }) {
             : e.message
         );
         setReloadToken((n) => n + 1);
-        setPasso(passos.findIndex(([k]) => k === 'horario'));
       } else {
         falha(e.message ?? 'Não foi possível enviar o agendamento.', e.details);
       }
@@ -423,29 +491,33 @@ function BookingFlow({ agenda, loja }) {
     }
   };
 
-  const fe = (name) => campos[name];
-  const ultimo = passo === passos.length - 1;
-  const lojaFechada = loja.abertoAgora === false;
+  const botao =
+    id === 'servico'
+      ? { texto: 'Ver horários', falta: !servicos.length || !profissionais.length }
+      : id === 'horario'
+        ? { texto: slot ? 'Continuar' : 'Escolha a hora', falta: !slot }
+        : { texto: enviando ? 'Agendando…' : 'Agendar', falta: false };
 
   return (
-    <div className="p-booking">
+    <div className="p-booking pv-book">
       <PageTitle>{rot.agendar}</PageTitle>
-      <AgendaTabs atual="agendar" />
+      {signedIn ? <AgendaTabs atual="agendar" /> : null}
 
       <ol className="p-wsteps" aria-label="Passos do agendamento">
-        {passos.map(([k, label], i) => (
+        {PASSOS.map(([k, nome], i) => (
           <li key={k} className={`p-wstep${i < passo ? ' p-wstep--done' : ''}${i === passo ? ' p-wstep--now' : ''}`} aria-current={i === passo ? 'step' : undefined}>
             <span className="p-wstep__bar" aria-hidden="true" />
-            <span className="sr-only">
-              Passo {i + 1}: {label}
-              {i < passo ? ' (concluído)' : ''}
-            </span>
+            {i < passo ? (
+              <button type="button" className="p-wstep__nome" onClick={() => irPara(i)} disabled={enviando}>
+                {nome}
+                <span className="sr-only"> (concluído, voltar)</span>
+              </button>
+            ) : (
+              <span className="p-wstep__nome">{nome}</span>
+            )}
           </li>
         ))}
       </ol>
-      <p className="p-wstep__label">
-        Passo {passo + 1} de {passos.length}
-      </p>
 
       {erro ? (
         <div className="p-notice p-notice--danger" role="alert" tabIndex={-1} ref={errorRef}>
@@ -456,90 +528,47 @@ function BookingFlow({ agenda, loja }) {
 
       <section className="p-step-panel" aria-labelledby="ag-passo-titulo">
         <h2 className="p-h2" id="ag-passo-titulo" tabIndex={-1} ref={titleRef}>
-          {id === 'servicos' && 'O que você quer fazer?'}
-          {id === 'profissional' && `Com qual ${rot.profissional.toLowerCase()}?`}
-          {id === 'horario' && 'Quando?'}
-          {id === 'pet' && 'Sobre o seu pet'}
-          {id === 'revisar' && 'Confira e envie'}
+          {id === 'servico' && 'O que você quer fazer?'}
+          {id === 'horario' && 'Qual horário fica melhor?'}
+          {id === 'dados' && 'Confira e agende'}
         </h2>
 
-        {id === 'servicos' ? (
+        {id === 'servico' ? (
           <fieldset className="p-fieldset p-fieldset--flat">
             <legend className="sr-only">Serviços</legend>
-            <p className="p-muted p-small">Você pode escolher mais de um.</p>
+            <p className="p-muted p-small">Você pode escolher {agenda.servicos.length > SERVICOS_MAX ? `até ${SERVICOS_MAX}` : 'mais de um'}.</p>
             <ul className="p-services">
               {agenda.servicos.map((sv) => {
                 const marcado = servicos.includes(sv.id);
-                const variavel = sv.exigePorte && sv.porte;
                 return (
                   <li key={sv.id}>
                     <label className={`p-service${marcado ? ' p-service--on' : ''}`}>
-                      <input type="checkbox" checked={marcado} onChange={() => alternarServico(sv.id)} />
-                      <span className="p-service__body">
-                        <strong>{sv.nome}</strong>
-                        <small>
-                          {variavel ? 'Duração e preço conforme o porte' : duracaoEmTexto(sv.duracao)}
-                          {sv.categoria ? ` · ${sv.categoria}` : ''}
-                        </small>
-                      </span>
-                      <span className="p-service__price">
-                        {variavel ? <small>a partir de </small> : null}
-                        {brl(precoMinimoServico(sv))}
-                      </span>
+                      <input type="checkbox" checked={marcado} disabled={!marcado && servicos.length >= SERVICOS_MAX} onChange={() => alternarServico(sv.id)} />
+                      <ServicoTexto servico={sv} />
                     </label>
                   </li>
                 );
               })}
             </ul>
             {agenda.servicos.length === 0 ? <Notice tone="warn">A loja ainda não publicou serviços para agendar.</Notice> : null}
-            {escolhidos.length ? (
-              <p className="p-muted p-small" aria-live="polite">
-                {escolhidos.length} {escolhidos.length === 1 ? 'serviço' : 'serviços'}
-                {!algumPrecoVariavel && duracaoTotal ? ` · ${duracaoEmTexto(duracaoTotal)}` : ''}
-                {!algumPrecoVariavel ? ` · ${brl(total)}` : ''}
-              </p>
-            ) : null}
-          </fieldset>
-        ) : null}
-
-        {id === 'profissional' ? (
-          <fieldset className="p-fieldset p-fieldset--flat">
-            <legend className="sr-only">{rot.profissional}</legend>
-            <label className="p-choice">
-              <input
-                type="radio"
-                name="ag-pro"
-                checked={profissionalId === 'qualquer'}
-                onChange={() => (setProfissionalId('qualquer'), setSlot(null))}
-              />
-              <span>
-                <strong>{rot.qualquer}</strong>
-                <small>Mais horários livres: a loja encaixa com quem estiver disponível.</small>
-              </span>
-            </label>
-            {profissionais.map((p) => (
-              <label key={p.id} className="p-choice">
-                <input type="radio" name="ag-pro" checked={profissionalId === p.id} onChange={() => (setProfissionalId(p.id), setSlot(null))} />
-                <span>
-                  <strong>{p.nome}</strong>
-                </span>
-              </label>
-            ))}
-            {profissionais.length === 0 ? (
-              <Notice tone="warn">Nenhum {rot.profissional.toLowerCase()} faz todos esses serviços juntos. Volte e marque em agendamentos separados.</Notice>
+            {servicos.length && !profissionais.length ? (
+              <Notice tone="warn">Ninguém faz esses serviços juntos. Desmarque um deles e agende em horários separados.</Notice>
             ) : null}
           </fieldset>
         ) : null}
 
         {id === 'horario' ? (
           <>
-            {precisaPorte ? (
-              <PortePicker value={porte} onChange={(v) => (setPorte(v), setSlot(null))} error={fe('pet.porte')} />
-            ) : null}
-            {!precisaPorte || porte ? (
+            <QuemAtende profissionais={profissionais} value={profissionalId} onChange={escolherQuem} rotulos={rot} />
+            {precisaPorte ? <PortePicker value={porte} onChange={(v) => (setPorte(v), setSlot(null))} error={campos['pet.porte']} /> : null}
+            {semPorte ? (
+              <p className="p-muted">Escolha o porte para ver os horários, porque a duração muda com ele.</p>
+            ) : (
               <SlotPicker
                 servicoIds={servicos}
-                profissionalId={profissionalId === 'qualquer' ? null : profissionalId}
+                profissionalId={profissional?.id ?? null}
+                profissionalNome={profissional?.nome}
+                onQualquer={() => escolherQuem('qualquer')}
                 porte={precisaPorte ? porte : undefined}
                 regras={regras}
                 data={data}
@@ -550,121 +579,71 @@ function BookingFlow({ agenda, loja }) {
                 rotulos={rot}
                 notice={slotAviso}
               />
-            ) : (
-              <p className="p-muted">Escolha o porte para ver os horários, porque a duração muda com ele.</p>
             )}
-            {slot ? (
-              <p className="p-picked" role="status">
-                <PIcon name="check" size={18} /> {quandoEmTexto(slot.inicio)}
-                {profissionalId === 'qualquer' && slot.profissionalNome ? ` · com ${slot.profissionalNome}` : ''}
-              </p>
-            ) : null}
           </>
         ) : null}
 
-        {id === 'pet' ? (
-          <div className="p-form">
-            <Field id="pet-nome" label="Nome do pet" error={fe('pet.nome')}>
-              <input id="pet-nome" className="p-input" value={petDados.nome} maxLength={60} autoComplete="off" required aria-invalid={!!fe('pet.nome') || undefined} aria-describedby={describedBy('pet-nome', { error: fe('pet.nome') })} onChange={(e) => setPetDados((d) => ({ ...d, nome: e.target.value }))} />
-            </Field>
-            <div className="p-grid2">
-              <Field id="pet-especie" label="Espécie">
-                <select id="pet-especie" className="p-input" value={petDados.especie} onChange={(e) => setPetDados((d) => ({ ...d, especie: e.target.value }))}>
-                  {ESPECIES.map((e) => (
-                    <option key={e}>{e}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field id="pet-raca" label="Raça" optional>
-                <input id="pet-raca" className="p-input" value={petDados.raca} maxLength={60} autoComplete="off" onChange={(e) => setPetDados((d) => ({ ...d, raca: e.target.value }))} />
-              </Field>
-            </div>
-            {precisaPorte ? (
-              <p className="p-muted">
-                Porte: <strong>{PORTES.find(([k]) => k === porte)?.[1]}</strong>. Para trocar, volte ao passo anterior.
-              </p>
-            ) : (
-              <PortePicker value={porte} onChange={setPorte} error={fe('pet.porte')} />
-            )}
-          </div>
-        ) : null}
-
-        {id === 'revisar' ? (
-          <div>
-            <dl className="p-facts p-facts--card">
-              <div>
-                <dt>Serviços</dt>
-                <dd>
-                  <ul className="p-list p-list--tight">
-                    {escolhidos.map((sv) => {
-                      const v = servicoPorPorte(sv, porte);
-                      return (
-                        <li key={sv.id}>
-                          {linhasBatem ? `${sv.nome} · ${duracaoEmTexto(v.duracao)} · ${brl(v.preco)}` : sv.nome}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </dd>
-              </div>
-              <div>
-                <dt>{rot.profissional}</dt>
-                <dd>{slot?.profissionalNome ?? profissionalAtual?.nome ?? rot.qualquer}</dd>
-              </div>
-              <div>
-                <dt>Quando</dt>
-                <dd>{quandoEmTexto(slot?.inicio)}</dd>
-              </div>
-              {pet ? (
-                <div>
-                  <dt>Pet</dt>
-                  <dd>
-                    {petDados.nome} · {petDados.especie}
-                    {petDados.raca ? ` · ${petDados.raca}` : ''} · porte {PORTES.find(([k]) => k === porte)?.[1]?.toLowerCase()}
-                  </dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>Total estimado</dt>
-                <dd>
-                  <strong>{brl(total)}</strong> · {duracaoEmTexto(duracaoTotal)}
-                </dd>
-              </div>
-            </dl>
-
-            <Field id="ag-obs" label="Recado para a loja" optional hint={`${observacao.length} de 500 caracteres.`} error={fe('observacao')}>
-              <textarea id="ag-obs" className="p-input p-textarea" rows={3} maxLength={500} value={observacao} onChange={(e) => setObservacao(e.target.value)} aria-describedby={describedBy('ag-obs', { error: fe('observacao'), hint: true })} />
-            </Field>
-
-            <Notice tone="info" icon="clock" title={regras.confirmacaoAuto ? 'Confirmação automática' : 'A loja confirma o seu horário'}>
-              {regras.confirmacaoAuto
-                ? 'Ao enviar, o horário já fica confirmado.'
-                : 'Ao enviar, o horário fica reservado para você até a loja confirmar. Avisamos por e-mail.'}
-              {lojaFechada ? ' A loja está fechada agora e confirma quando abrir.' : ''}
-            </Notice>
-            <p className="p-muted p-small">
-              Não há pagamento online: você paga na loja.
-              {Number.isFinite(regras.prazoCancelarMin) ? ` Você pode cancelar ou remarcar até ${duracaoEmTexto(regras.prazoCancelarMin) || 'o horário marcado'} antes.` : ''}
-            </p>
-          </div>
+        {id === 'dados' ? (
+          <PassoDados
+            resumo={{ escolhidos, porte, quem, papel: rot.profissional, slot, total, duracao }}
+            regras={regras}
+            lojaFechada={loja.abertoAgora === false}
+            pet={pedePet ? { dados: pet, set: setPet, porte, setPorte, escolhePorte: !precisaPorte } : null}
+            quemMarca={{
+              carregando: session.status === 'loading',
+              conta: signedIn ? session.account : null,
+              isGuest,
+              pedeConta,
+              pedeContato,
+              semCadastro,
+              avisaPorEmail,
+              contato,
+              setContato,
+              trocar: isGuest && !trocarPessoa ? () => setTrocarPessoa(true) : null,
+              desistir: isGuest && trocarPessoa ? () => setTrocarPessoa(false) : null,
+              guardar,
+            }}
+            observacao={observacao}
+            setObservacao={setObservacao}
+            erros={campos}
+            onSubmit={enviar}
+          />
         ) : null}
       </section>
 
-      <div className="p-wizard-actions">
+      <div className="pv-bookbar">
         {passo > 0 ? (
-          <button type="button" className="p-btn p-btn--ghost" onClick={voltar} disabled={enviando}>
-            Voltar
+          <button type="button" className="pv-bookbar__voltar" onClick={() => irPara(passo - 1)} disabled={enviando} aria-label="Voltar um passo">
+            <PIcon name="back" />
           </button>
+        ) : null}
+        <p className="pv-bookbar__resumo" role="status">
+          {escolhidos.length ? (
+            <>
+              <strong>
+                {semPorte ? 'a partir de ' : ''}
+                {brl(total)}
+                {duracao ? <span> em {duracaoEmTexto(duracao)}</span> : null}
+              </strong>
+              <small>{resumo}</small>
+            </>
+          ) : (
+            <small>Nenhum serviço escolhido</small>
+          )}
+        </p>
+        {id === 'dados' ? (
+          pedeConta ? (
+            <Link className="p-btn p-btn--primary pv-bookbar__go" to={path('entrar')} state={{ from: path('agendar?passo=dados') }} onClick={guardar}>
+              Entrar
+            </Link>
+          ) : (
+            <button type="submit" form="ag-dados" className="p-btn p-btn--primary pv-bookbar__go" disabled={enviando || session.status === 'loading'}>
+              {botao.texto}
+            </button>
+          )
         ) : (
-          <span />
-        )}
-        {ultimo ? (
-          <button type="button" className="p-btn p-btn--primary p-btn--lg" onClick={enviar} disabled={enviando || !slot}>
-            {enviando ? 'Enviando…' : 'Enviar agendamento'}
-          </button>
-        ) : (
-          <button type="button" className="p-btn p-btn--primary p-btn--lg" onClick={avancar}>
-            Continuar
+          <button type="button" className="p-btn p-btn--primary pv-bookbar__go" onClick={avancar} aria-disabled={botao.falta || undefined}>
+            {botao.texto}
           </button>
         )}
       </div>

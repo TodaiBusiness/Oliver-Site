@@ -29,6 +29,8 @@ export function maintenanceService(ctx, { now = () => Date.now() } = {}) {
       resets: await ctx.passwordResets.deleteExpired(current),
       portalSessions: await ctx.portal.deleteExpiredSessions(current, current - PORTAL.SESSION_IDLE_MS),
       portalResets: await ctx.portal.deleteExpiredResets(current),
+      /* Aviso de horário que já passou: some junto com o e-mail de contato. */
+      portalBookings: await ctx.portal.deleteBookingsBefore(current - DAY_MS),
       audit: 0,
     };
 

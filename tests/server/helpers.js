@@ -36,12 +36,13 @@ export function extractSessionToken(response) {
 }
 
 /** Chamada à API. `token` vira cookie, como no navegador. */
-export function request(app, method, path, { body, token, query, headers } = {}) {
+export function request(app, method, path, { body, token, query, headers, remoteAddress } = {}) {
   return app.handle({
     method,
     path,
     query: query ?? {},
     body: body ?? {},
+    ...(remoteAddress ? { remoteAddress } : {}),
     headers: {
       ...(token ? { cookie: `${SECURITY.SESSION_COOKIE}=${encodeURIComponent(token)}` } : {}),
       ...headers,

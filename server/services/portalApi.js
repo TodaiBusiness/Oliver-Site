@@ -15,6 +15,7 @@
 import { config, DEFAULT_TIMEOUT_MS, PORTAL } from '../config.js';
 import { AppError } from '../http/errors.js';
 import { detectarTipoReal } from '../security/imageValidation.js';
+import { onlyDigits } from '../../shared/taxId.js';
 
 const UNAVAILABLE = 'O portal da loja está indisponível agora. Tente novamente em instantes.';
 const INACTIVE = 'Esta loja não está recebendo pedidos pelo portal agora.';
@@ -124,6 +125,7 @@ export function portalApiClient({
       )
     : null;
   const vitrineCache = new Map();
+  const agendaCache = new Map();
 
   const seg = (value) => encodeURIComponent(String(value));
 
@@ -237,6 +239,8 @@ export function portalApiClient({
       fiadoAtivo: bool(body.fiadoAtivo),
       temAgenda: bool(body.temAgenda),
       emailContato: clip(body.emailContato ?? body.email, 190),
+      /* Só dígitos, com DDD. A API ainda não manda: enquanto não vier, o botão de WhatsApp da loja não aparece. */
+      whatsapp: typeof body.whatsapp === 'string' && /^\d{10,13}$/.test(onlyDigits(body.whatsapp)) ? onlyDigits(body.whatsapp) : null,
       nomesEstados: pickNomesEstados(body.nomesEstados),
       /* Portal v2 (todos opcionais: ausentes = comportamento de antes). */
       entregaModo: body.entregaModo === 'km' && pickEntregaKm(body.entregaKm) ? 'km' : 'fixa',
@@ -445,10 +449,10 @@ export function portalApiClient({
       try {
         const body = await json('GET', seg(slug));
         const value = { ...pickVitrine(body), _logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null };
-        remember(slug, { value });
+        remember(vitrineCache, slug, { value });
         return value;
       } catch (error) {
-        if (error.code === 'PORTAL_INATIVO') remember(slug, { error });
+        if (error.code === 'PORTAL_INATIVO') remember(vitrineCache, slug, { error });
         throw error;
       }
     },
@@ -568,8 +572,13 @@ export function portalApiClient({
     },
 
     /** B1. Agenda publicada (serviços, profissionais, regras). 404 AGENDA_INATIVA se não publicada. */
+    /* Pública: o cache curto impede que recarregar a página gaste a cota da loja na API. */
     async agenda(slug) {
-      return pickAgenda(await json('GET', `${seg(slug)}/agenda`));
+      const hit = agendaCache.get(slug);
+      if (hit && hit.until > now()) return hit.value;
+      const value = pickAgenda(await json('GET', `${seg(slug)}/agenda`));
+      remember(agendaCache, slug, { value });
+      return value;
     },
 
     /** B2. Horários livres (a API calcula; o site só repassa o que o navegador pediu, já validado). */
@@ -634,8 +643,8 @@ export function portalApiClient({
     },
   };
 
-  function remember(slug, entry) {
-    if (vitrineCache.size >= 500) vitrineCache.delete(vitrineCache.keys().next().value);
-    vitrineCache.set(slug, { ...entry, until: now() + cacheMs });
+  function remember(cache, slug, entry) {
+    if (cache.size >= 500) cache.delete(cache.keys().next().value);
+    cache.set(slug, { ...entry, until: now() + cacheMs });
   }
 }

@@ -31,7 +31,7 @@ export async function buscarCep(cep, { signal } = {}) {
 export const PORTAL_SESSION_EXPIRED = 'todai:portal-session-expired';
 
 /* Rotas públicas: um 401 nelas nunca quer dizer "sua sessão caiu". */
-const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado']);
+const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado', '/agenda', '/agenda/horarios']);
 
 async function request(slug, method, path, body) {
   let response;
@@ -61,7 +61,7 @@ async function request(slug, method, path, body) {
 
   if (!response.ok) {
     /* 401 em rota que exige sessão: a sessão caiu (inatividade, troca de senha). Login errado também é 401, mas aí a pessoa já está na tela de entrada. */
-    if (response.status === 401 && !path.startsWith('/login') && path !== '/me' && !PUBLIC_PATHS.has(path)) {
+    if (response.status === 401 && !path.startsWith('/login') && path !== '/me' && !PUBLIC_PATHS.has(path.split('?')[0])) {
       window.dispatchEvent(new CustomEvent(PORTAL_SESSION_EXPIRED, { detail: { slug } }));
     }
     throw new ApiError(

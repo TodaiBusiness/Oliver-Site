@@ -47,6 +47,7 @@ async function main() {
     'portal_accounts',
     'portal_sessions',
     'portal_resets',
+    'portal_bookings',
   ];
 
   for (const table of tables) {

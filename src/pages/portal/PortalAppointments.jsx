@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
 import { AgendaIndisponivel, AgendaTabs, SlotPicker, useAgenda } from './PortalBooking.jsx';
+import { arquivoIcs, eventoDoAgendamento, linkGoogleAgenda, linkWhatsAppDaLoja } from './agendaCalendario.js';
 import { EmptyState, Notice, PIcon, PageTitle, Spinner, usePolling, useLoad } from './ui.jsx';
 import {
   AGENDAMENTO_ATIVO,
@@ -114,6 +115,46 @@ export function PortalAppointments() {
   );
 }
 
+/* ------------------------------------------- calendário e conversa */
+function DepoisDeMarcar({ ag }) {
+  const { loja, slug } = usePortal();
+  const evento = eventoDoAgendamento(ag, { loja: loja.data.nomePublico, url: `${window.location.origin}/l/${slug}/agendamentos/${ag.id}` });
+  const conversa = linkWhatsAppDaLoja(loja.data.whatsapp, ag);
+
+  const baixar = () => {
+    const url = URL.createObjectURL(new Blob([arquivoIcs(evento)], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `agendamento-${ag.referencia || ag.id}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
+  if (!evento) return null;
+  return (
+    <section className="pv-depois" aria-label="Lembrar e falar com a loja">
+      {conversa ? (
+        <a className="p-btn p-btn--ghost" href={conversa} target="_blank" rel="noopener noreferrer">
+          <PIcon name="chat" size={18} /> Falar com a loja
+        </a>
+      ) : null}
+      <details className="pv-cal">
+        <summary className="p-btn p-btn--ghost">
+          <PIcon name="calendar" size={18} /> Pôr no calendário
+        </summary>
+        <div className="pv-cal__opcoes">
+          <a className="p-link" href={linkGoogleAgenda(evento)} target="_blank" rel="noopener noreferrer">
+            Google Agenda
+          </a>
+          <button type="button" className="p-linkbtn" onClick={baixar}>
+            iPhone, Outlook e outros
+          </button>
+        </div>
+      </details>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------- detalhe */
 export function PortalAppointment() {
   const { id } = useParams();
@@ -177,7 +218,8 @@ export function PortalAppointment() {
   }
 
   const info = estadoAgendamento(ag.estado);
-  const ativo = ['solicitado', 'confirmado'].includes(ag.estado);
+  const ativo = AGENDAMENTO_ATIVO.has(ag.estado);
+  const porVir = ativo && (partesBrasilia(ag.inicio)?.ms ?? 0) > Date.now();
   return (
     <div>
       <p className="p-back">
@@ -193,8 +235,9 @@ export function PortalAppointment() {
       {location.state?.novo ? (
         <Notice tone="ok" title={location.state.estado === 'confirmado' ? 'Horário confirmado' : 'Pedido de horário enviado'}>
           {location.state.estado === 'confirmado'
-            ? 'A loja confirmou o seu horário. Avisamos por e-mail se algo mudar.'
-            : 'O horário está reservado para você até a loja confirmar. Avisamos por e-mail.'}
+            ? 'O seu horário está garantido.'
+            : 'O horário está reservado para você até a loja confirmar.'}{' '}
+          {location.state.email ? 'Mandamos os detalhes por e-mail.' : 'Para acompanhar, volte a esta página neste aparelho.'}
         </Notice>
       ) : null}
       {aviso ? <Notice tone="ok">{aviso}</Notice> : null}
@@ -203,6 +246,7 @@ export function PortalAppointment() {
         <AgBadge estado={ag.estado} />
         <span className="p-muted">{info.hint}</span>
       </div>
+      {porVir ? <DepoisDeMarcar ag={ag} /> : null}
       {['recusado', 'cancelado_loja', 'remarcado'].includes(ag.estado) && ag.motivo ? (
         <Notice tone={ag.estado === 'remarcado' ? 'info' : 'danger'} title="Recado da loja">
           {ag.motivo}
@@ -373,6 +417,7 @@ function Remarcar({ ag, agenda, loading, onDone, onCancel }) {
       <SlotPicker
         servicoIds={ag.servicos.map((s) => s.servicoId)}
         profissionalId={ag.profissionalId}
+        profissionalNome={ag.profissionalNome}
         porte={ag.pet?.porte ?? undefined}
         regras={agenda.regras}
         data={data}

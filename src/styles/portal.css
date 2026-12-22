@@ -1877,6 +1877,11 @@ dl.p-summary > div {
   border-color: var(--p-accent-text);
   background: var(--p-surface);
 }
+.p-service:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .p-service:has(input:focus-visible) {
   outline: 3px solid var(--p-focus);
   outline-offset: 2px;

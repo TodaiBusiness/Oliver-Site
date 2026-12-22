@@ -7,8 +7,9 @@
    · Preço, pedido, aprovação e fiado ficam na API da loja. Este arquivo só
      autentica a pessoa e repassa, sempre com o `contaId` DA SESSÃO — nunca um
      id vindo do navegador (sem IDOR).
-   · Quem não entrou não vê preço: o catálogo exige sessão e a vitrine pública
-     não carrega nenhum valor de produto.
+   · Quem não entrou não vê preço de PRODUTO: o catálogo exige sessão e a vitrine
+     pública não carrega nenhum valor. Já a agenda (serviços, preços e horários
+     livres) é pública: quem quer marcar um horário decide vendo o preço.
    · Entrar, cadastrar e recuperar senha respondem sem revelar se um e-mail
      tem conta (ver docs/PORTAL_LOJA.md).
    ========================================================================= */
@@ -22,9 +23,11 @@ import { createValidator, normalizeEmail } from '../http/validation.js';
 import { hashPassword, verifyPassword } from '../security/password.js';
 import { createSessionToken, hashToken } from '../security/tokens.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
+import { horaDoLembrete } from '../../shared/agendaLembrete.js';
+import { SERVICOS_MAX } from '../../shared/agendaLimites.js';
 import { comporEndereco, normalizarNome, ufValida } from '../../shared/endereco.js';
 import { cleanDisplayName } from './mailer.js';
-import { eventMessage, agendamentoMessage, resetMessage, duplicateMessage } from './portalMail.js';
+import { eventMessage, agendamentoMessage, lembreteMessage, resetMessage, duplicateMessage, instanteBrasilia } from './portalMail.js';
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -37,7 +40,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /* Início do atendimento como a API informou nos horários (com ou sem fuso). */
 const START_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const PORTES = ['P', 'M', 'G'];
-const SERVICES_MAX = 10;
 /* Portal v2: forma de pagamento (paga na entrega ou na retirada) e troco. */
 const FORMAS_PAGAMENTO = ['pix', 'cartao', 'dinheiro'];
 const TROCO_MAX = 100000;
@@ -53,6 +55,17 @@ const EVENT_STATES = {
 
 /* Estados do agendamento que viram e-mail (concluído e falta não geram aviso). */
 const AGENDAMENTO_AVISA = new Set(['solicitado', 'confirmado', 'recusado', 'cancelado_cliente', 'cancelado_loja', 'remarcado']);
+
+/* Estados em que o horário deixou de existir para o site: não conta no limite nem gera lembrete. */
+const AGENDAMENTO_ENCERRADO = new Set(['recusado', 'cancelado_cliente', 'cancelado_loja', 'concluido', 'nao_compareceu']);
+/* Só lembra do que a loja já aceitou. */
+const AGENDAMENTO_LEMBRA = new Set(['confirmado', 'remarcado']);
+
+/** WhatsApp só em dígitos e sem o 55, para "(11) 98888-7777" e "+55 11 98888-7777" serem o mesmo número. */
+const phoneKey = (value) => {
+  const digits = onlyDigits(String(value ?? ''));
+  return digits.length > 11 && digits.startsWith('55') ? digits.slice(2) : digits;
+};
 
 const GENERIC_LOGIN_ERROR = 'E-mail ou senha incorretos.';
 
@@ -96,6 +109,11 @@ export function portalService(
     write: [60, 10 * MIN],
     order: [20, HOUR],
     booking: [20, HOUR],
+    guestBooking: [10, HOUR],
+    /* Páginas públicas da agenda: bem abaixo da cota da loja na API (600/min para todo o site). */
+    agendaPublica: [60, MIN],
+    /* Avisos de agendamento por destinatário: o e-mail não é verificado, então pode ser o de outra pessoa. */
+    bookingMail: [8, 24 * HOUR],
     ...limits,
   };
   const limiter = (key) => createRateLimiter({ max: L[key][0], windowMs: L[key][1] });
@@ -613,7 +631,7 @@ export function portalService(
 
   function publicVitrine(slug, v) {
     const { _logoUrl, emailContato, temLogo, ...rest } = v;
-    return { ...rest, slug, logoUrl: temLogo ? `/api/portal/${slug}/logo` : null };
+    return { ...rest, slug, avisaPorEmail: Boolean(mailer.configured), logoUrl: temLogo ? `/api/portal/${slug}/logo` : null };
   }
 
   async function vitrine(slug, ip) {
@@ -816,10 +834,10 @@ export function portalService(
 
   /* ----------------------------------------------------------------- agenda */
 
-  /** Lista de serviços: ids distintos, de 1 a SERVICES_MAX. Devolve `null` se inválida. */
+  /** Lista de serviços: ids distintos, de 1 a SERVICOS_MAX. Devolve `null` se inválida. */
   function parseServiceIds(value, { csv = false } = {}) {
     const raw = Array.isArray(value) ? value : csv && typeof value === 'string' ? value.split(',') : [];
-    if (raw.length === 0 || raw.length > SERVICES_MAX) return null;
+    if (raw.length === 0 || raw.length > SERVICOS_MAX) return null;
     const ids = [];
     for (const item of raw) {
       if (typeof item !== 'string' || !PRODUCT_ID.test(item)) return null;
@@ -845,13 +863,16 @@ export function portalService(
     return value;
   }
 
-  async function agenda(slug, account) {
-    hit('read', account.id);
+  /* Pública (sem sessão): o teto é por endereço de rede. */
+  async function agenda(slug, ip) {
+    assertSlug(slug);
+    hit('agendaPublica', `${slug}|${ip}`);
     return { agenda: await api.agenda(slug) };
   }
 
-  async function horarios(slug, account, query) {
-    hit('read', account.id);
+  async function horarios(slug, ip, query) {
+    assertSlug(slug);
+    hit('agendaPublica', `${slug}|${ip}`);
     const v = createValidator();
     const servicos = parseServiceIds(query?.servicos, { csv: true });
     if (!servicos) v.fail('servicos', 'Escolha ao menos um serviço.');
@@ -917,12 +938,103 @@ export function portalService(
     };
   }
 
-  async function createBooking(slug, account, input, { headers }) {
+  /** E-mail (opcional) de quem marca sem cadastro: serve só para os avisos deste horário. */
+  function cleanContactEmail(value) {
+    if (value === undefined || value === null || value === '') return null;
+    const v = createValidator();
+    v.email('emailContato', value);
+    v.assert();
+    const email = normalizeEmail(value);
+    if (email.endsWith(GUEST_EMAIL_SUFFIX)) throw badRequest('Use o seu e-mail.');
+    return email;
+  }
+
+  async function createBooking(slug, account, input, { headers, ip }) {
     assertWrite(headers);
     const booking = validateBooking(input);
+    const guestAccount = isGuest(account);
+    const contactEmail = guestAccount ? cleanContactEmail(input.emailContato) : null;
     hit('booking', account.id, 'Você enviou muitos agendamentos em pouco tempo. Aguarde antes de enviar outro.');
-    /* `contaId` SEMPRE o da sessão. */
-    return api.criarAgendamento(slug, { contaId: account.id, ...booking });
+    if (guestAccount) {
+      const loja = await api.vitrine(slug);
+      if (!loja.aceitaSemCadastro) {
+        throw new AppError(403, 'GUEST_NOT_ALLOWED', 'Esta loja pede cadastro para agendar. Crie a sua conta ou entre.');
+      }
+    }
+    /* Um de cada vez por WhatsApp: pedidos simultâneos passariam juntos pela contagem. */
+    return emFila(guestAccount ? `${slug}|${phoneKey(account.phone)}` : account.id, async () => {
+      /* Mesmo envio de novo (a resposta se perdeu no caminho): a API devolve o que já existe, sem limite nem aviso novo. */
+      const repetido = Boolean(await ctx.portal.findBookingByRequest(slug, account.id, booking.idempotencyKey));
+      if (guestAccount && !repetido) {
+        hit('guestBooking', `${slug}|${ip}`, 'Muitos agendamentos deste endereço agora há pouco. Aguarde ou fale com a loja.');
+        const abertos = await ctx.portal.countOpenGuestBookings(slug, phoneKey(account.phone), PORTAL.GUEST_PREFIX, now());
+        if (abertos >= PORTAL.GUEST_OPEN_BOOKINGS_MAX) {
+          throw new AppError(409, 'GUEST_BOOKING_LIMIT', `Este WhatsApp já tem ${abertos} horários marcados nesta loja. Cancele um deles ou fale com a loja.`);
+        }
+      }
+      /* `contaId` SEMPRE o da sessão. */
+      const agendamento = await api.criarAgendamento(slug, { contaId: account.id, ...booking });
+      const { id, estado } = agendamento;
+      const inicio = agendamento.inicio ?? booking.inicio;
+      if (!repetido && !AGENDAMENTO_ENCERRADO.has(estado)) {
+        await quietly(() => rememberBooking(slug, account, { id, inicio, contactEmail, requestKey: booking.idempotencyKey }));
+        announceBooking(slug, account, { id, estado, inicio });
+      }
+      return agendamento;
+    });
+  }
+
+  const filas = new Map();
+
+  /** Roda as tarefas da mesma chave uma depois da outra (por processo, como os limites). */
+  async function emFila(chave, tarefa) {
+    const atual = (filas.get(chave) ?? Promise.resolve()).then(tarefa);
+    const fim = atual.catch(() => {});
+    filas.set(chave, fim);
+    try {
+      return await atual;
+    } finally {
+      if (filas.get(chave) === fim) filas.delete(chave);
+    }
+  }
+
+  /* ----------------------------- avisos do agendamento (e-mail e lembrete) */
+
+  /** Aviso nunca derruba o agendamento: o horário já está marcado na loja. */
+  async function quietly(task) {
+    try {
+      await task();
+    } catch (error) {
+      console.error('[portal] aviso do agendamento falhou:', error?.message);
+    }
+  }
+
+  /** Guarda o que é preciso para avisar e marca o lembrete da véspera. Devolve a hora dele (ou `null`). */
+  async function rememberBooking(slug, account, { id, inicio, contactEmail = null, requestKey = null }) {
+    const startAt = instanteBrasilia(inicio);
+    if (!id || startAt === null) return null;
+    const agendado = horaDoLembrete(startAt, now());
+    await ctx.portal.saveBooking({
+      slug,
+      id,
+      accountId: account.id,
+      phone: phoneKey(account.phone),
+      contactEmail,
+      requestKey,
+      startAt,
+      remindAt: agendado,
+      now: now(),
+    });
+    return agendado;
+  }
+
+  /**
+   * A API só avisa o que a LOJA faz. O pedido que acabou de entrar (ou de ser remarcado pelo cliente) é
+   * avisado daqui, em segundo plano. Nascido confirmado, os dois avisam: `seenEvents` deixa passar um só.
+   */
+  function announceBooking(slug, account, { id, estado, inicio }) {
+    if (!id || !['solicitado', 'confirmado'].includes(estado)) return;
+    void quietly(() => bookingEvent({ slug, account, id, estado, inicio }));
   }
 
   async function listBookings(slug, account) {
@@ -943,7 +1055,10 @@ export function portalService(
   async function cancelBooking(slug, account, id, { headers }) {
     assertWrite(headers);
     hit('write', account.id);
-    return api.cancelarAgendamento(slug, requireBookingId(id), account.id);
+    const bookingId = requireBookingId(id);
+    const result = await api.cancelarAgendamento(slug, bookingId, account.id);
+    await quietly(() => ctx.portal.deleteBooking(slug, bookingId, account.id));
+    return result;
   }
 
   async function rescheduleBooking(slug, account, id, input, { headers }) {
@@ -954,10 +1069,14 @@ export function portalService(
     const profissionalId = professionalOrNull(input?.profissionalId, v);
     v.assert();
     hit('booking', account.id, 'Você alterou agendamentos vezes demais. Aguarde antes de tentar de novo.');
-    return api.remarcarAgendamento(slug, bookingId, account.id, {
+    const result = await api.remarcarAgendamento(slug, bookingId, account.id, {
       novoInicio,
       ...(profissionalId ? { profissionalId } : {}),
     });
+    const inicio = result.inicio ?? novoInicio;
+    await quietly(() => rememberBooking(slug, account, { id: bookingId, inicio }));
+    announceBooking(slug, account, { id: bookingId, estado: result.estado, inicio });
+    return result;
   }
 
   /* ---------------------------------------------- callback da API → e-mail */
@@ -984,19 +1103,14 @@ export function portalService(
     const account = await ctx.portal.findById(slug, input.contaId);
     /* Conta que não existe aqui: nada a avisar (e nada a retentar). */
     if (!account) return { sent: false, reason: 'conta_desconhecida' };
+    if (input.tipo === 'agendamento') {
+      return bookingEvent({ slug, account, id: input.agendamentoId, estado: input.estado, inicio: input.inicio ?? null, motivo });
+    }
     /* Convidado sem e-mail: o aviso é pelo WhatsApp, pelo PDV (contrato v2 §7). */
     if (isGuest(account)) return { sent: false, reason: 'convidado' };
 
-    if (input.tipo === 'agendamento' && !AGENDAMENTO_AVISA.has(input.estado)) return { sent: false, reason: 'sem_aviso' };
-
-    /* O início entra na chave: remarcar duas vezes gera dois avisos (horários diferentes). */
-    const key =
-      input.tipo === 'agendamento'
-        ? `${slug}|agendamento|${input.agendamentoId}|${input.estado}|${input.inicio ?? ''}`
-        : `${slug}|${input.tipo}|${input.pedidoId ?? input.contaId}|${input.estado}`;
-    const t = now();
-    for (const [k, until] of seenEvents) if (until <= t) seenEvents.delete(k);
-    if (seenEvents.has(key)) return { sent: false, reason: 'repetido' };
+    const key = `${slug}|${input.tipo}|${input.pedidoId ?? input.contaId}|${input.estado}`;
+    if (alreadySeen(key)) return { sent: false, reason: 'repetido' };
     if (!mailer.configured) return { sent: false, reason: 'email_indisponivel' };
 
     let vitrine = null;
@@ -1014,28 +1128,8 @@ export function portalService(
       }
     }
 
-    let agendamento = null;
-    if (input.tipo === 'agendamento') {
-      try {
-        agendamento = await api.agendamento(slug, input.agendamentoId, account.id);
-      } catch {
-        /* Sem o detalhe, o aviso sai só com o estado e o horário do evento. */
-      }
-    }
-
-    const store = vitrine?.nomePublico ?? null;
-    const message = input.tipo === 'agendamento'
-      ? agendamentoMessage({
-          store,
-          name: account.name,
-          estado: input.estado,
-          motivo,
-          agendamento,
-          inicio: input.inicio ?? agendamento?.inicio ?? null,
-          url: `${baseUrl}/l/${slug}/agendamentos/${encodeURIComponent(input.agendamentoId)}`,
-        })
-      : eventMessage({
-      store,
+    const message = eventMessage({
+      store: vitrine?.nomePublico ?? null,
       name: account.name,
       tipo: input.tipo,
       estado: input.estado,
@@ -1045,21 +1139,140 @@ export function portalService(
         ? `${baseUrl}/l/${slug}/pedidos/${encodeURIComponent(input.pedidoId)}`
         : `${baseUrl}/l/${slug}/catalogo`,
     });
+    return sendOnce(key, () => sendFromStore(vitrine, account.email, message));
+  }
 
+  function alreadySeen(key) {
+    const t = now();
+    for (const [k, until] of seenEvents) if (until <= t) seenEvents.delete(k);
+    return seenEvents.has(key);
+  }
+
+  const sendFromStore = (vitrine, to, message) =>
+    mailer.send({
+      to,
+      fromName: vitrine?.nomePublico ? `${cleanDisplayName(vitrine.nomePublico, 40)} via TODAI` : undefined,
+      replyTo: vitrine?.emailContato ?? undefined,
+      ...message,
+    });
+
+  /** Marca ANTES de enviar (dois avisos iguais ao mesmo tempo viram um) e desmarca se falhar, para poder repetir. */
+  async function sendOnce(key, send) {
+    if (alreadySeen(key)) return { sent: false, reason: 'repetido' };
+    seenEvents.set(key, now() + PORTAL.EVENT_DEDUPE_MS);
     try {
-      await mailer.send({
-        to: account.email,
-        fromName: store ? `${cleanDisplayName(store, 40)} via TODAI` : undefined,
-        replyTo: vitrine?.emailContato ?? undefined,
-        ...message,
-      });
+      await send();
     } catch (error) {
+      seenEvents.delete(key);
       console.error('[portal] aviso por e-mail falhou:', error?.message);
       /* 503: a API pode tentar de novo. */
       throw new AppError(503, 'EMAIL_INDISPONIVEL', 'Não foi possível enviar o e-mail agora.');
     }
-    seenEvents.set(key, t + PORTAL.EVENT_DEDUPE_MS);
     return { sent: true };
+  }
+
+  const bookingUrl = (slug, id) => `${baseUrl}/l/${slug}/agendamentos/${encodeURIComponent(id)}`;
+
+  /** Mudança de um agendamento: atualiza o lembrete e avisa a pessoa por e-mail. */
+  async function bookingEvent({ slug, account, id, estado, inicio = null, motivo = '' }) {
+    const saved = await ctx.portal.findBooking(slug, id, account.id);
+    const convidado = isGuest(account);
+    const to = convidado ? saved?.contact_email : account.email;
+    const encerrado = Boolean(saved) && AGENDAMENTO_ENCERRADO.has(estado);
+    /* A vaga no limite volta já; a linha (com o e-mail do convidado) só some depois que o aviso sai. */
+    if (encerrado) await ctx.portal.closeBooking(slug, id, account.id, now());
+    const forget = async () => {
+      if (encerrado) await ctx.portal.deleteBooking(slug, id, account.id);
+    };
+    /* Convidado sem e-mail: o aviso é pelo WhatsApp, pelo PDV (contrato v2 §7). */
+    if (!to || !AGENDAMENTO_AVISA.has(estado) || !mailer.configured) {
+      await forget();
+      return { sent: false, reason: !to ? 'convidado' : mailer.configured ? 'sem_aviso' : 'email_indisponivel' };
+    }
+    /* O início entra na chave: remarcar duas vezes gera dois avisos (horários diferentes). */
+    const key = `${slug}|agendamento|${id}|${estado}|${instanteBrasilia(inicio) ?? ''}`;
+    if (alreadySeen(key)) return { sent: false, reason: 'repetido' };
+
+    const [vitrine, agendamento] = await Promise.all([
+      /* Sem nome da loja ou sem o detalhe, o aviso sai mesmo assim (estado e horário do evento). */
+      api.vitrine(slug).catch(() => null),
+      api.agendamento(slug, id, account.id).catch(() => null),
+    ]);
+    const quando = inicio ?? agendamento?.inicio ?? null;
+    let remindAt = null;
+    if (AGENDAMENTO_LEMBRA.has(estado)) await quietly(async () => { remindAt = await rememberBooking(slug, account, { id, inicio: quando }); });
+
+    const message = agendamentoMessage({
+      store: vitrine?.nomePublico ?? null,
+      name: account.name,
+      estado,
+      motivo,
+      agendamento,
+      inicio: quando,
+      url: bookingUrl(slug, id),
+      convidado,
+      lembrete: remindAt !== null,
+    });
+    /* Quem marca provoca estes dois sozinho (marcando, remarcando): têm teto. O que a loja decide sai sempre. */
+    const comTeto = estado === 'solicitado' || estado === 'confirmado';
+    if (comTeto && !limiters.bookingMail.hit(to)) return { sent: false, reason: 'limite' };
+    let result = null;
+    try {
+      result = await sendOnce(key, () => sendFromStore(vitrine, to, message));
+    } finally {
+      if (comTeto && !result?.sent) limiters.bookingMail.undo(to);
+    }
+    await quietly(forget);
+    return result;
+  }
+
+  /**
+   * Lembretes da véspera. O servidor chama de tempos em tempos. Antes de cada envio o agendamento é relido
+   * na API: cancelado, recusado ou ainda sem resposta da loja não recebe lembrete, e horário trocado é reagendado.
+   */
+  async function sendDueReminders() {
+    const result = { sent: 0, skipped: 0, failed: 0 };
+    if (!mailer.configured) return result;
+    const at = now();
+    const retryBefore = at - PORTAL.REMINDER_RETRY_MS;
+    const due = await ctx.portal.dueReminders({ now: at, retryBefore, attemptsMax: PORTAL.REMINDER_ATTEMPTS_MAX });
+    for (const row of due) {
+      const { store_slug: slug, booking_id: id } = row;
+      if (!(await ctx.portal.claimReminder(slug, id, { now: at, retryBefore }))) continue;
+      try {
+        const account = { id: row.account_id, name: row.name, phone: row.phone };
+        const convidado = isGuest(row);
+        const to = convidado ? row.contact_email : row.email;
+        const agendamento = to ? await api.agendamento(slug, id, account.id) : null;
+        const startAt = instanteBrasilia(agendamento?.inicio);
+        if (agendamento && AGENDAMENTO_LEMBRA.has(agendamento.estado) && startAt !== null && startAt !== Number(row.start_at)) {
+          await rememberBooking(slug, account, { id, inicio: agendamento.inicio });
+          result.skipped += 1;
+          continue;
+        }
+        if (!agendamento || startAt === null || !AGENDAMENTO_LEMBRA.has(agendamento.estado)) {
+          await ctx.portal.finishReminder(slug, id, at);
+          result.skipped += 1;
+          continue;
+        }
+        const vitrine = await api.vitrine(slug).catch(() => null);
+        await sendFromStore(vitrine, to, lembreteMessage({
+          store: vitrine?.nomePublico ?? null,
+          name: row.name,
+          agendamento,
+          url: bookingUrl(slug, id),
+          convidado,
+          now: at,
+        }));
+        await ctx.portal.finishReminder(slug, id, at);
+        result.sent += 1;
+      } catch (error) {
+        /* Fica reservado e volta à fila depois de REMINDER_RETRY_MS. */
+        result.failed += 1;
+        console.error('[portal] lembrete falhou:', error?.message);
+      }
+    }
+    return result;
   }
 
   return {
@@ -1094,6 +1307,7 @@ export function portalService(
     cancelBooking,
     rescheduleBooking,
     handleEvent,
+    sendDueReminders,
     get available() {
       return mailer.configured;
     },

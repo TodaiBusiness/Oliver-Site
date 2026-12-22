@@ -47,9 +47,18 @@ const PEDIDO_TITULOS = {
   cancelado: 'Seu pedido foi cancelado',
 };
 
+/**
+ * Primeiro nome para a saudação. Quem marca escolhe o nome E o e-mail de destino: só letras passam, senão
+ * "www.site.com" no lugar do nome viraria um link enviado em nome da loja.
+ */
+function primeiroNome(name) {
+  const first = String(name ?? '').trim().split(/\s+/)[0];
+  return /^[\p{L}\p{M}'’-]{1,40}$/u.test(first) ? first : '';
+}
+
 export function eventMessage({ store, name, tipo, estado, motivo, pedido, url }) {
   const lojaNome = cleanDisplayName(store, 60) || 'a loja';
-  const first = String(name ?? '').trim().split(/\s+/)[0] || '';
+  const first = primeiroNome(name);
   const greeting = first ? `Olá, ${first}.` : 'Olá.';
 
   if (tipo === 'conta') {
@@ -87,7 +96,7 @@ export function eventMessage({ store, name, tipo, estado, motivo, pedido, url })
 
 export function resetMessage({ store, name, link }) {
   const lojaNome = cleanDisplayName(store, 60) || 'a loja';
-  const first = String(name ?? '').trim().split(/\s+/)[0];
+  const first = primeiroNome(name);
   const paragraphs = [
     first ? `Olá, ${first}.` : 'Olá.',
     `Recebemos um pedido para redefinir a senha da sua conta em ${lojaNome}. Use o botão abaixo em até 30 minutos.`,
@@ -102,7 +111,7 @@ export function resetMessage({ store, name, link }) {
 
 export function duplicateMessage({ store, name, loginUrl, resetUrl }) {
   const lojaNome = cleanDisplayName(store, 60) || 'a loja';
-  const first = String(name ?? '').trim().split(/\s+/)[0];
+  const first = primeiroNome(name);
   const paragraphs = [
     first ? `Olá, ${first}.` : 'Olá.',
     `Alguém tentou criar uma conta em ${lojaNome} com este e-mail, mas ele já tem cadastro. Se foi você, é só entrar. Se esqueceu a senha, peça uma nova pelo link abaixo.`,
@@ -119,19 +128,25 @@ export function duplicateMessage({ store, name, loginUrl, resetUrl }) {
 
 const TZ = 'America/Sao_Paulo';
 
-/** "sexta-feira, 20/11/2026 às 09:00" em hora de Brasília. Sem fuso na entrada = já é Brasília. */
-export function formatBrasilia(inicio) {
+/** Instante (ms) de um início. Sem fuso na entrada = já é hora de Brasília. Inválido = `null`. */
+export function instanteBrasilia(inicio) {
   if (typeof inicio !== 'string') return null;
-  let instant;
+  let ms;
   if (/(?:Z|[+-]\d{2}:\d{2})$/.test(inicio)) {
-    instant = new Date(inicio);
+    ms = Date.parse(inicio);
   } else {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(inicio);
     if (!m) return null;
     /* Brasília não tem horário de verão desde 2019: UTC-3 fixo. */
-    instant = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] + 3, +m[5]));
+    ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] + 3, +m[5]);
   }
-  if (Number.isNaN(instant.getTime())) return null;
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** "sexta-feira, 20/11/2026 às 09:00" em hora de Brasília. */
+export function formatBrasilia(inicio) {
+  const instant = instanteBrasilia(inicio);
+  if (instant === null) return null;
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(instant)
@@ -149,9 +164,15 @@ const AGENDAMENTO_TITULOS = {
   remarcado: 'Seu agendamento foi remarcado',
 };
 
-export function agendamentoMessage({ store, name, estado, motivo, agendamento, inicio, url }) {
+const FOOTER_AGENDA = 'Você recebeu este e-mail porque ele foi informado ao marcar um horário nesta loja. Se não foi você, é só ignorar. Feito com TODAI.';
+/* A sessão de quem marcou sem cadastro vive no aparelho: em outro, o link pede para entrar. */
+const SO_NO_APARELHO = 'Para ver, remarcar ou cancelar, abra o link no mesmo aparelho em que você marcou.';
+
+/** `convidado`: marcou sem cadastro. `lembrete`: já há lembrete agendado para a véspera. */
+export function agendamentoMessage({ store, name, estado, motivo, agendamento, inicio, url, convidado = false, lembrete = false }) {
+  const footer = convidado ? FOOTER_AGENDA : FOOTER;
   const lojaNome = cleanDisplayName(store, 60) || 'a loja';
-  const first = String(name ?? '').trim().split(/\s+/)[0] || '';
+  const first = primeiroNome(name);
   const title = AGENDAMENTO_TITULOS[estado] ?? 'Atualização do seu agendamento';
   const ref = agendamento?.referencia ? ` ${agendamento.referencia}` : '';
   const quando = formatBrasilia(inicio ?? agendamento?.inicio);
@@ -164,9 +185,38 @@ export function agendamentoMessage({ store, name, estado, motivo, agendamento, i
   if (estado === 'recusado' && motivo) paragraphs.push(`Motivo informado pela loja: ${motivo}`);
   if ((estado === 'cancelado_loja' || estado === 'remarcado') && motivo) paragraphs.push(`Observação da loja: ${motivo}`);
   if (estado === 'recusado' || estado === 'cancelado_loja') paragraphs.push('Se quiser, escolha outro horário pelo portal.');
+  if (lembrete && (estado === 'confirmado' || estado === 'remarcado')) paragraphs.push('Um dia antes, mandamos um lembrete para este e-mail.');
+  if (convidado && ['solicitado', 'confirmado', 'remarcado'].includes(estado)) paragraphs.push(SO_NO_APARELHO);
   return {
     subject: `${lojaNome}: ${title.toLowerCase()}${ref ? ` (agendamento${ref})` : ''}`,
-    text: `${paragraphs.join('\n\n')}\n\nVer o agendamento: ${url}\n\n${FOOTER}\n`,
-    html: layout({ store: lojaNome, title, paragraphs, action: { label: 'Ver o agendamento', url }, footer: FOOTER }),
+    text: `${paragraphs.join('\n\n')}\n\nVer o agendamento: ${url}\n\n${footer}\n`,
+    html: layout({ store: lojaNome, title, paragraphs, action: { label: 'Ver o agendamento', url }, footer }),
+  };
+}
+
+const DIA_BRASILIA = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Lembrete da véspera. O título diz o dia de verdade: se o envio atrasou, "hoje" em vez de "amanhã". */
+export function lembreteMessage({ store, name, agendamento, url, convidado = false, now = Date.now() }) {
+  const footer = convidado ? FOOTER_AGENDA : FOOTER;
+  const lojaNome = cleanDisplayName(store, 60) || 'a loja';
+  const first = primeiroNome(name);
+  const inicio = instanteBrasilia(agendamento.inicio);
+  const dias = Math.round((Date.parse(DIA_BRASILIA.format(inicio)) - Date.parse(DIA_BRASILIA.format(now))) / 86400000);
+  const quando = formatBrasilia(agendamento.inicio);
+  const title = `Seu horário é ${dias <= 0 ? 'hoje' : dias === 1 ? 'amanhã' : 'em breve'}, às ${quando.slice(-5)}`;
+  const servicos = agendamento.servicos.map((s) => s.nome).filter(Boolean).join(', ');
+  const paragraphs = [first ? `Olá, ${first}.` : 'Olá.', `Passando para lembrar do seu horário em ${lojaNome}.`];
+  if (servicos) paragraphs.push(`Serviço: ${servicos}.`);
+  if (agendamento.profissionalNome) paragraphs.push(`Profissional: ${agendamento.profissionalNome}.`);
+  paragraphs.push(`Horário: ${quando} (horário de Brasília).`);
+  /* Na véspera o prazo da loja para mexer sozinho pode já ter passado (o padrão dela é 24 h): só promete o que o link faz. */
+  const podeMexer = agendamento.podeCancelar !== false;
+  paragraphs.push(podeMexer ? 'Não vai conseguir vir? Avise a loja, ou remarque ou cancele pelo link abaixo.' : 'Não vai conseguir vir? Fale com a loja o quanto antes.');
+  if (convidado) paragraphs.push(podeMexer ? SO_NO_APARELHO : 'Para ver o agendamento, abra o link no mesmo aparelho em que você marcou.');
+  return {
+    subject: `${lojaNome}: ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
+    text: `${paragraphs.join('\n\n')}\n\nVer o agendamento: ${url}\n\n${footer}\n`,
+    html: layout({ store: lojaNome, title, paragraphs, action: { label: 'Ver o agendamento', url }, footer }),
   };
 }

@@ -22,7 +22,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
-import { LIMITS, assertProductionConfig } from './server/config.js';
+import { LIMITS, PORTAL, assertProductionConfig } from './server/config.js';
 import { getDb } from './server/db/index.js';
 import { createApp } from './server/app.js';
 import { normalizeApiPath } from './server/http/path.js';
@@ -309,6 +309,11 @@ const server = createServer(async (request, response) => {
 setInterval(() => {
   app.maintenance.run().catch((error) => console.error('[server] faxina falhou:', error?.message));
 }, 60 * 60 * 1000).unref();
+
+/* Lembrete por e-mail, um dia antes, de quem marcou horário pelo site. */
+setInterval(() => {
+  app.sendPortalReminders().catch((error) => console.error('[server] lembretes falharam:', error?.message));
+}, PORTAL.REMINDER_INTERVAL_MS).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`[server] ouvindo em http://${HOST}:${PORT}`);

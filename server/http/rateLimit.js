@@ -47,7 +47,12 @@ export function createRateLimiter({ max, windowMs, maxKeys = 10_000 }) {
     return true;
   }
 
-  return { hit, size: () => recent.size };
+  /** Devolve a última tentativa da chave: o que ela contava acabou não acontecendo. */
+  function undo(key) {
+    recent.get(key)?.pop();
+  }
+
+  return { hit, undo, size: () => recent.size };
 }
 
 /**
