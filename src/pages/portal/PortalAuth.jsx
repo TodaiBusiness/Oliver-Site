@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import AvisoCapsLock from '../../components/AvisoCapsLock.jsx';
 import { usePortal } from './PortalContext.jsx';
 import { Field, Notice, PageTitle, describedBy } from './ui.jsx';
 import EnderecoCampos, { ENDERECO_VAZIO } from './EnderecoCampos.jsx';
@@ -10,24 +11,27 @@ import { corpoCadastro, errosEnderecoCadastro } from './format.js';
 function PasswordInput({ id, value, onChange, autoComplete, invalid, describedby }) {
   const [shown, setShown] = useState(false);
   return (
-    <div className="p-pass">
-      <input
-        id={id}
-        className="p-input"
-        type={shown ? 'text' : 'password'}
-        value={value}
-        onChange={onChange}
-        autoComplete={autoComplete}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        required
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-      <button type="button" className="p-pass__toggle" onClick={() => setShown((s) => !s)} aria-pressed={shown}>
-        {shown ? 'Ocultar' : 'Mostrar'}
-      </button>
-    </div>
+    <>
+      <div className="p-pass">
+        <input
+          id={id}
+          className="p-input"
+          type={shown ? 'text' : 'password'}
+          value={value}
+          onChange={onChange}
+          autoComplete={autoComplete}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          required
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <button type="button" className="p-pass__toggle" onClick={() => setShown((s) => !s)} aria-pressed={shown}>
+          {shown ? 'Ocultar' : 'Mostrar'}
+        </button>
+      </div>
+      <AvisoCapsLock campo={id} />
+    </>
   );
 }
 

@@ -57,6 +57,9 @@ bugs que achou e corrigiu os itens marcados com a data, e de novo em 16/11/2026 
   `SESSION_IDLE_MINUTES_CLIENT/ADMIN`). O relógio (`sessions.last_seen_at`) é renovado no máximo uma vez por minuto. O front volta ao login
   em qualquer 401 de chamada autenticada.
 
+- **Aviso de Caps Lock (22/12/2026):** no computador, todo campo de senha mostra "Caps Lock ligado" embaixo enquanto a tecla está ligada
+  (`src/components/AvisoCapsLock.jsx`). Campo de senha novo que não use `Field` precisa incluir o componente. No celular não aparece.
+
 ### Recuperação de senha por e-mail
 
 - `POST /api/auth/forgot`: resposta **sempre igual** (202), com tempo mínimo fixo de 1,2 s, exista a conta ou não, e mesmo se o limite por

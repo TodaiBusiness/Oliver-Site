@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import AvisoCapsLock from '../../components/AvisoCapsLock.jsx';
 import { usePortal } from './PortalContext.jsx';
 import { useRepeat } from './PortalOrders.jsx';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
@@ -254,6 +255,7 @@ function CriarSenha() {
         </Field>
         <Field id="a-pass" label="Senha" error={campos.password} hint="Pelo menos 10 caracteres, com letras e números.">
           <input id="a-pass" className="p-input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" required aria-describedby="a-pass-hint" />
+          <AvisoCapsLock campo="a-pass" />
         </Field>
         <button type="submit" className="p-btn p-btn--primary p-btn--block" disabled={enviando}>
           {enviando ? 'Salvando…' : 'Criar senha'}
