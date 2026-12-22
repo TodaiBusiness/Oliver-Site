@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement } from 'react';
+import AvisoCapsLock from '../AvisoCapsLock.jsx';
 
 /**
  * Campo de formulário com rótulo, erro e acessibilidade ligada.
@@ -33,6 +34,7 @@ export default function Field({
       </label>
 
       {children ? controle : <Tag id={id} className="field__control" {...a11y} {...props} />}
+      {props.type === 'password' ? <AvisoCapsLock campo={id} /> : null}
 
       {hint && !error ? (
         <p className="field__hint" id={hintId}>
