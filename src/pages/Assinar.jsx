@@ -186,7 +186,7 @@ export default function Assinar() {
       <div className="sub">
         <header className="sub__head">
           <h1 className="sub__title">Assine o {PRODUCT.name}</h1>
-          <p className="sub__lead">Cobramos a primeira mensalidade hoje e as seguintes no dia que você escolher.</p>
+          <p className="sub__lead">Cobramos a primeira mensalidade hoje. A segunda, só depois de completar 1 mês, no dia que você escolher.</p>
         </header>
 
         {result ? (

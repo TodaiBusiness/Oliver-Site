@@ -48,8 +48,8 @@ export default function StepDay({ billingDay, onChange, error, total, quote, quo
           <>
             <MiniCalendar dueDate={due} />
             <p className={`sub-day__due${quoting ? ' is-loading' : ''}`} aria-busy={quoting}>
-              Cobramos hoje a primeira mensalidade ({formatBRL(charged)}) e depois todo dia {billingDay}.
-              {' '}Próximo vencimento: <strong>{formatDueDate(due)}</strong>
+              Cobramos hoje a primeira mensalidade ({formatBRL(charged)}). A segunda vem só depois de completar 1 mês, e daí em diante todo dia {billingDay}.
+              {' '}Próxima cobrança: <strong>{formatDueDate(due)}</strong>
               {short ? ' (último dia do mês)' : ''}.
               <span className="sub-est">{!quoting && quote?.estimated ? 'valor estimado' : ''}</span>
             </p>

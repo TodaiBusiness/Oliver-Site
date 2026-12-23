@@ -28,7 +28,7 @@ export default function Summary({ total, devices, billingDay, number, quote, quo
       <p className="sub-est sub-summary__est">{!quoting && quote?.estimated ? 'valor estimado' : ''}</p>
       <p className="sub-summary__install">{INSTALL_NOTE}</p>
       <p className="sub-summary__legal">
-        Cobramos hoje a primeira mensalidade; as próximas vencem no dia escolhido (em meses curtos, no último dia do mês). O valor final é calculado pelo servidor na hora da cobrança.
+        Cobramos hoje a primeira mensalidade. A segunda vem só depois de completar 1 mês, no dia escolhido (em meses curtos, no último dia do mês). O valor final é calculado pelo servidor na hora da cobrança.
       </p>
     </aside>
   );

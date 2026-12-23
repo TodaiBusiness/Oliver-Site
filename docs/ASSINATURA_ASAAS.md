@@ -5,7 +5,7 @@ Rota do site: `/assinar`. Endpoint: `POST /api/subscribe`. O Asaas fica na API d
 ## Fluxo
 
 1. Empresa e computadores (preço mensal de `shared/plan.js`).
-2. Dia do vencimento: 15, 20 ou 30 (`shared/billing.js`). A primeira mensalidade é cobrada na hora; o dia vale para os ciclos seguintes (`nextDueDate` é sempre depois de hoje). Em meses curtos cobra no último dia do mês.
+2. Dia do vencimento: 15, 20 ou 30 (`shared/billing.js`). A primeira mensalidade é cobrada na hora; o dia vale para os ciclos seguintes (`nextDueDate`: o primeiro dia escolhido depois de completar pelo menos 1 mês, decisão do dono de 23/12/2026; a API calcula igual). Em meses curtos cobra no último dia do mês.
 3. Cartão e CEP/número do endereço de cobrança.
 4. Sucesso: final do cartão, valor cobrado hoje, dia, próximo vencimento, links para `/baixar` e `/minha-licenca`.
 
