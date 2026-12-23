@@ -397,9 +397,9 @@ export function createApp(
     return { status: 202, body: { sent: true } };
   });
 
-  router.post('/api/account/summary', async ({ body }) => {
+  router.post('/api/account/summary', async ({ body, headers, remoteAddress }) => {
     const input = pick(body, ['token']);
-    return { status: 200, body: await account.summary(input) };
+    return { status: 200, body: await account.summary(input, { clientKey: clientAddress(headers, remoteAddress) }) };
   });
 
   /* ----------------------------------------------- portal da loja (/l/:slug)

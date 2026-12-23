@@ -12,14 +12,14 @@ export default function Sistema() {
     <>
       <PageHero
         title={`${PRODUCT.name}: estoque, caixa e vendas da sua loja num só sistema.`}
-        lead={`Roda no ${PRODUCT.platform}. Você compra pelo site, instala no computador da loja e começa a vender no mesmo dia.`}
+        lead={`Roda no ${PRODUCT.platform}. Você assina pelo site, a gente combina a instalação e a sua loja começa a vender.`}
       >
         <Link
           className="btn btn--primary btn--lg"
-          to="/comprar"
-          onClick={() => track(EVENTS.HERO_CTA_CLICK, { cta: 'comprar' })}
+          to="/assinar"
+          onClick={() => track(EVENTS.HERO_CTA_CLICK, { cta: 'assinar' })}
         >
-          Comprar o {PLAN.name}
+          Assinar o {PLAN.name}
         </Link>
         <Link className="btn btn--ghost btn--lg" to="/sistema/pdv">
           Testar o PDV

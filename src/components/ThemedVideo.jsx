@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import useActiveTheme from '../app/useActiveTheme.js';
 import ThemedShot from './ThemedShot.jsx';
 
 /**
@@ -43,6 +44,7 @@ function Clip({ theme, src, poster, label, play, onFail }) {
 }
 
 export default function ThemedVideo({ base, alt }) {
+  const theme = useActiveTheme();
   const wrap = useRef(null);
   const [visible, setVisible] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -74,17 +76,15 @@ export default function ThemedVideo({ base, alt }) {
 
   return (
     <div ref={wrap} className="themed-video" role="group" aria-label={alt}>
-      {['escuro', 'claro'].map((theme) => (
-        <Clip
-          key={theme}
-          theme={theme}
-          src={`${folder}/${name}-${theme}.webm`}
-          poster={`${folder}/${name}-${theme}.webp`}
-          label={`${alt} (vídeo em loop, sem som)`}
-          play={visible}
-          onFail={() => setFailed(true)}
-        />
-      ))}
+      <Clip
+        key={theme}
+        theme={theme}
+        src={`${folder}/${name}-${theme}.webm`}
+        poster={`${folder}/${name}-${theme}.webp`}
+        label={`${alt} (vídeo em loop, sem som)`}
+        play={visible}
+        onFail={() => setFailed(true)}
+      />
     </div>
   );
 }

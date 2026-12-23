@@ -43,7 +43,6 @@ export const FOOTER_GROUPS = [
       { label: 'Testar o PDV', to: '/sistema/pdv' },
       { label: 'Assinar', to: '/assinar' },
       { label: 'Preços', to: '/precos' },
-      { label: 'Comprar', to: '/comprar' },
       { label: 'Baixar', to: '/baixar' },
       { label: 'Minha licença', to: '/minha-licenca' },
     ],

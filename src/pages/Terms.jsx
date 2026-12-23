@@ -15,7 +15,7 @@ export default function Terms() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Termos de uso do {PLAN.name}</h1>
-        <p className="legal__updated">Versão de 16/12/2026</p>
+        <p className="legal__updated">Versão de 23/12/2026</p>
 
         <h2>1. Quem oferece o serviço</h2>
         <p>
@@ -36,8 +36,9 @@ export default function Terms() {
         <h2>3. Preço e computadores</h2>
         <ul>
           <li>
-            Instalação a partir de {formatBRL(PLAN.installPrice)}, paga uma vez. O valor varia com o número de
-            computadores e é combinado antes da instalação.
+            Instalação obrigatória, a partir de {formatBRL(PLAN.installPrice)}, paga uma vez e cobrada à parte da
+            mensalidade, antes do uso. O valor varia com o número de computadores e é combinado com você antes da
+            instalação.
           </li>
           <li>
             Mensalidade a partir de {formatBRL(PLAN.basePrice)} com {PLAN.includedDevices} computador incluído. O valor
@@ -51,8 +52,12 @@ export default function Terms() {
         <h2>4. Pagamento</h2>
         <p>
           Comprando pelo site, a cobrança é recorrente, mensal, no cartão, e é
-          processada pelo Mercado Pago. Nós não recebemos nem guardamos os
-          dados do seu cartão. Também é possível combinar o pagamento
+          processada por uma empresa de pagamentos: o Asaas, quando você
+          assina na página Assinar, ou o Mercado Pago, quando compra na página
+          Comprar. No Asaas, você digita o cartão no nosso site: os dados passam
+          pelos nossos servidores só para chegar ao Asaas e não são gravados por
+          nós. No Mercado Pago, o cartão é digitado na página deles e não passa
+          por nós. Também é possível combinar o pagamento
           diretamente conosco pelo WhatsApp; nesse caso registramos cada
           pagamento recebido e a licença vale pelo período pago.
         </p>
@@ -63,8 +68,8 @@ export default function Terms() {
           ativação e o link do instalador. O código tem prazo para ser usado,
           informado no e-mail, e vale para a sua empresa: não o compartilhe.
           Cada computador ativado ocupa uma das vagas contratadas. O sistema
-          confere a licença pela internet a cada 12 horas e funciona por até 72
-          horas sem conexão.
+          confere a licença pela internet a cada 12 horas e funciona por até{' '}
+          {PLAN.offlineDays} dias sem conexão, com a licença em dia.
         </p>
 
         <h2>6. Se o pagamento não for confirmado</h2>
@@ -79,9 +84,12 @@ export default function Terms() {
 
         <h2>7. Cancelamento</h2>
         <p>
-          Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp, ou
-          pelo próprio Mercado Pago no caso da cobrança recorrente. O
-          cancelamento interrompe as próximas cobranças. Para compras feitas
+          Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp. Se
+          a cobrança for pelo Mercado Pago, também pode cancelar direto na sua
+          conta de lá. O cancelamento interrompe as próximas cobranças, e o
+          sistema continua liberado até o fim do período já pago. Se um
+          pagamento for devolvido ou contestado no cartão, o período
+          correspondente deixa de contar como pago. Para compras feitas
           fora de loja física, quando a lei do consumidor se aplica ao seu
           caso, você também tem o direito de desistir em até 7 dias
           corridos da contratação, com devolução do valor pago.
@@ -90,8 +98,9 @@ export default function Terms() {
         <h2>8. Os dados da sua loja</h2>
         <p>
           As vendas, o estoque e os cadastros que você registra são seus. Eles
-          ficam num banco de dados reservado à sua loja, em servidores que nós
-          mantemos, e fazemos cópias de segurança periódicas. Usamos esses dados
+          ficam num banco de dados reservado à sua loja, que pode rodar num
+          computador da própria loja ou em servidores que nós mantemos, com
+          cópias de segurança periódicas. Usamos esses dados
           apenas para o sistema funcionar e para dar suporte quando você pedir.
           A forma como tratamos dados pessoais está na{' '}
           <Link to="/privacidade">Política de privacidade</Link>.

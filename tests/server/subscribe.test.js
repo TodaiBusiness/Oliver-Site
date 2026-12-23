@@ -156,17 +156,28 @@ test('billingDay e devices vindos como texto são aceitos', async () => {
   }
 });
 
-test('limite estrito: 3 pedidos válidos por 10 minutos por visitante; inválido não conta', async () => {
+test('limite: 8 pedidos válidos por 10 minutos por visitante; inválido não conta', async () => {
   const { app, close } = await setup();
   try {
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       assert.equal((await post(app, { ...PEDIDO, billingDay: 1 }, { 'x-forwarded-for': '203.0.113.7' })).status, 400);
     }
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '203.0.113.7' })).status, 200);
     }
     assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '203.0.113.7' })).status, 429);
     assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '198.51.100.9' })).status, 200);
+  } finally {
+    await close();
+  }
+});
+
+test('429 da API chega como excesso de tentativas, não como site fora do ar', async () => {
+  const { app, close } = await setup({ status: 429 });
+  try {
+    const res = await post(app, PEDIDO);
+    assert.equal(res.status, 429);
+    assert.match(res.body.message, /várias vezes/);
   } finally {
     await close();
   }

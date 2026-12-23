@@ -15,6 +15,8 @@ export const PLAN = Object.freeze({
   /** Instalação a partir deste valor, paga uma vez; varia com o número de
       computadores. Só informativo no site: não entra na cobrança online. */
   installPrice: 550,
+  /** Dias que o sistema funciona sem falar com a API (168 h em SecurityOptions, na API de licenciamento). */
+  offlineDays: 7,
   includedDevices: 1,
   /** Por computador a mais. */
   extraDevicePrice: 30,
@@ -27,6 +29,9 @@ export function monthlyPrice(devices, plan = PLAN) {
   const count = Math.max(plan.includedDevices, Math.trunc(Number(devices) || 0));
   return plan.basePrice + (count - plan.includedDevices) * plan.extraDevicePrice;
 }
+
+/** A instalação é obrigatória e cobrada à parte (decisão do dono em 23/12/2026): mesmo texto em toda tela de compra. */
+export const INSTALL_NOTE = `A instalação é obrigatória e cobrada à parte, uma única vez, antes de começar a usar: a partir de R$ ${PLAN.installPrice}. O valor certo é combinado com você, conforme o número de computadores.`;
 
 export function formatBRL(value) {
   return new Intl.NumberFormat('pt-BR', {

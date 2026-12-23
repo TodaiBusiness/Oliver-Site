@@ -138,3 +138,17 @@ test('API fora do ar ou sem configuração responde 503 sem detalhe interno', as
     await semConfig.close();
   }
 });
+
+test('resumo: um visitante com links falsos não esgota a cota da API para os outros', async () => {
+  const { app, calls, close } = await setup({ status: 401 });
+  const abrir = (ip) =>
+    request(app, 'POST', '/api/account/summary', { body: { token: TOKEN }, headers: { 'x-forwarded-for': ip } });
+  try {
+    for (let i = 0; i < 10; i += 1) assert.equal((await abrir('203.0.113.7')).status, 401);
+    assert.equal((await abrir('203.0.113.7')).status, 429);
+    assert.equal(calls.length, 10);
+    assert.equal((await abrir('198.51.100.9')).status, 401);
+  } finally {
+    await close();
+  }
+});

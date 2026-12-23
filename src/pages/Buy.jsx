@@ -4,7 +4,7 @@ import SiteShell from '../components/SiteShell.jsx';
 import Field from '../components/panel/Field.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, ApiError } from '../api/client.js';
-import { PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
+import { INSTALL_NOTE, PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
 import { isValidTaxId, formatTaxId } from '../../shared/taxId.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
@@ -117,9 +117,9 @@ export default function Buy() {
     <SiteShell>
       <div className="buy">
         <div>
-          <h1 className="buy__title">Comece a usar o {PRODUCT.name} hoje.</h1>
+          <h1 className="buy__title">Compre o {PRODUCT.name} pelo Mercado Pago.</h1>
           <p className="buy__lead">
-            Preencha os dados da empresa e pague pelo Mercado Pago. Assim que o
+            Preencha os dados da empresa e siga para o pagamento. Assim que o
             pagamento for confirmado, enviamos por e-mail o código de ativação
             e o link do instalador.
           </p>
@@ -267,7 +267,12 @@ export default function Buy() {
               </span>
               <strong>{formatBRL(extra * PLAN.extraDevicePrice)}</strong>
             </li>
+            <li>
+              <span>Instalação (uma vez, à parte)</span>
+              <strong>a partir de {formatBRL(PLAN.installPrice)}</strong>
+            </li>
           </ul>
+          <p className="buy__install">{INSTALL_NOTE}</p>
           <p className="buy__legal">
             Cobrança mensal recorrente no cartão, pelo Mercado Pago. Prefere
             pagar de outro jeito?{' '}

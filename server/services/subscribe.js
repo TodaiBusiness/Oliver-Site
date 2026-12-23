@@ -29,7 +29,8 @@ const FIELDS = [
   'holder.postalCode', 'holder.addressNumber',
 ];
 
-const RATE_LIMIT_MAX = 3;
+/* Por visitante. A API ainda limita por CPF/CNPJ; 3 bloqueava quem só estava trocando de cartão. */
+const RATE_LIMIT_MAX = 8;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
 const UNAVAILABLE =
@@ -37,7 +38,9 @@ const UNAVAILABLE =
 const DECLINED =
   'O cartão foi recusado. Confira os dados ou tente com outro cartão.';
 const NEUTRAL_409 =
-  'Não foi possível concluir a assinatura com estes dados. Se este CPF ou CNPJ já tiver cadastro, enviamos o link da área Minha licença para o e-mail do cadastro.';
+  'Não foi possível concluir a assinatura com estes dados. Se este CPF ou CNPJ já tiver cadastro, enviamos o link da área Minha licença para o e-mail do cadastro. Se você acabou de assinar, confira o e-mail antes de tentar de novo: a assinatura pode já estar feita.';
+const TOO_MANY =
+  'Você já tentou assinar várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.';
 
 const validTimeout = (value) =>
   Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS;
@@ -61,9 +64,7 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
 
   function enforceRateLimit(clientKey) {
     if (!limiter.hit(clientKey)) {
-      throw tooManyRequests(
-        'Você já tentou assinar várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.'
-      );
+      throw tooManyRequests(TOO_MANY);
     }
   }
 
@@ -173,6 +174,8 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
     }
     if (response.status === 402) throw new AppError(402, 'CARTAO_RECUSADO', DECLINED);
     if (response.status === 409) throw new AppError(409, 'CONFIRA_O_EMAIL', NEUTRAL_409);
+
+    if (response.status === 429) throw tooManyRequests(TOO_MANY);
 
     console.error(
       `[assinatura] API de licenciamento respondeu ${response.status}`,

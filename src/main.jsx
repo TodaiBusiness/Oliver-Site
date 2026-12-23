@@ -20,6 +20,19 @@ import './styles/consent.css';
 import App from './App.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
+/* Depois de uma publicação, a aba aberta ainda aponta para arquivos da versão
+   anterior: ao abrir uma tela sob demanda, recarrega uma vez e pega a nova. */
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('todai-recarregou') ?? 0) < 60_000) return;
+    sessionStorage.setItem('todai-recarregou', String(Date.now()));
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>

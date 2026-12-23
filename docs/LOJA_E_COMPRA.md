@@ -9,7 +9,8 @@ onde vem cada informação e o que ainda falta.
 | Rota | Arquivo | O que faz |
 | --- | --- | --- |
 | `/` | `src/pages/Home.jsx` | Início do produto (`Hero`), o sistema (`Product`), preço (`Pricing`) e, abaixo, os serviços sob medida |
-| `/comprar` | `src/pages/Buy.jsx` | Formulário de compra; manda os dados ao servidor e leva o cliente ao Mercado Pago |
+| `/assinar` | `src/pages/Assinar.jsx` | **Compra principal** (Asaas, decisão de 23/12/2026): todo botão de compra leva para cá. Ver `ASSINATURA_ASAAS.md` |
+| `/comprar` | `src/pages/Buy.jsx` | Compra secundária, pelo Mercado Pago (link só no cartão de preço); manda os dados ao servidor e leva o cliente ao Mercado Pago |
 | `/obrigado` | `src/pages/ThankYou.jsx` | Para onde o Mercado Pago devolve o cliente; só explica o que vem a seguir |
 | `/baixar` | `src/pages/Download.jsx` | Download e instruções de instalação |
 | `/termos` | `src/pages/Terms.jsx` | Termos de uso |
@@ -58,13 +59,25 @@ Conferido no navegador com uma API falsa: formulário, link com token, resumo,
 token saindo da barra de endereço, temas claro e escuro e 375 px. Falta a prova com
 a API real, o PostgreSQL e o envio de e-mail (ver `PENDENCIAS.md` do painel, P-016).
 
+## Instalação obrigatória
+
+Decisão do dono em 23/12/2026: a instalação (a partir de R$ 550) é obrigatória e cobrada à parte, antes do uso. O texto é um só
+(`INSTALL_NOTE` em `shared/plan.js`) e aparece no resumo de `/assinar` e `/comprar`, nas duas telas de confirmação e nos termos.
+`tests/site-promessas.test.js` impede que uma tela de compra saia sem ele.
+
+## Buscadores e cache
+
+`sitemap.xml` e `robots.txt` saem do build (`vite.config.js`), com o endereço de `VITE_SITE_URL` e as rotas públicas de `shared/seo.js`.
+Imagens e vídeos ficam um dia guardados no navegador e depois são conferidos por `ETag` (304); `/assets` fica para sempre, porque o nome
+traz o hash. Só a imagem do tema em uso é baixada (`src/app/useActiveTheme.js`).
+
 ## De onde vêm os dados
 
 - **Preço e limites:** `shared/plan.js` (`PLAN`). O valor cobrado é o que a API
   calcula; o do site é só estimativa na tela.
 - **Textos do produto:** `src/data/product.js`. Só pode citar o que o sistema faz
-  hoje (ver `Sistema-Gerenciamento-Estoque/docs/FUNCIONALIDADES.md`). NFC-e fica de
-  fora até ser provada em produção.
+  hoje (ver `Sistema-Gerenciamento-Estoque/docs/FUNCIONALIDADES.md`). NFC-e só pode
+  aparecer com "em fase de testes" até ser provada em produção, e 99Food com "em breve"; há teste para isso.
 - **Link do instalador:** variável `VITE_INSTALLER_URL`, lida no build. Em branco, a
   página `/baixar` diz que o link chega por e-mail.
 - **Contato e marca:** `src/data/company.js`.

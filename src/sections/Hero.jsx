@@ -92,18 +92,13 @@ export default function Hero() {
             PDV no computador e o app Todai Equipe no celular, por cima. */}
         <div className="hero__visual">
           <figure className="tour__frame hero__screen">
-            {['escuro', 'claro'].map((theme) => (
-              <img
-                key={theme}
-                className={`tour__shot shot-${theme}`}
-                src={`/sistema/comandas-${theme}.webp`}
-                alt="Tela de comandas do TODAI, com a lista de comandas abertas e os itens da comanda selecionada."
-                width="1366"
-                height="768"
-                fetchPriority="high"
-                decoding="async"
-              />
-            ))}
+            <ThemedShot
+              base="/sistema/comandas"
+              className="tour__shot"
+              alt="Tela de comandas do TODAI, com a lista de comandas abertas e os itens da comanda selecionada."
+              loading="eager"
+              fetchPriority="high"
+            />
           </figure>
 
           <div className="hero__phone">

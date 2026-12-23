@@ -19,6 +19,10 @@ import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+/* A API vê o site inteiro como um IP só (30 por minuto para todos): sem este
+   limite, um visitante com links falsos esgotava a cota dos outros. */
+const SUMMARY_LIMIT_MAX = 10;
+const SUMMARY_LIMIT_WINDOW_MS = 60 * 1000;
 const TOKEN_PATTERN = /^v1\.[0-9]{1,19}\.[0-9]{1,12}\.[A-Za-z0-9_-]{20,64}$/;
 
 const UNAVAILABLE =
@@ -30,6 +34,7 @@ export function accountService({ fetchImpl = fetch, licensing = config.licensing
   /* Por documento: quem troca de IP a cada pedido não deve poder encher a caixa
      de e-mail de um cliente nem testar e-mails contra um CPF. */
   const taxIdLimiter = createRateLimiter({ max: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS });
+  const summaryLimiter = createRateLimiter({ max: SUMMARY_LIMIT_MAX, windowMs: SUMMARY_LIMIT_WINDOW_MS });
   const configured = Boolean(licensing.baseUrl && licensing.serviceKey);
 
   function enforceRateLimit(clientKey, taxId) {
@@ -85,10 +90,14 @@ export function accountService({ fetchImpl = fetch, licensing = config.licensing
     throw new AppError(503, 'AREA_INDISPONIVEL', UNAVAILABLE);
   }
 
-  async function summary(input) {
+  async function summary(input, { clientKey = 'desconhecido' } = {}) {
     const token = typeof input.token === 'string' ? input.token.trim() : '';
     if (!TOKEN_PATTERN.test(token)) {
       throw unauthorized('Link inválido ou vencido. Peça um novo link de acesso.');
+    }
+
+    if (!summaryLimiter.hit(clientKey)) {
+      throw tooManyRequests('Muitas consultas seguidas. Aguarde um minuto e abra a página de novo.', 60);
     }
 
     const response = await callApi('api/v1/site/account/summary', { token });

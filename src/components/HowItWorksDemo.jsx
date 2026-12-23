@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
+import ThemedShot from './ThemedShot.jsx';
 import { SCENES, SCENE_MS } from '../data/demo.js';
 
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)';
@@ -157,18 +158,7 @@ function SceneLive() {
             No ar
           </span>
         </div>
-        {['escuro', 'claro'].map((theme) => (
-          <img
-            key={theme}
-            className={`shot-${theme}`}
-            src={`/sistema/comandas-${theme}.webp`}
-            alt=""
-            width="1366"
-            height="768"
-            loading="lazy"
-            decoding="async"
-          />
-        ))}
+        <ThemedShot base="/sistema/comandas" alt="" />
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ const STORAGE_ITEMS = [
     where: 'Cookie',
     purpose:
       'Mantém você conectado no portal de pedidos de UMA loja (/l/nome-da-loja). Existe um por loja, só vale naquela loja e só depois do login.',
-    life: 'Até 30 dias; expira antes se a conta ficar parada por 7 dias ou se você sair.',
+    life: 'Com “Continuar conectado” marcado, até 60 dias, renovados enquanto você usa. Sem marcar, até 30 dias, e expira antes se a conta ficar parada por 7 dias. Sair apaga nos dois casos.',
     category: 'Necessário',
   },
   {
@@ -106,9 +106,13 @@ export default function Privacy() {
             com os dados do cadastro para poder decidir.
           </li>
           <li>
-            <strong>Pagamento:</strong> quem processa é o Mercado Pago. Não
-            recebemos nem guardamos número de cartão; recebemos a confirmação
-            do pagamento e o estado da assinatura.
+            <strong>Pagamento:</strong> quem processa é o Asaas (página Assinar)
+            ou o Mercado Pago (página Comprar). Na página Assinar, os dados do
+            cartão passam pelos nossos servidores só para chegar ao Asaas e não
+            são gravados; guardamos apenas a bandeira e os quatro últimos
+            números. Na página Comprar, o cartão é digitado no Mercado Pago e
+            não passa por nós. Dos dois recebemos a confirmação do pagamento e
+            o estado da assinatura.
           </li>
         </ul>
 
@@ -208,8 +212,8 @@ export default function Privacy() {
 
         <h2>3. Com quem compartilhamos</h2>
         <p>
-          Apenas com quem é necessário para o serviço funcionar: o Mercado Pago
-          (pagamentos) e os provedores de hospedagem e de e-mail que usamos.
+          Apenas com quem é necessário para o serviço funcionar: o Asaas e o
+          Mercado Pago (pagamentos) e os provedores de hospedagem e de e-mail que usamos.
           Não vendemos dados pessoais.
         </p>
 

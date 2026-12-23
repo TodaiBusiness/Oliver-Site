@@ -144,14 +144,16 @@ export const ADDONS = [
 ];
 
 export const STEPS = [
-  { title: 'Compre pelo site', text: 'Preencha os dados da empresa e pague pelo Mercado Pago.' },
+  { title: 'Assine pelo site', text: 'Preencha os dados da empresa, escolha o dia do vencimento e pague com cartão.' },
   { title: 'Receba por e-mail', text: 'Em poucos minutos chegam o código de ativação e o link do instalador.' },
-  { title: 'Instale e ative', text: 'Instale no computador da loja, digite o código e comece a vender.' },
+  {
+    title: 'Instale e ative',
+    text: `Combinamos com você a instalação, cobrada à parte (a partir de R$ ${PLAN.installPrice}). Com o código digitado, é só vender.`,
+  },
 ];
 
 /** Aviso sobre a conexão, mostrado depois dos passos. */
-export const OFFLINE_NOTE =
-  'Sem internet? O sistema confere a licença a cada 12 horas e continua funcionando por até 72 horas sem conexão.';
+export const OFFLINE_NOTE = `Sem internet? O sistema continua funcionando por até ${PLAN.offlineDays} dias sem conexão, com a licença em dia.`;
 
 /** Link do instalador. Vem do build; sem ele a página de download avisa. */
 export const INSTALLER_URL = import.meta.env?.VITE_INSTALLER_URL || '';

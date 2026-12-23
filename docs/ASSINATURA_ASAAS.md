@@ -18,8 +18,8 @@ O navegador valida (Luhn, validade, CVV, CEP), e `server/services/subscribe.js` 
 
 - 200: `{status 'active'|'pending', cardBrand, cardLast4, billingDay, nextDueDate (próximo ciclo), amount, chargedToday?, firstChargeAmount?}`. O navegador recebe só isso, conferido (os dois últimos são opcionais e só passam no tipo certo). `pending` é só fallback.
 - 400: `{errors:{campo:[msgs]}}` (repassado só para campos conhecidos; mensagem com número de cartão é descartada).
-- 402: `CARTAO_RECUSADO`. 409: mensagem neutra (`CONFIRA_O_EMAIL`). Outros e timeout: 503 `ASSINATURA_INDISPONIVEL`.
-- Limite: 3 pedidos válidos por 10 minutos por visitante (429). Pedido inválido não conta.
+- 402: `CARTAO_RECUSADO`. 409: mensagem neutra (`CONFIRA_O_EMAIL`). 429 da API: 429 com a mesma mensagem do limite do site. Outros e timeout: 503 `ASSINATURA_INDISPONIVEL`.
+- Limite: 8 pedidos válidos por 10 minutos por visitante (429). Pedido inválido não conta.
 
 ## Segurança
 

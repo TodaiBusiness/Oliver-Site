@@ -131,6 +131,7 @@
 .sub-summary__list > div { display: flex; justify-content: space-between; gap: 0.75rem; }
 .sub-summary__list dt { color: var(--muted); }
 .sub-summary__list dd { margin: 0; color: var(--white); font-weight: 600; text-align: right; }
+.sub-summary__install { margin: 1rem 0 0; padding: 0.7rem 0.8rem; border: 1px solid var(--accent-line); border-radius: 0.6rem; color: var(--text); font-size: var(--fs-xs); }
 .sub-summary__legal { margin: 1rem 0 0; color: var(--muted-dim); font-size: var(--fs-xs); }
 
 /* ---- sucesso ---- */

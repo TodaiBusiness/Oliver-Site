@@ -183,8 +183,8 @@ export default function Header() {
         <div className="header__actions">
           <ThemeToggle />
           <AccountButton className="header__cta" />
-          <Link className="btn btn--primary btn--sm header__buy" to="/comprar">
-            Comprar
+          <Link className="btn btn--primary btn--sm header__buy" to="/assinar">
+            Assinar
           </Link>
 
           <button
@@ -253,8 +253,8 @@ export default function Header() {
           </ul>
 
           <div className="mobile-menu__actions">
-            <Link className="btn btn--primary btn--block" to="/comprar" onClick={close}>
-              Comprar o sistema
+            <Link className="btn btn--primary btn--block" to="/assinar" onClick={close}>
+              Assinar o sistema
             </Link>
             <AccountButton className="btn--block" onNavigate={close} />
             <a

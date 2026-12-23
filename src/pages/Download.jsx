@@ -32,7 +32,7 @@ export default function Download() {
               ativação, depois da compra.
             </p>
           )}
-          <Link className="btn btn--ghost" to="/comprar">
+          <Link className="btn btn--ghost" to="/assinar">
             Ainda não comprei
           </Link>
         </div>

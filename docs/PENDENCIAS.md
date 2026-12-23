@@ -7,18 +7,12 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 
 ### Fase Hostinger
 
-- **P-012** · 2026-10-27 · **Publicar o site na Hostinger.** Hoje ele roda no Render (`oliver-imports-site.onrender.com`); o dono vai
-  hospedá-lo na Hostinger (VPS KVM 1 e plano de sites, decisão de 27/10/2026), junto da API de licenças e do painel. O ramo
-  `claude/site-visitantes` (registro de visitas, P-011) já está na `main` desde 30/10/2026 (`1ad94ba`). Na hospedagem: gerar a `ANALYTICS_READ_KEY` (mínimo 32 caracteres),
-  preencher as variáveis de `docs/VISITANTES.md` e conferir que o painel mostra as visitas (P-074 do Panel-Desktop).
-  **02/11/2026:** domínio decidido pelo dono: **`todai.com.br`** (site; `www` redireciona). O fluxo `publicar-imagem-site` está em
-  `.github/workflows/` e, fora do Render, o servidor aceita `https://todai.com.br` e `https://www.todai.com.br` sem variável. Falta o dono
-  definir `VITE_SITE_URL`, `VITE_COMPANY_EMAIL` e `VITE_INSTALLER_URL` nas variáveis do repositório e subir a VPS (passo a passo de hoje em
-  `Documentos\Claude-HTML\Panel-Desktop\hostinger-hoje-todai.html`).
-  **01/12/2026:** o dono decidiu não usar mais o Neon. `render.yaml`, `netlify.toml` e `netlify/functions/api.js` saíram do
-  repositório, junto do fallback `RENDER_EXTERNAL_URL` em `server/http/origins.js` (produção só na VPS; em produção valem
-  `ALLOWED_ORIGINS` + os domínios oficiais). Menções a Netlify/Render em documentos antigos ficam como histórico. Falta o dono
-  apagar o serviço do Render (P-149 do Panel-Desktop).
+- **P-094** · 2026-12-23 · **O site no ar ainda aponta para o domínio antigo.** Em `https://todaibusiness.com/`, o `canonical`, o `og:url`,
+  a imagem de prévia e o e-mail de contato saem com `todai.com.br`: o Google é orientado a indexar outro endereço e o cliente escreve
+  para o e-mail antigo. O código já usa o domínio novo; quem manda o valor velho são as variáveis do repositório no GitHub, que a IA não
+  consegue ler nem mudar (403). **Falta o dono:** (1) garantir que `vendas@todaibusiness.com` recebe e-mail (P-275 do Panel-Desktop: o
+  domínio está sem MX); (2) em Settings → Secrets and variables → Actions → Variables, pôr `VITE_SITE_URL=https://todaibusiness.com` e
+  `VITE_COMPANY_EMAIL=vendas@todaibusiness.com`; (3) rodar `publicar-imagem-site` e publicar com o `Publicar.cmd`.
 
 - **P-017** · 2026-11-05 · **Tirar a tag dupla `oliver-site` do fluxo de imagem.** Desde a P-016 o
   `publicar-imagem-site` publica a mesma imagem como `todai-site` e `oliver-site`, porque o `docker-compose` da VPS
@@ -70,7 +64,11 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 
 ### Depende do dono
 
-- **P-092** · 2026-11-17 · **Prazos de guarda e revisão jurídica da política de privacidade.** A página `/privacidade` (versão de
+- **P-095** · 2026-12-23 · **CNPJ e endereço da empresa no site.** O site cobra no cartão e não mostra nenhum dos dois; o Decreto
+  7.962/2013 pede os dois em local visível no comércio eletrônico (confirmar com o contador). `src/data/company.js` também usa "Ltda" sem
+  CNPJ. Falta o dono informar CNPJ e endereço; a IA põe no rodapé e na seção 1 dos termos.
+
+- **P-093** · 2026-11-17 (estava com o número P-092, repetido; renumerada em 23/12/2026) · **Prazos de guarda e revisão jurídica da política de privacidade.** A página `/privacidade` (versão de
   17/11/2026) passou a listar com exatidão cookies, armazenamento do navegador e dados de segurança. Valores reais do código:
   estatísticas 400 dias; sessão até 8 h (ociosidade 30 min cliente / 15 min admin); tentativas de login 15 min; auditoria com IP e user
   agent 365 dias (`AUDIT_RETENTION_DAYS`). **A definir pelo dono, com assessoria jurídica:** prazo de guarda do cadastro, pedidos de
@@ -83,7 +81,30 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   Repository name**) e só o dono pode decidir e fazer: o GitHub redireciona o endereço antigo, mas o guia da Hostinger, o
   `git clone` da VPS e os clones locais precisam do nome novo depois.
 
-- **P-001** · 2026-10-19 · **O site não vende o produto.** A home é um portfólio de agência. Faltam:
+- **P-020** · aberta em 17/11/2026 · Cliente que perdeu o celular e os códigos de recuperação do 2FA não tem autoatendimento (não há
+  e-mail de reset, de propósito). Hoje a equipe roda `scripts/admin-2fa-reset.mjs <e-mail>`; falta um botão de reset no Panel
+  (com identificação do cliente e auditoria).
+
+## Testes sugeridos ao usuário
+
+- **P-096** · 2026-12-23 · **Uma assinatura real de ponta a ponta em `/assinar`.** Com `Asaas__Enabled=true` na API, assinar com um cartão
+  de verdade, 1 computador. Conferir: resumo com a instalação à parte, e-mail com o código, "Minha licença" ativa e o pagamento no Panel.
+  Depois cancelar e ver se a loja continua liberada até o fim do mês pago. Defeito: qualquer passo que não aconteça em até 10 minutos.
+
+## Resolvidas
+
+- **P-097** · aberta e resolvida em 2026-12-23 · **Análise final do site.** → (1) Termos e privacidade citam o Asaas e dizem que o cartão
+  digitado em `/assinar` passa pelo servidor sem ser gravado; antes negavam. (2) NFC-e aparece como "em fase de testes" e 99Food como "em
+  breve". (3) Instalação obrigatória, a partir de R$ 550, avisada em `/assinar`, `/comprar`, na confirmação e nos termos (decisão do
+  dono). (4) Todo botão de compra leva a `/assinar`; `/comprar` (Mercado Pago) fica só como link secundário nos preços (decisão do dono).
+  (5) "Minha licença" com limite de 10 aberturas por minuto por visitante. (6) `/assinar`: 8 tentativas em 10 minutos (eram 3), e o 429
+  da API deixou de parecer site fora do ar. (7) `/esqueci-senha` e `/redefinir-senha` não respondem mais 404. (8) `ETag` com 304 e um dia
+  de guarda para imagens; só a imagem do tema em uso é baixada. (9) 7 dias sem internet (o site dizia 72 horas), valor único em
+  `shared/plan.js`. (10) `sitemap.xml` e `robots.txt` gerados no build. (11) Painel, área do cliente, `/assinar` e `/sistema/pdv` saem do
+  pacote principal (683 → 544 KB). Conferido: `npm test` 622/622 (`tests/site-promessas.test.js` é novo), build, servidor local e
+  capturas nos dois temas, no celular e no computador.
+
+- **P-001** · aberta em 2026-10-19 · resolvida em 2026-12-23 · **O site não vende o produto.** A home é um portfólio de agência. Faltam:
   - preço e planos;
   - checkout;
   - download do instalador;
@@ -100,11 +121,22 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   `/obrigado`, `/baixar`, `/termos` e `/privacidade` (ver `docs/LOJA_E_COMPRA.md`). A área do comprador também existe
   (`/minha-licenca`, P-009). Falta a prova da compra de ponta a ponta com o Mercado Pago (P-005 e `docs/COMPRA_AUTOMATICA.md`).
 
-- **P-020** · aberta em 17/11/2026 · Cliente que perdeu o celular e os códigos de recuperação do 2FA não tem autoatendimento (não há
-  e-mail de reset, de propósito). Hoje a equipe roda `scripts/admin-2fa-reset.mjs <e-mail>`; falta um botão de reset no Panel
-  (com identificação do cliente e auditoria).
+  → Conferido no ar em 23/12/2026: preço, `/assinar`, `/comprar`, `/baixar`, `/minha-licenca` e cotação real da API. A prova de uma
+  compra real virou a P-096.
 
-## Resolvidas
+- **P-012** · aberta em 2026-10-27 · resolvida em 2026-12-23 · **Publicar o site na Hostinger.** Hoje ele roda no Render (`oliver-imports-site.onrender.com`); o dono vai
+  hospedá-lo na Hostinger (VPS KVM 1 e plano de sites, decisão de 27/10/2026), junto da API de licenças e do painel. O ramo
+  `claude/site-visitantes` (registro de visitas, P-011) já está na `main` desde 30/10/2026 (`1ad94ba`). Na hospedagem: gerar a `ANALYTICS_READ_KEY` (mínimo 32 caracteres),
+  preencher as variáveis de `docs/VISITANTES.md` e conferir que o painel mostra as visitas (P-074 do Panel-Desktop).
+  **02/11/2026:** domínio decidido pelo dono: **`todai.com.br`** (site; `www` redireciona). O fluxo `publicar-imagem-site` está em
+  `.github/workflows/` e, fora do Render, o servidor aceita `https://todai.com.br` e `https://www.todai.com.br` sem variável. Falta o dono
+  definir `VITE_SITE_URL`, `VITE_COMPANY_EMAIL` e `VITE_INSTALLER_URL` nas variáveis do repositório e subir a VPS (passo a passo de hoje em
+  `Documentos\Claude-HTML\Panel-Desktop\hostinger-hoje-todai.html`).
+  **01/12/2026:** o dono decidiu não usar mais o Neon. `render.yaml`, `netlify.toml` e `netlify/functions/api.js` saíram do
+  repositório, junto do fallback `RENDER_EXTERNAL_URL` em `server/http/origins.js` (produção só na VPS; em produção valem
+  `ALLOWED_ORIGINS` + os domínios oficiais). Menções a Netlify/Render em documentos antigos ficam como histórico. Falta o dono
+  apagar o serviço do Render (P-149 do Panel-Desktop).
+  → Publicado: `https://todaibusiness.com` responde 200 pela VPS da Hostinger (conferido em 23/12/2026). O que sobrou virou a P-094.
 
 - **P-016** · aberta em 2026-11-05 · resolvida em 2026-11-05 · **Oliver vira TODAI também por dentro, e a paleta passa a ser
   azul.** Pedido do dono: trocar Oliver, OliverImports e OliverImportsBusiness por Todai em todo o sistema, inclusive nos nomes

@@ -210,8 +210,18 @@
 }
 
 .buy__breakdown strong {
+  text-align: right;
   color: var(--text);
   font-weight: 600;
+}
+
+.buy__install {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--accent-line);
+  border-radius: 0.6rem;
+  font-size: var(--fs-xs);
+  color: var(--text);
 }
 
 .buy__legal {

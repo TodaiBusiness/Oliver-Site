@@ -37,7 +37,7 @@ const STATES = {
 };
 
 const BILLING = {
-  card: 'Cartão, cobrança mensal automática pelo Mercado Pago',
+  card: 'Cartão, cobrança mensal automática',
   manual: 'Pagamento combinado diretamente com a TODAI',
   none: 'Sem assinatura',
 };
@@ -237,7 +237,7 @@ function RequestLink({ notice }) {
       )}
 
       <p className="store-note">
-        Ainda não é cliente? <Link to="/comprar">Veja como comprar</Link>.
+        Ainda não é cliente? <Link to="/assinar">Veja como assinar</Link>.
       </p>
     </div>
   );

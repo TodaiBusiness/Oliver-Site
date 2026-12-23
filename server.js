@@ -29,7 +29,7 @@ import { normalizeApiPath } from './server/http/path.js';
 import { parseAllowedOrigins } from './server/http/origins.js';
 import { SECURITY_HEADERS } from './server/http/securityHeaders.js';
 import { applySeo } from './shared/seo.js';
-import { caminhoEstatico, lerCorpo, statusDaSpa } from './server/http/static.js';
+import { cacheDoArquivo, caminhoEstatico, etagDe, lerCorpo, naoMudou, statusDaSpa } from './server/http/static.js';
 import { isEventStreamRequest, serveEventStream } from './server/http/sse.js';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -106,8 +106,15 @@ function lerRange(cabecalho, tamanho) {
   return inicio > fim || inicio >= tamanho ? 'invalido' : { inicio, fim };
 }
 
-async function enviarArquivo(response, caminho, { status = 200, imutavel = false, range = null } = {}) {
+async function enviarArquivo(response, caminho, { pathname, range = null, ifNoneMatch = null } = {}) {
   const completo = await readFile(caminho);
+  let status = 200;
+  const validade = { ETag: etagDe(completo), 'Cache-Control': cacheDoArquivo(pathname) };
+  if (naoMudou(ifNoneMatch, validade.ETag)) {
+    response.writeHead(304, { ...SEGURANCA, ...validade });
+    response.end();
+    return;
+  }
   const tipo = TIPOS.get(extname(caminho).toLowerCase()) ?? 'application/octet-stream';
   const intervalo = lerRange(range, completo.length);
 
@@ -126,12 +133,7 @@ async function enviarArquivo(response, caminho, { status = 200, imutavel = false
     'Accept-Ranges': 'bytes',
     ...(intervalo ? { 'Content-Range': `bytes ${intervalo.inicio}-${intervalo.fim}/${completo.length}` } : {}),
     'Content-Length': conteudo.length,
-    /* Os nomes em /assets trazem hash do conteúdo: mudou o arquivo, mudou o
-       nome. Por isso podem ser guardados para sempre. O index.html, não —
-       ele é quem aponta para os nomes novos. */
-    'Cache-Control': imutavel
-      ? 'public, max-age=31536000, immutable'
-      : 'no-cache',
+    ...validade,
   });
 
   response.end(conteudo);
@@ -261,8 +263,9 @@ const server = createServer(async (request, response) => {
 
     if (arquivo?.isFile()) {
       await enviarArquivo(response, caminho, {
+        pathname: url.pathname,
         range: request.headers.range,
-        imutavel: url.pathname.startsWith('/assets/'),
+        ifNoneMatch: request.headers['if-none-match'],
       });
       return;
     }

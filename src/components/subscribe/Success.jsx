@@ -1,7 +1,7 @@
 import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { formatBRL } from '../../../shared/plan.js';
+import { INSTALL_NOTE, formatBRL } from '../../../shared/plan.js';
 import { formatDueDate } from '../../../shared/billing.js';
 
 const Success = forwardRef(function Success({ result }, headingRef) {
@@ -47,6 +47,8 @@ const Success = forwardRef(function Success({ result }, headingRef) {
         </dl>
 
         <p className="sub-done__note">Em meses curtos, cobramos no último dia do mês.</p>
+
+        <p className="sub-done__note">{INSTALL_NOTE}</p>
 
         <div className="sub-done__actions">
           <Link className="btn btn--primary" to="/baixar">Baixar o instalador</Link>

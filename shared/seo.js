@@ -27,7 +27,7 @@ const PUBLIC = {
   },
   '/assinar': {
     title: `Assinar o ${PLAN.name} | ${COMPANY}`,
-    description: `Assine o ${PLAN.name} com cartão e escolha o dia da cobrança: 15, 20 ou 30.`,
+    description: `Assine o ${PLAN.name} com cartão: ${PRICE}. Escolha o dia da cobrança: 15, 20 ou 30.`,
   },
   '/precos': {
     title: `Preços | ${PLAN.name} e serviços sob orçamento | ${COMPANY}`,
@@ -85,6 +85,8 @@ const PRIVATE = [
   ['/minha-licenca', `Minha licença | ${PLAN.name}`],
   ['/login', `Entrar | ${COMPANY}`],
   ['/cadastro', `Criar conta | ${COMPANY}`],
+  ['/esqueci-senha', `Recuperar a senha | ${COMPANY}`],
+  ['/redefinir-senha', `Criar nova senha | ${COMPANY}`],
   ['/area-do-cliente', `Área do cliente | ${COMPANY}`],
   ['/cliente', `Área do cliente | ${COMPANY}`],
   ['/admin', `Painel | ${COMPANY}`],
@@ -93,6 +95,16 @@ const PRIVATE = [
 ];
 
 const NOT_FOUND = { title: `Página não encontrada | ${COMPANY}`, description: PUBLIC['/'].description, noindex: true, notFound: true };
+
+/** Mapa do site para buscadores: todas as rotas públicas, e só elas. `/comprar` fica de fora: a compra principal é `/assinar`. */
+export function sitemapXml(baseUrl) {
+  const urls = Object.keys(PUBLIC)
+    .filter((path) => path !== '/comprar')
+    .map((path) => `  <url><loc>${escapeHtml(`${baseUrl}${path}`)}</loc></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+export const robotsTxt = (baseUrl) => `User-agent: *\nAllow: /\n\nSitemap: ${baseUrl}/sitemap.xml\n`;
 
 /** Caminho normalizado como o React Router: sem barra final e sem diferenciar maiúsculas. */
 export function normalizeSeoPath(pathname) {
