@@ -243,6 +243,21 @@ const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036
 
 export const ehPetShop = (agenda) => semAcento(agenda?.preset).includes('pet');
 
+const textoIgual = (a, b) => semAcento(String(a ?? '').trim()) === semAcento(String(b ?? '').trim());
+/** O mesmo pet: nome e espécie iguais (a raça e o porte podem ter sido corrigidos depois). */
+export const mesmoPet = (a, b) => Boolean(a?.nome?.trim()) && textoIgual(a.nome, b?.nome) && textoIgual(a.especie, b?.especie);
+
+/** Pets que a pessoa já trouxe, do agendamento mais novo para o mais antigo, com os dados da última vez. */
+export function petsDosAgendamentos(agendamentos, max = 6) {
+  const pets = [];
+  const ordem = [...(agendamentos ?? [])].sort((a, b) => String(b.criadoEm ?? b.inicio ?? '').localeCompare(String(a.criadoEm ?? a.inicio ?? '')));
+  for (const { pet } of ordem) {
+    if (!pet?.nome?.trim() || pets.some((p) => mesmoPet(p, pet))) continue;
+    pets.push({ nome: pet.nome.trim(), especie: pet.especie || 'Outro', raca: pet.raca ?? '', porte: pet.porte ?? '' });
+  }
+  return pets.slice(0, max);
+}
+
 /** Rótulos por preset (o que a loja publicou vence o padrão). */
 export function rotulosDaAgenda(agenda) {
   const preset = semAcento(agenda?.preset);

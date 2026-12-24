@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import PassoDados, { PortePicker, validaDados } from './PortalBookingDados.jsx';
+import PassoDados, { PetsSalvos, PortePicker, validaDados } from './PortalBookingDados.jsx';
 import { SERVICOS_MAX, VAGAS_DIAS_MAX } from '../../../shared/agendaLimites.js';
 import { apagarRascunho, guardarRascunho, lerRascunho } from './agendaRascunho.js';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
@@ -18,6 +18,7 @@ import {
   precoMinimoServico,
   quandoCurto,
   rotulosDaAgenda,
+  petsDosAgendamentos,
   servicoPorPorte,
   somaDias,
   vagasEmTexto,
@@ -431,6 +432,32 @@ function BookingFlow({ agenda, loja }) {
   const pedeConta = !signedIn && !aceitaConvidado;
   const semCadastro = pedeContato || isGuest;
 
+  /* Pets de quem já marcou por aqui. É só um atalho: se a lista não vier, o formulário segue igual. */
+  const [petsSalvos, setPetsSalvos] = useState([]);
+  const buscaPets = pedePet && signedIn && !pedeContato;
+  useEffect(() => {
+    if (!buscaPets) {
+      setPetsSalvos([]);
+      return undefined;
+    }
+    let vale = true;
+    api.agendamentos().then(
+      (r) => vale && setPetsSalvos(petsDosAgendamentos(r.agendamentos)),
+      () => {}
+    );
+    return () => {
+      vale = false;
+    };
+  }, [api, buscaPets]);
+  const escolherPet = (p) => {
+    setPet({ nome: p.nome, especie: p.especie, raca: p.raca });
+    /* No último passo o horário já foi calculado para um porte: lá só aparecem pets desse porte. */
+    if (!p.porte || p.porte === porte || (precisaPorte && id === 'dados')) return;
+    setPorte(p.porte);
+    if (precisaPorte) setSlot(null);
+  };
+  const outroPet = () => setPet({ nome: '', especie: 'Cão', raca: '' });
+
   /* ------------------------------------------------------------- passos
      O passo fica no endereço: o botão voltar do celular volta um passo, em vez de perder as escolhas. */
   const liberado = !servicos.length || !profissionais.length ? 0 : slot ? 2 : 1;
@@ -624,6 +651,7 @@ function BookingFlow({ agenda, loja }) {
         {id === 'horario' ? (
           <>
             <QuemAtende profissionais={profissionais} value={profissionalId} onChange={escolherQuem} rotulos={rot} />
+            {precisaPorte ? <PetsSalvos pets={petsSalvos} atual={pet} onEscolher={escolherPet} onOutro={outroPet} /> : null}
             {precisaPorte ? <PortePicker value={porte} onChange={(v) => (setPorte(v), setSlot(null))} error={campos['pet.porte']} /> : null}
             {semPorte ? (
               <p className="p-muted">Escolha o porte para ver os horários, porque a duração muda com ele.</p>
@@ -653,7 +681,20 @@ function BookingFlow({ agenda, loja }) {
             resumo={{ escolhidos, porte, quem, papel: rot.profissional, slot, total, duracao }}
             regras={regras}
             lojaFechada={loja.abertoAgora === false}
-            pet={pedePet ? { dados: pet, set: setPet, porte, setPorte, escolhePorte: !precisaPorte } : null}
+            pet={
+              pedePet
+                ? {
+                    dados: pet,
+                    set: setPet,
+                    porte,
+                    setPorte,
+                    escolhePorte: !precisaPorte,
+                    salvos: precisaPorte ? petsSalvos.filter((p) => !p.porte || p.porte === porte) : petsSalvos,
+                    escolher: escolherPet,
+                    outro: outroPet,
+                  }
+                : null
+            }
             quemMarca={{
               carregando: session.status === 'loading',
               conta: signedIn ? session.account : null,

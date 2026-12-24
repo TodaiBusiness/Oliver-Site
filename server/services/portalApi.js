@@ -244,7 +244,7 @@ export function portalApiClient({
       fiadoAtivo: bool(body.fiadoAtivo),
       temAgenda: bool(body.temAgenda),
       emailContato: clip(body.emailContato ?? body.email, 190),
-      /* Só dígitos, com DDD. A API ainda não manda: enquanto não vier, o botão de WhatsApp da loja não aparece. */
+      /* Só dígitos, com DDD. A loja que não publicou o número no PDV não tem o botão de WhatsApp. */
       whatsapp: typeof body.whatsapp === 'string' && /^\d{10,13}$/.test(onlyDigits(body.whatsapp)) ? onlyDigits(body.whatsapp) : null,
       nomesEstados: pickNomesEstados(body.nomesEstados),
       /* Portal v2 (todos opcionais: ausentes = comportamento de antes). */
