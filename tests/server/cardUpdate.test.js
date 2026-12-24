@@ -66,12 +66,12 @@ test('link malformado nem chega à API; link que não vale responde 404 com o qu
 });
 
 test('troca o cartão, com o IP do visitante, e diz se cobrou', async () => {
-  for (const [charged, esperado] of [[true, true], [false, false], [180, true], [0, false], [null, false]]) {
-    const s = await setup({ body: { cardBrand: 'VISA', cardLast4: '1111', charged, status: 'active', card: NUMERO } });
+  for (const [charged, status, cardBrand] of [[true, 'active', 'VISA'], [false, 'active', 'VISA'], [false, 'pending', null]]) {
+    const s = await setup({ body: { cardBrand, cardLast4: '1111', charged, status, card: NUMERO } });
     try {
       const r = await trocar(s.app, PEDIDO, { 'x-forwarded-for': '203.0.113.5' });
       assert.equal(r.status, 200);
-      assert.deepEqual(r.body, { cardBrand: 'VISA', cardLast4: '1111', charged: esperado, status: 'active' });
+      assert.deepEqual(r.body, { cardBrand, cardLast4: '1111', charged, status });
       const enviado = JSON.parse(s.calls[0].options.body);
       assert.equal(enviado.card.number, NUMERO);
       assert.equal(enviado.remoteIp, '203.0.113.5');
@@ -92,6 +92,38 @@ test('cartão recusado é 402 e cartão mal digitado nem sai daqui', async () =>
     assert.equal(errado.status, 400);
     assert.ok(errado.body.details['card.number']);
     assert.equal(s.calls.length, 1);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a recusa repassa o motivo da API, que diz se o cartão foi salvo, mas nunca um número de cartão', async () => {
+  const salvo = 'O cartão novo foi salvo, mas a mensalidade vencida não passou nele: Transação não autorizada.';
+  for (const [message, esperado] of [
+    [salvo, salvo],
+    [`Recusado: ${NUMERO}`, /^O cartão foi recusado/],
+    ['Recusado: 4111 1111 1111 1111', /^O cartão foi recusado/],
+    ['x'.repeat(401), /^O cartão foi recusado/],
+    [{ a: 1 }, /^O cartão foi recusado/],
+  ]) {
+    const s = await setup({ status: 402, body: { code: 'CARTAO_RECUSADO', message } });
+    try {
+      const r = await trocar(s.app);
+      assert.equal(r.status, 402);
+      if (typeof esperado === 'string') assert.equal(r.body.message, esperado);
+      else assert.match(r.body.message, esperado);
+    } finally {
+      await s.close();
+    }
+  }
+});
+
+test('outra troca em andamento é 409, com o que fazer', async () => {
+  const s = await setup({ status: 409, body: { title: 'Troca em andamento' } });
+  try {
+    const r = await trocar(s.app);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, 'TROCA_EM_ANDAMENTO');
   } finally {
     await s.close();
   }

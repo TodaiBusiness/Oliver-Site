@@ -15,5 +15,8 @@ export const fetchSubscriptionQuote = ({ devices, billingDay, cycle, method, add
 export const fetchCardUpdate = (token) => api.post('/card-update/summary', { token });
 export const sendCardUpdate = (data) => api.post('/card-update', data);
 
+/** "Minha licença": o acesso do resumo vira o link de troca do cartão. */
+export const requestCardUpdateLink = (token) => api.post('/account/card-update-link', { token });
+
 /** Situação de uma compra no Pix: `awaiting_pix`, `paid` ou `expired`. */
 export const fetchPixStatus = (purchaseId) => api.get(`/subscribe/pix/${encodeURIComponent(purchaseId)}`);

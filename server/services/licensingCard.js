@@ -76,10 +76,23 @@ export function scrubCard(errors, card) {
   return Object.keys(clean).length ? clean : null;
 }
 
-/** Bandeira e final do cartão devolvidos pela API, ou null se vierem fora do formato. */
+/**
+ * Bandeira e final do cartão devolvidos pela API; o que faltar ou vier fora do
+ * formato fica nulo. A API pode não saber a bandeira: isso não desfaz uma compra
+ * ou troca que já deu certo.
+ */
 export function safeCard(body) {
-  if (typeof body?.cardBrand !== 'string' || !/^\d{4}$/.test(String(body.cardLast4))) return null;
-  return { cardBrand: body.cardBrand.slice(0, 20), cardLast4: String(body.cardLast4) };
+  return {
+    cardBrand: typeof body?.cardBrand === 'string' && !/\d{4,}/.test(body.cardBrand) ? body.cardBrand.slice(0, 20) || null : null,
+    cardLast4: /^\d{4}$/.test(String(body?.cardLast4)) ? String(body.cardLast4) : null,
+  };
+}
+
+/** Motivo da recusa escrito pela API, se for um texto curto e sem nada parecido com número de cartão; senão, o nosso. */
+export function declinedMessage(body, card) {
+  const [message] = scrubCard({ message: [typeof body?.message === 'string' ? body.message.trim() : ''] }, card)?.message ?? [];
+  const digits = onlyDigits(message ?? '');
+  return message && message.length <= 400 && !(card?.number && digits.includes(card.number)) ? message : CARD_DECLINED;
 }
 
 /**

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../../server/db/index.js';
 import { createApp } from '../../server/app.js';
 import { accountService } from '../../server/services/account.js';
-import { request } from './helpers.js';
+import { capturandoConsole, request } from './helpers.js';
 
 const LICENSING = {
   baseUrl: 'https://licenciamento.exemplo',
@@ -24,7 +24,7 @@ const RESUMO = {
   devices: [{ name: 'Caixa 1', lastCheckAt: null }],
 };
 
-async function setup({ status = 202, body = {}, fail = null, licensing = LICENSING } = {}) {
+async function setup({ status = 202, body = {}, fail = null, licensing = LICENSING, allowedOrigins = [] } = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
@@ -37,7 +37,7 @@ async function setup({ status = 202, body = {}, fail = null, licensing = LICENSI
   };
   const db = await createTestDb();
   await db.init();
-  const app = createApp(db, { account: accountService({ fetchImpl, licensing }) });
+  const app = createApp(db, { account: accountService({ fetchImpl, licensing, allowedOrigins }) });
   return { app, calls, close: () => db.close() };
 }
 
@@ -150,5 +150,66 @@ test('resumo: um visitante com links falsos não esgota a cota da API para os ou
     assert.equal((await abrir('198.51.100.9')).status, 401);
   } finally {
     await close();
+  }
+});
+
+const CODIGO = 'Zm9vYmFyLWNvZGlnby1kby1saW5r_12345678901234';
+const SITE = 'https://todaibusiness.com';
+const pedirTroca = (app, token = TOKEN) => request(app, 'POST', '/api/account/card-update-link', { body: { token } });
+
+test('trocar cartão: manda o acesso à API e devolve só o caminho neste site', async () => {
+  const s = await setup({
+    status: 200, allowedOrigins: [SITE], body: { url: `${SITE}/trocar-cartao/${CODIGO}`, expiresAt: '2026-12-31T12:00:00Z' },
+  });
+  try {
+    const res = await pedirTroca(s.app);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { url: `/trocar-cartao/${CODIGO}` });
+    assert.equal(s.calls[0].url, 'https://licenciamento.exemplo/api/v1/site/account/card-update-link');
+    assert.deepEqual(JSON.parse(s.calls[0].options.body), { token: TOKEN });
+    assert.equal((await pedirTroca(s.app, 'v1.42.1.<script>')).status, 401);
+    assert.equal(s.calls.length, 1);
+  } finally {
+    await s.close();
+  }
+});
+
+test('trocar cartão: endereço de outro site ou fora de /trocar-cartao/ não é aceito nem vai para o log', async () => {
+  for (const url of [
+    `https://outro.com/trocar-cartao/${CODIGO}`, `${SITE}.outro.com/trocar-cartao/${CODIGO}`, `${SITE}/l/${CODIGO}`,
+    `${SITE}/trocar-cartao/${CODIGO}?x=1`, `${SITE}/trocar-cartao/${CODIGO}/x`, `javascript:alert('${CODIGO}')`, CODIGO, null,
+  ]) {
+    const s = await setup({ status: 200, allowedOrigins: [SITE], body: { url } });
+    try {
+      let res;
+      const log = await capturandoConsole(async () => {
+        res = await pedirTroca(s.app);
+      });
+      assert.equal(res.status, 503, String(url));
+      assert.equal((log + JSON.stringify(res.body)).includes(CODIGO), false, String(url));
+    } finally {
+      await s.close();
+    }
+  }
+});
+
+test('trocar cartão: acesso vencido é 401, sem cartão do Asaas é 409 e há limite por visitante', async () => {
+  for (const [status, esperado, codigo] of [[401, 401, null], [409, 409, 'SEM_CARTAO'], [429, 429, null], [503, 503, 'AREA_INDISPONIVEL']]) {
+    const s = await setup({ status, body: {} });
+    try {
+      const res = await pedirTroca(s.app);
+      assert.equal(res.status, esperado);
+      if (codigo) assert.equal(res.body.error, codigo);
+    } finally {
+      await s.close();
+    }
+  }
+  const s = await setup({ status: 409 });
+  try {
+    for (let i = 0; i < 5; i += 1) assert.equal((await pedirTroca(s.app)).status, 409);
+    assert.equal((await pedirTroca(s.app)).status, 429);
+    assert.equal(s.calls.length, 5);
+  } finally {
+    await s.close();
   }
 });

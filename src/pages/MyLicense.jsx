@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SiteShell from '../components/SiteShell.jsx';
 import Field from '../components/panel/Field.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, ApiError } from '../api/client.js';
-import { formatBRL } from '../../shared/plan.js';
+import { requestCardUpdateLink } from '../api/subscribe.js';
 import { formatTaxId, isValidTaxId } from '../../shared/taxId.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
-import { tokenFromLink } from '../utils/cardUpdateToken.js';
+import { storeCardToken, tokenFromLink } from '../utils/cardUpdateToken.js';
+import { formatDay, paymentInfo } from '../utils/licensePayment.js';
 import { readAccessHash, shouldDiscardToken } from '../utils/accessToken.js';
 
 /* =========================================================================
@@ -37,13 +38,6 @@ const STATES = {
   None: { label: 'Sem licença', tone: 'off', text: 'Ainda não há licença ativa para este cadastro.' },
 };
 
-const BILLING = {
-  card: 'Cartão, cobrança mensal automática',
-  pix: 'Pix',
-  manual: 'Pagamento combinado diretamente com a TODAI',
-  none: 'Sem assinatura',
-};
-
 function readStoredToken() {
   try {
     return sessionStorage.getItem(TOKEN_KEY);
@@ -68,11 +62,6 @@ function takeTokenFromHash() {
   const token = readAccessHash(window.location.hash);
   window.history.replaceState(null, '', window.location.pathname);
   return token;
-}
-
-function formatDate(value) {
-  if (!value) return '—';
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(new Date(value));
 }
 
 function formatDateTime(value) {
@@ -133,6 +122,11 @@ export default function MyLicense() {
     };
   }, [token]);
 
+  function expire() {
+    leave();
+    setNotice('Este link venceu ou não é válido. Peça um novo abaixo.');
+  }
+
   function leave() {
     storeToken(null);
     setToken(null);
@@ -146,7 +140,7 @@ export default function MyLicense() {
           <p className="store-card__text">Abrindo a sua licença…</p>
         </div>
       ) : summary ? (
-        <Summary data={summary} onLeave={leave} />
+        <Summary data={summary} token={token} onLeave={leave} onExpired={expire} />
       ) : (
         <RequestLink notice={notice} />
       )}
@@ -245,11 +239,56 @@ function RequestLink({ notice }) {
   );
 }
 
-export function Summary({ data, onLeave }) {
+/** Pede à API o link de troca e abre a página dele. O código vai pela aba, não pelo endereço. */
+function SwapCard({ token, onExpired }) {
+  const navigate = useNavigate();
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState(null);
+
+  async function open() {
+    if (sending) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      const code = tokenFromLink((await requestCardUpdateLink(token)).url);
+      if (!code) throw new Error('link inesperado');
+      storeCardToken(code);
+      navigate('/trocar-cartao');
+    } catch (failure) {
+      if (shouldDiscardToken(failure)) {
+        onExpired();
+        return;
+      }
+      setSending(false);
+      setProblem({
+        final: failure.status === 409,
+        message: failure instanceof ApiError ? failure.message : 'Não conseguimos preparar a troca agora. Tente de novo em alguns minutos.',
+      });
+    }
+  }
+
+  return (
+    <div className="account__swap">
+      {problem?.final ? null : (
+        <button type="button" className="btn btn--soft btn--sm" onClick={open} disabled={sending} aria-busy={sending}>
+          {sending ? <span className="account__spinner" aria-hidden="true" /> : null}
+          {sending ? 'Preparando a troca…' : 'Trocar cartão'}
+        </button>
+      )}
+      {problem ? (
+        <p className="account__problem" role="alert">
+          {problem.message}{' '}
+          {problem.final ? <a href={createWhatsAppLink(WHATSAPP_MESSAGES.contact)} {...whatsappLinkProps}>Fale com a gente.</a> : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Summary({ data, token, onLeave, onExpired }) {
   const state = STATES[data.licenseState] ?? STATES.None;
   const devices = Array.isArray(data.devices) ? data.devices : [];
-  /* Campo opcional: a API só o manda para assinatura no cartão, e o botão só aparece com ele. */
-  const cardToken = tokenFromLink(data.cardUpdateUrl);
+  const payment = paymentInfo(data);
 
   return (
     <div className="account">
@@ -271,20 +310,13 @@ export function Summary({ data, onLeave }) {
 
       <div className="account__grid">
         <section className="account__box" aria-label="Pagamento">
-          <p className="account__label">Pago até</p>
-          <p className="account__value">{formatDate(data.paidUntil)}</p>
+          <p className="account__label">{payment.label}</p>
+          <p className="account__value">{payment.date}</p>
           {data.licenseState === 'GracePeriod' && data.graceUntil ? (
-            <p className="account__hint">Tolerância até {formatDate(data.graceUntil)}.</p>
+            <p className="account__hint">Tolerância até {formatDay(data.graceUntil)}.</p>
           ) : null}
-          <p className="account__hint">
-            {data.monthlyAmount != null ? `${formatBRL(data.monthlyAmount)} por mês · ` : ''}
-            {BILLING[data.billingMethod] ?? BILLING.none}
-          </p>
-          {cardToken ? (
-            <Link className="btn btn--soft btn--sm account__swap" to={`/trocar-cartao/${cardToken}`}>
-              Trocar cartão
-            </Link>
-          ) : null}
+          {payment.lines.map((line) => <p className="account__hint" key={line}>{line}</p>)}
+          {data.canUpdateCard === true ? <SwapCard token={token} onExpired={onExpired} /> : null}
         </section>
 
         <section className="account__box" aria-label="Computadores">
@@ -332,7 +364,7 @@ export function Summary({ data, onLeave }) {
           {...whatsappLinkProps}
         >
           <Icon name="whatsapp" size={17} />
-          Código, computadores ou cancelamento
+          Ajuda ou cancelamento
         </a>
       </div>
       <p className="store-note">

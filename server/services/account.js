@@ -29,12 +29,18 @@ const UNAVAILABLE =
   'A área do cliente está indisponível agora. Tente de novo em alguns minutos ' +
   'ou fale com a gente pelo WhatsApp.';
 
-export function accountService({ fetchImpl = fetch, licensing = config.licensing } = {}) {
+const NO_CARD =
+  'Esta assinatura não tem um cartão que dê para trocar por aqui.';
+const LINK_PATH = /^\/trocar-cartao\/[A-Za-z0-9_-]{16,200}$/;
+
+/** `allowedOrigins`: os endereços do próprio site; o link de troca do cartão só é aceito neles. */
+export function accountService({ fetchImpl = fetch, licensing = config.licensing, allowedOrigins = [] } = {}) {
   const limiter = createRateLimiter({ max: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS });
   /* Por documento: quem troca de IP a cada pedido não deve poder encher a caixa
      de e-mail de um cliente nem testar e-mails contra um CPF. */
   const taxIdLimiter = createRateLimiter({ max: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS });
   const summaryLimiter = createRateLimiter({ max: SUMMARY_LIMIT_MAX, windowMs: SUMMARY_LIMIT_WINDOW_MS });
+  const cardLinkLimiter = createRateLimiter({ max: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS });
   const configured = Boolean(licensing.baseUrl && licensing.serviceKey);
 
   function enforceRateLimit(clientKey, taxId) {
@@ -90,11 +96,47 @@ export function accountService({ fetchImpl = fetch, licensing = config.licensing
     throw new AppError(503, 'AREA_INDISPONIVEL', UNAVAILABLE);
   }
 
-  async function summary(input, { clientKey = 'desconhecido' } = {}) {
+  function accessToken(input) {
     const token = typeof input.token === 'string' ? input.token.trim() : '';
     if (!TOKEN_PATTERN.test(token)) {
       throw unauthorized('Link inválido ou vencido. Peça um novo link de acesso.');
     }
+    return token;
+  }
+
+  /**
+   * Link para trocar o cartão, pedido por quem já abriu o resumo. Devolve só o
+   * caminho neste site: o código dele vale como senha e nunca vai para log.
+   */
+  async function cardUpdateLink(input, { clientKey = 'desconhecido' } = {}) {
+    const token = accessToken(input);
+    if (!cardLinkLimiter.hit(clientKey)) {
+      throw tooManyRequests('Você pediu a troca várias vezes agora há pouco. Aguarde alguns minutos.');
+    }
+
+    const response = await callApi('api/v1/site/account/card-update-link', { token });
+    if (response.ok) {
+      try {
+        const link = new URL(JSON.parse(await response.text()).url);
+        const ours = !allowedOrigins.length || allowedOrigins.includes(link.origin);
+        if (ours && LINK_PATH.test(link.pathname) && !link.search && !link.hash) return { url: link.pathname };
+      } catch {
+        /* Resposta ilegível: cai no erro abaixo. A mensagem do erro pode trazer o código, então não é registrada. */
+      }
+      console.error('[conta] link de troca do cartão fora do esperado: confira Email__CustomerAreaUrl na API e ALLOWED_ORIGINS no site');
+      throw new AppError(503, 'AREA_INDISPONIVEL', UNAVAILABLE);
+    }
+    if (response.status === 401 || response.status === 400) {
+      throw unauthorized('Link inválido ou vencido. Peça um novo link de acesso.');
+    }
+    if (response.status === 409) throw new AppError(409, 'SEM_CARTAO', NO_CARD);
+    if (response.status === 429) throw tooManyRequests('Muitos pedidos agora. Aguarde um minuto e tente de novo.', 60);
+    console.error(`[conta] API respondeu ${response.status} ao pedido de troca do cartão`);
+    throw new AppError(503, 'AREA_INDISPONIVEL', UNAVAILABLE);
+  }
+
+  async function summary(input, { clientKey = 'desconhecido' } = {}) {
+    const token = accessToken(input);
 
     if (!summaryLimiter.hit(clientKey)) {
       throw tooManyRequests('Muitas consultas seguidas. Aguarde um minuto e abra a página de novo.', 60);
@@ -116,5 +158,5 @@ export function accountService({ fetchImpl = fetch, licensing = config.licensing
     throw new AppError(503, 'AREA_INDISPONIVEL', UNAVAILABLE);
   }
 
-  return { requestLink, summary };
+  return { requestLink, summary, cardUpdateLink };
 }

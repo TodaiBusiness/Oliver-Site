@@ -140,17 +140,15 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
 
   /** Só o que a tela precisa, conferido; qualquer outra coisa da API fica de fora. */
   function safeResult(body) {
-    const card = safeCard(body);
     const ok =
       ['active', 'pending', 'trial'].includes(body.status) &&
-      card &&
       BILLING_DAYS.includes(Number(body.billingDay)) &&
       /^\d{4}-\d{2}-\d{2}$/.test(String(body.nextDueDate)) &&
       Number.isFinite(Number(body.amount));
     if (!ok) throw api.malformed();
     return {
       status: body.status,
-      ...card,
+      ...safeCard(body),
       billingDay: Number(body.billingDay),
       nextDueDate: body.nextDueDate,
       amount: Number(body.amount),

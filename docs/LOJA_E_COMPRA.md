@@ -63,7 +63,8 @@ Não há senha nem conta do site para o comprador. O fluxo:
    resposta é sempre a mesma, para não revelar quem é cliente.
 3. Aberto o link, a página tira o token da barra de endereço, guarda-o só na aba
    (`sessionStorage`) e chama `POST /api/account/summary`, que a API responde com
-   empresa, situação da licença, pago até, computadores ativados e mensalidade.
+   empresa, situação da licença, pago até, computadores ativados, plano e próxima
+   cobrança. Quem paga no cartão do Asaas também troca o cartão por ali (`ASSINATURA_ASAAS.md`).
 4. Token vencido ou adulterado: a página volta ao formulário pedindo um link novo.
 
 Por que link por e-mail e não a conta do site: o cadastro do site não confere o

@@ -45,13 +45,23 @@ O código vale como senha. Cuidados:
   hospedagem ou proxy pode registrar** a primeira abertura, por isso o link vale pouco tempo e uma vez só.
 - Sem resposta do servidor, a tela não diz que falhou: pede para conferir, porque a troca pode ter sido feita.
 
-**Minha licença:** o botão "Trocar cartão" aparece quando o resumo da API traz `cardUpdateUrl` com um link desse formato
-(`https://<site>/trocar-cartao/<código>`). Sem o campo, nada muda.
+- Recusa (402): a tela mostra o motivo que a API escreveu, porque ele diz se o cartão novo chegou a ser salvo. Texto longo ou com algo parecido
+  com número de cartão é trocado pelo nosso.
+- `status: pending`: o cartão foi trocado e a cobrança vencida ainda está sendo confirmada. A tela diz isso e não pede o cartão de novo.
+
+**Minha licença:** o botão "Trocar cartão" aparece quando o resumo traz `canUpdateCard: true`. O clique manda o acesso do resumo a
+`POST /api/account/card-update-link`; o servidor pede o link à API, confere que o endereço é do próprio site (`ALLOWED_ORIGINS`) e está em
+`/trocar-cartao/`, e devolve só o caminho. O código segue pela aba, sem passar pelo endereço. Acesso vencido (401) volta ao pedido de link; sem
+cartão do Asaas (409), a tela explica e oferece o WhatsApp.
+
+O quadro de pagamento (`src/utils/licensePayment.js`) usa `billingMethod`, `billingCycle`, `chargeAmount`, `nextBillingAt`, `trialUntil`,
+`cardBrand` e `cardLast4` para dizer mensal, anual, Pix ou teste grátis. Sem `billingCycle` (API antiga), fica como antes.
 
 | Rota do site | API | Limite por visitante | Respostas |
 | --- | --- | --- | --- |
 | `POST /api/card-update/summary` `{token}` | `GET api/v1/site/card-update/{token}` | 20 por minuto | 200 `{storeName, cardBrand, cardLast4, overdue, amount, expiresAt}`; 404 `LINK_INVALIDO` |
-| `POST /api/card-update` `{token, card, holder}` | `POST api/v1/site/card-update/{token}` | 8 em 10 minutos | 200 `{cardBrand, cardLast4, charged, status}`; 400; 402 `CARTAO_RECUSADO`; 404 `LINK_INVALIDO` |
+| `POST /api/card-update` `{token, card, holder}` | `POST api/v1/site/card-update/{token}` | 8 em 10 minutos | 200 `{cardBrand, cardLast4, charged, status}`; 400; 402 `CARTAO_RECUSADO`; 404 `LINK_INVALIDO`; 409 `TROCA_EM_ANDAMENTO` |
+| `POST /api/account/card-update-link` `{token}` | `POST api/v1/site/account/card-update-link` | 5 em 10 minutos | 200 `{url: /trocar-cartao/<código>}`; 401; 409 `SEM_CARTAO` |
 | `GET /api/subscribe/pix/{compra}` | `GET api/v1/site/subscription/pix/{compra}` | 40 por minuto | 200 `{status: awaiting_pix, paid ou expired}`; 404 |
 
 Fora do ar: 503 (`TROCA_INDISPONIVEL` ou `ASSINATURA_INDISPONIVEL`).
@@ -65,6 +75,7 @@ O navegador valida (Luhn, validade, CVV, CEP), e `server/services/subscribe.js` 
 Opcionais, só enviados quando fogem do padrão: `cycle: 'yearly'`, `method: 'pix'` (sem `card` nem `holder`), `addons: [tipo]` e `trial: false`.
 
 - 200: `{status 'active'|'pending', cardBrand, cardLast4, billingDay, nextDueDate (próximo ciclo), amount, chargedToday?, firstChargeAmount?}`. O navegador recebe só isso, conferido (os dois últimos são opcionais e só passam no tipo certo). `pending` é só fallback.
+- `cardBrand` pode vir nulo (a API nem sempre sabe a bandeira): a compra continua valendo.
 - Também 200: `status 'trial'` (nada cobrado hoje, com `trialEndsOn`) e, no Pix, `status 'awaiting_pix'` com `pix{purchaseId, payload, qrCodeImage, expiresAt, amount}`. Pix sem código, prazo ou valor válido vira 503; imagem inválida sai e fica só o copia e cola.
 - 400: `{errors:{campo:[msgs]}}` (repassado só para campos conhecidos; mensagem com número de cartão é descartada).
 - 402: `CARTAO_RECUSADO`. 409: `TESTE_JA_USADO` quando a API manda esse `code`; nos outros casos, mensagem neutra (`CONFIRA_O_EMAIL`). 429 da API: 429 com a mesma mensagem do limite do site. Outros e timeout: 503 `ASSINATURA_INDISPONIVEL`.

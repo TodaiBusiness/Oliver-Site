@@ -40,7 +40,7 @@ test('a página do link não manda Referer nem fica em cache; as outras seguem i
 });
 
 test('só aceita link do próprio formato', () => {
-  assert.equal(tokenFromLink(`https://todaibusiness.com${ROTA}`), TOKEN);
+  assert.equal(tokenFromLink(`https://todaibusiness.com${ROTA}`), null);
   assert.equal(tokenFromLink(ROTA), TOKEN);
   for (const ruim of [undefined, '', 'javascript:alert(1)', `https://x.com/outra/${TOKEN}`, '/trocar-cartao/curto', `${ROTA}?a=1`]) {
     assert.equal(tokenFromLink(ruim), null, String(ruim));
@@ -59,16 +59,51 @@ test('cada situação da página diz o que aconteceu e o que fazer', async () =>
   assert.match(texto({ state: 'error', message: 'Fora do ar.' }), /Fora do ar\. Tentar de novo/);
   assert.match(texto({ state: 'form', data }), /Sorveteria Gigi.*VISA final 4242.*Nada é cobrado agora.*Trocar o cartão Este link vale até 31\/12\/2026/);
   assert.match(texto({ state: 'form', data: { ...data, overdue: true } }), /cobrança em aberto de R\$ 180,00.*uma única vez.*Trocar e pagar R\$ 180,00/);
-  const pago = { cardBrand: 'VISA', cardLast4: '1111', charged: true };
+  const pago = { cardBrand: 'VISA', cardLast4: '1111', charged: true, status: 'active' };
   assert.match(texto({ state: 'done', data: { ...data, overdue: true }, result: pago }), /Cartão trocado.*foi paga.*Cobrado agora R\$ 180,00/);
   assert.match(texto({ state: 'done', data, result: { ...pago, charged: false } }), /Nada foi cobrado agora.*Cobrado agora R\$ 0,00/);
-  assert.match(texto({ state: 'done', data: { ...data, overdue: true }, result: { ...pago, charged: false } }), /está sendo confirmado/);
+  assert.match(texto({ state: 'done', data: { ...data, overdue: true }, result: { ...pago, charged: false, status: 'pending' } }), /Estamos confirmando o pagamento.*Não precisa digitar o cartão de novo.*Em confirmação/);
+  assert.match(texto({ state: 'done', data, result: { ...pago, cardBrand: null } }), /Cartão novo \*\*\*\*1111/);
 });
 
-test('Minha licença só mostra o botão quando a API manda o link', async () => {
+const CONTA = {
+  companyName: 'Gigi', contactFirstName: 'Joana', licenseState: 'Active', billingMethod: 'card', monthlyAmount: 180,
+  paidUntil: '2027-01-21T02:59:59Z', activeDevices: 1, allowedDevices: 1, devices: [],
+};
+const NOVA = {
+  ...CONTA, billingCycle: 'monthly', chargeAmount: 180, nextBillingAt: '2127-01-21T02:59:59Z', trialUntil: null, cardBrand: 'VISA', cardLast4: '1111',
+};
+async function licenca(data) {
   const { Summary } = await vite.carregar('/src/pages/MyLicense.jsx');
-  const conta = { companyName: 'Gigi', contactFirstName: 'Joana', licenseState: 'Active', billingMethod: 'card', activeDevices: 1, allowedDevices: 1, devices: [] };
-  assert.doesNotMatch(vite.html(Summary, { data: conta, onLeave() {} }), /Trocar cartão/);
-  assert.doesNotMatch(vite.html(Summary, { data: { ...conta, cardUpdateUrl: 'https://outro.com/x' }, onLeave() {} }), /Trocar cartão/);
-  assert.match(vite.html(Summary, { data: { ...conta, cardUpdateUrl: `https://todaibusiness.com${ROTA}` }, onLeave() {} }), new RegExp(`href="${ROTA}"[^>]*>Trocar cartão`));
+  return vite.html(Summary, { data, token: 'v1', onLeave() {}, onExpired() {} }).replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+}
+
+test('Minha licença com a API antiga fica como antes e sem botão', async () => {
+  const tela = await licenca(CONTA);
+  assert.match(tela, /Pago até 20 de janeiro de 2027 R\$ 180,00 por mês · Cartão, cobrança mensal automática Computadores/);
+  assert.doesNotMatch(tela, /Trocar cartão|cobrança em|cobrança marcada/);
+  assert.match(await licenca({ ...CONTA, billingMethod: 'manual' }), /Pagamento combinado/);
+});
+
+test('Minha licença diz mensal, anual, Pix e teste com o valor e a data da cobrança', async () => {
+  assert.match(await licenca(NOVA), /R\$ 180,00 por mês · Cartão VISA final 1111, cobrança mensal automática Próxima cobrança em 20 de janeiro de 2127\./);
+  assert.match(await licenca({ ...NOVA, billingCycle: 'yearly', chargeAmount: 1800 }), /R\$ 1\.800,00 por ano · Cartão VISA final 1111, cobrança anual automática/);
+  const pix = await licenca({ ...NOVA, billingMethod: 'pix', cardBrand: null, cardLast4: null });
+  assert.match(pix, /R\$ 180,00 por mês · Pix Próximo pagamento em 20 de janeiro de 2127\. No Pix nada é descontado sozinho/);
+  assert.doesNotMatch(pix, /Cartão|automática/);
+  const teste = await licenca({ ...NOVA, trialUntil: '2127-01-21T02:59:59Z' });
+  assert.match(teste, /Teste grátis até 20 de janeiro de 2127 .*Nada foi cobrado ainda\. A primeira cobrança é em 20 de janeiro de 2127\./);
+  assert.doesNotMatch(teste, /Pago até/);
+});
+
+test('Minha licença não promete cobrança para quem cancelou, está vencido ou sem bandeira conhecida', async () => {
+  assert.match(await licenca({ ...NOVA, nextBillingAt: null }), /Não há próxima cobrança marcada/);
+  assert.doesNotMatch(await licenca({ ...NOVA, nextBillingAt: '2020-01-20T12:00:00Z' }), /Próxima cobrança/);
+  assert.match(await licenca({ ...NOVA, cardBrand: null }), /Cartão final 1111, cobrança mensal/);
+});
+
+test('o botão Trocar cartão depende só de canUpdateCard', async () => {
+  assert.match(await licenca({ ...NOVA, canUpdateCard: true }), /Trocar cartão/);
+  assert.doesNotMatch(await licenca({ ...NOVA, canUpdateCard: false }), /Trocar cartão/);
+  assert.doesNotMatch(await licenca({ ...NOVA, cardUpdateUrl: `https://todaibusiness.com${ROTA}` }), /Trocar cartão/);
 });

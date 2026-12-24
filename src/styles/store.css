@@ -517,3 +517,29 @@
 .account__swap {
   margin-top: 0.9rem;
 }
+
+.account__spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid var(--accent-line);
+  border-top-color: var(--accent-500);
+  border-radius: 50%;
+  animation: sub-spin 900ms linear infinite;
+}
+
+.account__problem {
+  margin: 0.6rem 0 0;
+  color: var(--danger-fg);
+  font-size: var(--fs-sm);
+}
+
+.account__problem a {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account__spinner {
+    animation: none !important;
+  }
+}

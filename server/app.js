@@ -187,7 +187,7 @@ export function createApp(
     portalOptions = {},
     cep = cepService(),
     cepMaxPerIp = CEP_MAX_PER_IP,
-    account = accountService(),
+    account = accountService({ allowedOrigins }),
     mailer = createMailer(),
     registrationAlert = registrationAlertService(),
     forgotMinMs = 1200,
@@ -425,6 +425,12 @@ export function createApp(
     const input = pick(body, ['token']);
     return { status: 200, body: await account.summary(input, { clientKey: clientAddress(headers, remoteAddress) }) };
   });
+
+  /* Botão "Trocar cartão" da Minha licença: o acesso do resumo vira o link de troca. */
+  router.post('/api/account/card-update-link', async ({ body, headers, remoteAddress }) => ({
+    status: 200,
+    body: await account.cardUpdateLink(pick(body, ['token']), { clientKey: clientAddress(headers, remoteAddress) }),
+  }));
 
   /* ----------------------------------------------- portal da loja (/l/:slug)
 

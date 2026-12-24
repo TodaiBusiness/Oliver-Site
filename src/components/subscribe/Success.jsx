@@ -10,7 +10,7 @@ export function successContent(result) {
   const yearly = result.cycle === 'yearly';
   const every = yearly ? 'uma vez por ano' : `todo dia ${billingDay}`;
   const later = yearly ? 'Renovação' : 'Depois';
-  const card = result.cardLast4 ? { label: 'Cartão', value: `${result.cardBrand} ****${result.cardLast4}` } : null;
+  const card = result.cardLast4 ? { label: 'Cartão', value: `${result.cardBrand ?? ''} ****${result.cardLast4}`.trim() } : null;
   const price = { label: yearly ? 'Valor anual' : 'Valor mensal', value: formatBRL(result.amount) };
 
   if (status === 'trial') {

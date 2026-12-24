@@ -135,6 +135,7 @@ export function CardUpdateView({ view, token, onInvalid, onDone, onRetry }) {
 function Done({ data, result }) {
   const heading = useRef(null);
   useEffect(() => heading.current?.focus(), []);
+  const confirming = result.status === 'pending';
   return (
     <div className="sub__panel sub__panel--done">
       <div className="sub-done">
@@ -142,18 +143,20 @@ function Done({ data, result }) {
         <div>
           <h1 className="sub-done__title" tabIndex={-1} ref={heading}>Cartão trocado.</h1>
           <p className="sub-done__lead">
-            {result.charged
-              ? 'A cobrança em aberto foi paga no cartão novo. As próximas cobranças também vão nele.'
-              : data.overdue
-                ? 'O pagamento em aberto está sendo confirmado no cartão novo. As próximas cobranças também vão nele.'
+            {confirming
+              ? 'Estamos confirmando o pagamento da cobrança em aberto. Não precisa digitar o cartão de novo: acompanhe em Minha licença.'
+              : result.charged
+                ? 'A cobrança em aberto foi paga no cartão novo. As próximas cobranças também vão nele.'
                 : 'Nada foi cobrado agora. As próximas cobranças da assinatura vão no cartão novo.'}
           </p>
           <dl className="sub-done__list">
             <div><dt>Loja</dt><dd>{data.storeName}</dd></div>
-            <div><dt>Cartão novo</dt><dd>{result.cardBrand} ****{result.cardLast4}</dd></div>
-            {result.charged || !data.overdue ? (
+            {result.cardLast4 ? <div><dt>Cartão novo</dt><dd>{`${result.cardBrand ?? ''} ****${result.cardLast4}`.trim()}</dd></div> : null}
+            {confirming ? (
+              <div><dt>Pagamento</dt><dd>Em confirmação</dd></div>
+            ) : (
               <div><dt>Cobrado agora</dt><dd>{formatBRL(result.charged ? data.amount : 0)}</dd></div>
-            ) : null}
+            )}
           </dl>
           <div className="sub-done__actions">
             <Link className="btn btn--primary" to="/minha-licenca">Minha licença</Link>
@@ -172,7 +175,7 @@ function Form({ data, token, onInvalid, onDone }) {
   const [problem, setProblem] = useState(null);
   const alertRef = useRef(null);
   const { overdue, amount } = data;
-  const current = data.cardLast4 ? `${data.cardBrand} final ${data.cardLast4}` : null;
+  const current = data.cardLast4 ? `${data.cardBrand ?? ''} final ${data.cardLast4}`.trim() : null;
 
   useEffect(() => () => setCardState(EMPTY_CARD), []);
   useEffect(() => {
@@ -213,12 +216,13 @@ function Form({ data, token, onInvalid, onDone }) {
       const status = failure instanceof ApiError ? failure.status : 0;
       if (status === 404) onInvalid();
       else if (status === 402) {
-        setProblem({ declined: true, message: 'O cartão foi recusado. Confira os dados ou tente com outro. Nada foi cobrado e o cartão anterior continua no cadastro.' });
+        setProblem({ declined: true, message: failure.message });
       } else if (status === 400 && failure.details) {
         const found = failure.details;
         setErrors({ ...found, 'card.expiryMonth': found['card.expiryMonth'] ?? found['card.expiryYear'] });
         setProblem({ message: 'Confira os campos destacados.' });
-      } else if (status === 429) setProblem({ message: failure.message });
+      } else if (status === 409) setProblem({ unsure: true, message: failure.message });
+      else if (status === 429) setProblem({ message: failure.message });
       else {
         /* Sem resposta: a troca pode ter sido feita. O link serve uma vez só, então reabrir a página tira a dúvida. */
         setProblem({ unsure: true, message: 'Não recebemos a confirmação da troca. Antes de tentar de novo, confira se ela já foi feita: se o link aparecer como usado, deu certo.' });

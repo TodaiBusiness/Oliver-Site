@@ -259,3 +259,15 @@ test('nenhum log do servidor, auditoria ou analytics recebe o cartão', async ()
     for (const c of [sucesso, recusado, invalido, erro500]) await c.close();
   }
 });
+
+test('compra feita sem a bandeira do cartão conhecida continua sendo sucesso', async () => {
+  const { app, close } = await setup({ body: { ...OK, cardBrand: null } });
+  try {
+    const response = await post(app, PEDIDO);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.cardBrand, null);
+    assert.equal(response.body.cardLast4, '1111');
+  } finally {
+    await close();
+  }
+});

@@ -15,7 +15,7 @@ import { AppError, badRequest, tooManyRequests } from '../http/errors.js';
 import { createValidator } from '../http/validation.js';
 import { createRateLimiter } from '../http/rateLimit.js';
 import { safeFieldErrors } from '../http/fieldErrors.js';
-import { CARD_DECLINED, CARD_FIELDS, licensingClient, readCard, safeCard, scrubCard } from './licensingCard.js';
+import { CARD_FIELDS, declinedMessage, licensingClient, readCard, safeCard, scrubCard } from './licensingCard.js';
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,200}$/;
 
@@ -29,6 +29,9 @@ const BAD_LINK =
   'Este link não vale mais: ele já foi usado, venceu ou está incompleto. Peça um novo pela Minha licença ou pelo WhatsApp.';
 const TOO_MANY =
   'Você já tentou várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.';
+
+const IN_PROGRESS =
+  'Já há uma troca deste cartão em andamento. Espere alguns segundos e confira de novo.';
 
 const badLink = () => new AppError(404, 'LINK_INVALIDO', BAD_LINK);
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -57,7 +60,7 @@ export function cardUpdateService({ fetchImpl = fetch, licensing = config.licens
     if (!text(body.storeName, 120) || !Number.isFinite(amount) || amount < 0) throw api.malformed();
     return {
       storeName: text(body.storeName, 120),
-      ...(safeCard(body) ?? { cardBrand: null, cardLast4: null }),
+      ...safeCard(body),
       overdue: body.overdue === true,
       amount,
       expiresAt: Number.isNaN(Date.parse(body.expiresAt)) ? null : String(body.expiresAt),
@@ -75,20 +78,16 @@ export function cardUpdateService({ fetchImpl = fetch, licensing = config.licens
     const response = await api.call('POST', path, payload);
     const { status, ok, body } = response;
     if (ok) {
-      const card = safeCard(body);
-      if (!card) throw api.malformed();
-      const charged = Number(body.charged);
-      return {
-        ...card,
-        /* A API diz se cobrou (true/false) ou quanto cobrou; a tela só precisa saber se cobrou. */
-        charged: body.charged === true || (Number.isFinite(charged) && charged > 0),
-        status: text(body.status, 30) || null,
-      };
+      if (!['active', 'pending'].includes(body.status)) throw api.malformed();
+      /* `pending`: o cartão foi trocado e o pagamento da vencida ainda está sendo confirmado. */
+      return { ...safeCard(body), charged: body.charged === true, status: body.status };
     }
     if (status === 400) {
       throw badRequest('Confira os campos destacados.', scrubCard(safeFieldErrors(body.errors, CARD_FIELDS), payload.card));
     }
-    if (status === 402) throw new AppError(402, 'CARTAO_RECUSADO', CARD_DECLINED);
+    /* A mensagem diz se o cartão chegou a ser salvo (recusa só na cobrança vencida). */
+    if (status === 402) throw new AppError(402, 'CARTAO_RECUSADO', declinedMessage(body, payload.card));
+    if (status === 409) throw new AppError(409, 'TROCA_EM_ANDAMENTO', IN_PROGRESS);
     if (status === 404) throw badLink();
     if (status === 429) throw tooManyRequests(TOO_MANY);
     throw api.unexpected(response);

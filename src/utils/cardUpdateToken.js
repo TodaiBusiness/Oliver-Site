@@ -31,8 +31,8 @@ export function storeCardToken(token) {
   }
 }
 
-/** Código de um link completo do site, ou null (link de outro lugar não serve). */
+/** Código do link devolvido pelo nosso servidor (sempre um caminho deste site), ou null. */
 export function tokenFromLink(link) {
-  const match = /^(?:https:\/\/[^/?#\s]+)?\/trocar-cartao\/([A-Za-z0-9_-]+)\/?$/.exec(typeof link === 'string' ? link.trim() : '');
+  const match = /^\/trocar-cartao\/([A-Za-z0-9_-]+)$/.exec(typeof link === 'string' ? link : '');
   return match && isCardToken(match[1]) ? match[1] : null;
 }
