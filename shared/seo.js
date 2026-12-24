@@ -29,7 +29,7 @@ const PUBLIC = {
   ...Object.fromEntries(RAMOS_NAV.map((ramo) => [ramo.to, ramo.seo])),
   '/assinar': {
     title: `Assinar o ${PLAN.name} | ${COMPANY}`,
-    description: `Assine o ${PLAN.name} com cartão: ${PRICE}. Escolha o dia da cobrança: 15, 20 ou 30.`,
+    description: `Assine o ${PLAN.name} pelo site: ${PRICE}. Você vê o valor e as datas antes de confirmar e escolhe o dia da cobrança.`,
   },
   '/precos': {
     title: `Preços | ${PLAN.name} e serviços sob orçamento | ${COMPANY}`,

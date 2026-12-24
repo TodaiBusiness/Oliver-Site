@@ -62,6 +62,20 @@ const STORAGE_ITEMS = [
     life: 'Até fechar a aba.',
     category: 'Necessário',
   },
+  {
+    name: 'todai-pix',
+    where: 'Armazenamento da aba (sessionStorage)',
+    purpose: 'Guarda o Pix que você gerou ao assinar (código, valor e prazo), para recarregar a página sem fazer outro pedido. Não contém dado pessoal.',
+    life: 'Até sair da página depois de pagar, ou até fechar a aba.',
+    category: 'Necessário',
+  },
+  {
+    name: 'todai-troca-cartao',
+    where: 'Armazenamento da aba (sessionStorage)',
+    purpose: 'Guarda o código do seu link de troca de cartão, para ele não ficar no endereço da página.',
+    life: 'Até terminar a troca ou fechar a aba.',
+    category: 'Necessário',
+  },
 ];
 
 export default function Privacy() {
@@ -69,7 +83,7 @@ export default function Privacy() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Política de privacidade</h1>
-        <p className="legal__updated">Versão de 22/12/2026</p>
+        <p className="legal__updated">Versão de 24/12/2026</p>
         <p className="legal__note">
           Texto a ser revisado por profissional jurídico. Ele descreve o que o site e o sistema
           fazem hoje.
@@ -110,7 +124,9 @@ export default function Privacy() {
             ou o Mercado Pago (página Comprar). Na página Assinar, os dados do
             cartão passam pelos nossos servidores só para chegar ao Asaas e não
             são gravados; guardamos apenas a bandeira e os quatro últimos
-            números. Na página Comprar, o cartão é digitado no Mercado Pago e
+            números. Na troca do cartão é igual. No Pix, geramos o código com o
+            Asaas e guardamos o pedido e se ele foi pago; não recebemos os
+            dados da sua conta no banco. Na página Comprar, o cartão é digitado no Mercado Pago e
             não passa por nós. Dos dois recebemos a confirmação do pagamento e
             o estado da assinatura.
           </li>

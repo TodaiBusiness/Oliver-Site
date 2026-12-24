@@ -15,7 +15,7 @@ export default function Terms() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Termos de uso do {PLAN.name}</h1>
-        <p className="legal__updated">Versão de 23/12/2026</p>
+        <p className="legal__updated">Versão de 24/12/2026</p>
 
         <h2>1. Quem oferece o serviço</h2>
         <p>
@@ -27,7 +27,7 @@ export default function Terms() {
 
         <h2>2. O que você contrata</h2>
         <p>
-          Você contrata uma licença de uso, por assinatura mensal, do sistema
+          Você contrata uma licença de uso, por assinatura mensal ou, quando oferecida, anual, do sistema
           de estoque e ponto de venda para Windows. O software continua sendo
           nosso: a assinatura dá o direito de usá-lo, não de copiá-lo,
           revendê-lo ou desmontá-lo.
@@ -46,12 +46,21 @@ export default function Terms() {
           </li>
           <li>{formatBRL(PLAN.extraDevicePrice)} por mês para cada computador adicional, até {PLAN.maxDevices}.</li>
           <li>Acima de {PLAN.maxDevices} computadores o valor é combinado diretamente.</li>
+          <li>
+            Plano anual, quando oferecido: você paga de uma vez o valor mostrado na tela e usa por 12 meses. A renovação é
+            anual, no dia de cobrança escolhido.
+          </li>
+          <li>
+            Adicionais (como pedidos pelo site ou cardápio digital) são opcionais e somam o valor mostrado na tela à
+            mensalidade.
+          </li>
           <li>O valor cobrado é o calculado no momento da compra, mostrado antes do pagamento.</li>
         </ul>
 
         <h2>4. Pagamento</h2>
         <p>
-          Comprando pelo site, a cobrança é recorrente, mensal, no cartão, e é
+          Comprando pelo site, a cobrança é recorrente, mensal ou anual, no
+          cartão ou, quando oferecido, no Pix, e é
           processada por uma empresa de pagamentos: o Asaas, quando você
           assina na página Assinar, ou o Mercado Pago, quando compra na página
           Comprar. No Asaas, você digita o cartão no nosso site: os dados passam
@@ -61,10 +70,27 @@ export default function Terms() {
           diretamente conosco pelo WhatsApp; nesse caso registramos cada
           pagamento recebido e a licença vale pelo período pago.
         </p>
+        <ul>
+          <li>
+            <strong>Teste grátis:</strong> quando oferecido, exige um cartão cadastrado e vale uma vez por CPF ou CNPJ. Nada
+            da assinatura é cobrado no dia da contratação. A data e o valor da primeira cobrança aparecem antes de você
+            confirmar, e ela é feita automaticamente no cartão. Se você cancelar antes dessa data, a assinatura não é
+            cobrada. O teste não inclui a instalação.
+          </li>
+          <li>
+            <strong>Pix:</strong> a assinatura começa quando o pagamento é confirmado. Um código não pago dentro do prazo
+            mostrado na tela perde a validade e o pedido é encerrado, sem cobrança.
+          </li>
+          <li>
+            <strong>Troca do cartão:</strong> é feita por um link pessoal, com prazo de validade e que serve para uma troca.
+            Não repasse esse link. Se houver uma cobrança vencida, ela é feita no cartão novo no momento da troca, uma única
+            vez, com o valor mostrado antes de você confirmar.
+          </li>
+        </ul>
 
         <h2>5. Ativação e uso</h2>
         <p>
-          Depois da confirmação do pagamento enviamos por e-mail um código de
+          Depois da confirmação do pagamento, ou do cartão no teste grátis, enviamos por e-mail um código de
           ativação e o link do instalador. O código tem prazo para ser usado,
           informado no e-mail, e vale para a sua empresa: não o compartilhe.
           Cada computador ativado ocupa uma das vagas contratadas. O sistema

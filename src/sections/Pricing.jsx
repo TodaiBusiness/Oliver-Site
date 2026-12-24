@@ -2,9 +2,10 @@ import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import { PLAN } from '../../shared/plan.js';
 import { reais } from '../utils/money.js';
-import { ADDONS, PRODUCT } from '../data/product.js';
+import { ADDON_NAMES, ADDON_TEXT, PRODUCT } from '../data/product.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
+import useOffer from '../hooks/useOffer.js';
 import { EVENTS, track } from '../utils/analytics.js';
 
 const INCLUDED = [
@@ -13,12 +14,34 @@ const INCLUDED = [
   'Suporte por WhatsApp',
 ];
 
+const PADRAO = Object.entries(ADDON_NAMES).map(([kind, name]) => ({ kind, name, monthlyPrice: null }));
+
+/** Condições de contratação que o servidor diz que estão valendo. Nenhuma é afirmada sem ele. */
+export function conditions(offer) {
+  if (!offer) return [];
+  const { trialDays, yearly, pix, pixYearlyOnly } = offer;
+  return [
+    trialDays > 0 ? `${trialDays} dias de teste grátis da assinatura, com cartão cadastrado` : null,
+    yearly ? `No plano anual você paga ${yearly.paid} meses e usa 12: economia de ${reais(yearly.savings)} por ano` : null,
+    pix ? (pixYearlyOnly ? 'Pagamento no cartão, ou no Pix no plano anual' : 'Pagamento no cartão ou no Pix') : null,
+  ].filter(Boolean);
+}
+
 /**
  * Preço do TODAI (home, /sistema e /precos): mensalidade por computador,
  * instalação a partir de um valor, pacotes, conversa para conhecer o sistema
- * e os adicionais. O valor cobrado no cartão é o que a API calcula.
+ * e os adicionais. Mensalidade, teste, anual, Pix e adicionais vêm da cotação
+ * da API; sem ela, a mensalidade é a da tabela (shared/plan.js) e o resto fica
+ * em texto neutro.
  */
 export default function Pricing() {
+  return <PricingView offer={useOffer()} />;
+}
+
+export function PricingView({ offer }) {
+  const terms = conditions(offer);
+  /* Servidor sem adicionais à venda pelo site: continuam existindo, contratados com a equipe. */
+  const addons = offer?.addons.length ? offer.addons : PADRAO;
   return (
     <section className="section section--stack" id="preco" aria-labelledby="preco-title">
       <div className="container">
@@ -37,7 +60,7 @@ export default function Pricing() {
             <p className="buy__plan">{PLAN.name}</p>
             <p className="plan__price">
               <span className="plan__from">a partir de</span>
-              <strong>{reais(PLAN.basePrice)}</strong>
+              <strong>{reais(offer?.monthly ?? PLAN.basePrice)}</strong>
               <span>/mês</span>
             </p>
             <p className="plan__note">
@@ -62,7 +85,7 @@ export default function Pricing() {
             </dl>
 
             <ul className="pricing__list">
-              {INCLUDED.map((item) => (
+              {[...terms, ...INCLUDED].map((item) => (
                 <li key={item}>
                   <Icon name="check" size={16} />
                   {item}
@@ -90,6 +113,7 @@ export default function Pricing() {
               </a>
             </div>
             <p className="buy__legal">
+              {offer?.trialDays > 0 ? 'O teste grátis não inclui a instalação, que é cobrada à parte antes do uso. ' : ''}
               Prefere pagar pelo Mercado Pago? <Link to="/comprar">Compre pelo site</Link>.
             </p>
           </div>
@@ -141,16 +165,21 @@ export default function Pricing() {
             <p className="plan__text">Contratados à parte, além da mensalidade.</p>
           </div>
           <ul className="addons__list">
-            {ADDONS.map((addon) => (
-              <li className="addons__item" key={addon.id}>
+            {addons.map((addon) => (
+              <li className="addons__item" key={addon.kind}>
                 <div>
                   <p className="addons__name">{addon.name}</p>
-                  <p className="plan__text">{addon.text}</p>
+                  <p className="plan__text">{ADDON_TEXT[addon.kind]}</p>
                 </div>
                 <p className="addons__price">
-                  {addon.from ? <span>a partir de</span> : null}
-                  <strong>+ {reais(addon.price)}</strong>
-                  <span>por mês</span>
+                  {addon.monthlyPrice === null ? (
+                    <span>valor sob consulta</span>
+                  ) : (
+                    <>
+                      <strong>+ {reais(addon.monthlyPrice)}</strong>
+                      <span>por mês</span>
+                    </>
+                  )}
                 </p>
               </li>
             ))}

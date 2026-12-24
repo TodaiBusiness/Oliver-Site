@@ -88,6 +88,16 @@ const NECESSARY = [
     what: 'Mantém aberto o resumo da sua licença depois de entrar pelo link do e-mail.',
     life: 'Armazenamento da aba. Some ao fechar a aba.',
   },
+  {
+    name: 'todai-pix',
+    what: 'Guarda o Pix da sua assinatura, para recarregar a página sem fazer outro pedido.',
+    life: 'Armazenamento da aba. Some ao fechar a aba.',
+  },
+  {
+    name: 'todai-troca-cartao',
+    what: 'Guarda o código do link de troca de cartão, para ele não ficar no endereço.',
+    life: 'Armazenamento da aba. Some ao fechar a aba.',
+  },
 ];
 
 function Preferences({ initialAnalytics }) {
