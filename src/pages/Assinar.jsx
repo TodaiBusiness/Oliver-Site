@@ -26,6 +26,9 @@ const EMPTY = {
 };
 const EMPTY_CARD = { number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '' };
 
+/** Sem teste grátis para esta compra (já usado ou fora do ar): a tela oferece pagar hoje. */
+const NO_TRIAL_CODES = ['TESTE_JA_USADO', 'TESTE_INDISPONIVEL'];
+
 /** Nome curto (barra de etapas) e título de cada etapa. */
 function stepsFor({ withPlan, method }) {
   return [
@@ -234,8 +237,8 @@ export default function Assinar() {
         else setProblem({ code: 'DADOS', message: 'Confira os campos destacados.' });
       } else if (failure instanceof ApiError && failure.status === 402) {
         setProblem({ code: 'CARTAO_RECUSADO', message: 'O cartão foi recusado. Confira os dados ou tente com outro cartão. Nenhuma cobrança foi feita.' });
-      } else if (failure instanceof ApiError && failure.code === 'TESTE_JA_USADO') {
-        setProblem({ code: 'TESTE_JA_USADO', message: failure.message });
+      } else if (failure instanceof ApiError && NO_TRIAL_CODES.includes(failure.code)) {
+        setProblem({ code: 'SEM_TESTE', message: failure.message });
       } else {
         setProblem({
           code: 'ERRO',
@@ -324,7 +327,7 @@ export default function Assinar() {
                       {problem.code === 'CARTAO_RECUSADO' ? (
                         <button type="button" className="sub__link" onClick={useAnotherCard}>Usar outro cartão</button>
                       ) : null}
-                      {problem.code === 'TESTE_JA_USADO' ? (
+                      {problem.code === 'SEM_TESTE' ? (
                         <button type="button" className="sub__link" onClick={payToday}>Ver o valor e assinar pagando hoje</button>
                       ) : null}
                     </div>

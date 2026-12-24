@@ -26,7 +26,7 @@ import { choiceParams, readChoice } from '../../shared/subscription.js';
 
 const FIELDS = [
   'companyName', 'contactName', 'taxId', 'email', 'phone', 'devices', 'billingDay', 'acceptTerms',
-  'cycle', 'method', 'addons', 'trial', ...CARD_FIELDS,
+  'cycle', 'method', 'addons', ...CARD_FIELDS,
 ];
 
 /* Por visitante. A API ainda limita por CPF/CNPJ; 3 bloqueava quem só estava trocando de cartão. */
@@ -42,6 +42,8 @@ const NEUTRAL_409 =
   'Não foi possível concluir a assinatura com estes dados. Se este CPF ou CNPJ já tiver cadastro, enviamos o link da área Minha licença para o e-mail do cadastro. Se você acabou de assinar, confira o e-mail antes de tentar de novo: a assinatura pode já estar feita.';
 const TRIAL_USED =
   'O teste grátis já foi usado com este CPF ou CNPJ. Você ainda pode assinar: a primeira cobrança passa a ser hoje.';
+const TRIAL_OFF =
+  'O teste grátis não está disponível agora. Você ainda pode assinar: a primeira cobrança passa a ser hoje.';
 const TOO_MANY =
   'Você já tentou assinar várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.';
 
@@ -129,6 +131,8 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
     if (ok) return method === 'pix' ? safePixResult(body) : safeResult(body);
 
     if (status === 400) {
+      /* O teste saiu do ar entre a tela e o envio: a API não cobra hoje quem leu "teste grátis". */
+      if (safeFieldErrors(body.errors, ['trial'])) throw new AppError(409, 'TESTE_INDISPONIVEL', TRIAL_OFF);
       throw badRequest('Confira os campos destacados.', scrubCard(safeFieldErrors(body.errors, FIELDS), card));
     }
     if (status === 402) throw new AppError(402, 'CARTAO_RECUSADO', CARD_DECLINED);

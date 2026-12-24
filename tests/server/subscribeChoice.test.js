@@ -251,3 +251,15 @@ test('teste grátis já usado: a tela fica sabendo e pode assinar pagando hoje',
     await s.close();
   }
 });
+
+test('teste grátis fora do ar no envio: não cobra, explica e oferece pagar hoje', async () => {
+  const s = await setup({ status: 400, body: { errors: { trial: ['interno'] } } });
+  try {
+    const r = await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: true });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, 'TESTE_INDISPONIVEL');
+    assert.equal(JSON.stringify(r.body).includes('interno'), false);
+  } finally {
+    await s.close();
+  }
+});

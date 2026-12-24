@@ -19,6 +19,7 @@ Rotas do site: `/assinar` e `/trocar-cartao/<código>`. Endpoints: `POST /api/su
 - **Agendamento com IA** precisa do **Pedidos pelo site**: marcar um leva o outro junto (`ADDON_REQUIRES` em `shared/subscription.js`, a mesma regra da API).
 - **Teste já usado** (`TESTE_JA_USADO`): a tela explica, e a pessoa pode assinar pagando hoje (a cotação e a compra vão sem `trial`).
 - **O teste é pedido, nunca presumido:** `trial=true` só vai quando a tela mostrou o teste grátis. Sem ele a API cobra a primeira hoje, então um site antigo ou em cache nunca abre um teste sem a pessoa saber.
+- **Teste fora do ar no envio:** se o dono desligar o teste entre a tela e o clique, a API recusa (400 em `errors.trial`), o site responde `TESTE_INDISPONIVEL` e a tela oferece assinar pagando hoje.
 
 ## Pix
 
