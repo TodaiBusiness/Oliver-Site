@@ -383,6 +383,7 @@ export function createApp(
       'cycle',
       'method',
       'addons',
+      'trial',
       'acceptTerms',
       'card',
       'holder',

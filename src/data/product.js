@@ -143,6 +143,14 @@ export const ADDONS = [
   },
 ];
 
+/** O que cada adicional faz, por tipo. Nome e preço vêm da cotação do servidor. */
+export const ADDON_TEXT = {
+  pedidos_site: 'O cliente faz o pedido pelo site da loja e ele chega direto no PDV.',
+  pedidos_ia: 'A IA lê os pedidos que chegam pelo WhatsApp e deixa prontos para você aprovar.',
+  agendamento_ia: 'A IA marca horários pelo WhatsApp, na agenda da loja. Precisa do Pedidos pelo site.',
+  cardapio_digital: 'O cliente lê o QR Code da mesa e vê os pratos no celular, com foto e preço.',
+};
+
 export const STEPS = [
   { title: 'Assine pelo site', text: 'Preencha os dados da empresa, escolha o dia do vencimento e pague com cartão.' },
   { title: 'Receba por e-mail', text: 'Em poucos minutos chegam o código de ativação e o link do instalador.' },

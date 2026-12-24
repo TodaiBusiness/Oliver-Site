@@ -1,27 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import SiteShell from '../components/SiteShell.jsx';
 import Icon from '../components/Icon.jsx';
 import Stepper from '../components/subscribe/Stepper.jsx';
 import StepCompany from '../components/subscribe/StepCompany.jsx';
 import StepDay from '../components/subscribe/StepDay.jsx';
+import PlanOptions from '../components/subscribe/PlanOptions.jsx';
+import StepPix from '../components/subscribe/StepPix.jsx';
+import PixPayment, { PixExpired } from '../components/subscribe/PixPayment.jsx';
+import { hasPlanOptions, leadFor, monthlyOf, plural, submitLabel, trialOf, withoutTrial } from '../components/subscribe/offer.js';
+import { deadlineLabel, loadPurchase, savePurchase, toPurchase } from '../components/subscribe/pixPurchase.js';
 import StepCard, { cardErrors } from '../components/subscribe/StepCard.jsx';
 import Summary from '../components/subscribe/Summary.jsx';
 import useQuote from '../components/subscribe/useQuote.js';
 import Success from '../components/subscribe/Success.jsx';
 import { api, ApiError } from '../api/client.js';
-import { monthlyPrice } from '../../shared/plan.js';
+import { allowedChoice } from '../../shared/subscription.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
 import { parseExpiry } from '../../shared/billing.js';
 import { PRODUCT } from '../data/product.js';
 
 const EMPTY = {
   companyName: '', contactName: '', taxId: '', email: '', phone: '', devices: 1, acceptTerms: false, billingDay: null,
+  cycle: 'monthly', method: 'card', addons: [],
 };
 const EMPTY_CARD = { number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '' };
 
-const TITLES = ['Sobre a sua empresa', 'Dia do vencimento', 'Dados do cartão'];
-const COMPANY_FIELDS = ['companyName', 'contactName', 'taxId', 'email', 'phone', 'devices', 'acceptTerms'];
+/** Nome curto (barra de etapas) e título de cada etapa. */
+function stepsFor({ withPlan, method }) {
+  return [
+    { label: 'Empresa', title: 'Sobre a sua empresa' },
+    withPlan ? { label: 'Plano', title: 'Plano e vencimento' } : { label: 'Vencimento', title: 'Dia do vencimento' },
+    method === 'pix' ? { label: 'Pix', title: 'Pagamento com Pix' } : { label: 'Cartão', title: 'Dados do cartão' },
+  ];
+}
+
+/** Campos de cada etapa, para o erro do servidor levar a pessoa ao lugar certo. */
+const COMPANY_FIELDS = ['companyName', 'contactName', 'taxId', 'email', 'phone', 'devices', 'addons', 'acceptTerms'];
+const PLAN_FIELDS = ['cycle', 'method', 'billingDay'];
 
 /** A API pode nomear o campo do cartão sem o prefixo; unifica para o que a tela usa. */
 const ALIASES = {
@@ -29,7 +45,7 @@ const ALIASES = {
   expiryyear: 'card.expiryMonth', ccv: 'card.ccv', postalcode: 'holder.postalCode', addressnumber: 'holder.addressNumber',
 };
 const CANON = Object.fromEntries(
-  [...COMPANY_FIELDS, 'billingDay', 'card.number', 'card.holderName', 'card.expiryMonth', 'card.ccv', 'holder.postalCode', 'holder.addressNumber']
+  [...COMPANY_FIELDS, ...PLAN_FIELDS, 'card.number', 'card.holderName', 'card.expiryMonth', 'card.ccv', 'holder.postalCode', 'holder.addressNumber']
     .map((k) => [k.toLowerCase(), k])
 );
 
@@ -66,15 +82,52 @@ export default function Assinar() {
   const [problem, setProblem] = useState(null);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
+  /* Compra no Pix, inclusive a que já estava aberta quando a página recarregou. */
+  const [purchase, setPurchase] = useState(loadPurchase);
+  /* Quem já usou o teste grátis e aceitou pagar hoje. */
+  const [noTrial, setNoTrial] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const purchaseRef = useRef(purchase);
   const headingRef = useRef(null);
   const alertRef = useRef(null);
   const first = useRef(true);
 
-  const total = monthlyPrice(values.devices);
-  const { quote, loading: quoting } = useQuote(Number(values.devices), values.billingDay);
+  const { cycle, method, addons, billingDay } = values;
+  const devices = Number(values.devices);
+  const quotation = useQuote({ devices, billingDay, cycle, method, addons, enabled: !purchase && !result });
+  const { loading: quoting, ready, failed, offer } = quotation;
+  const quote = noTrial ? withoutTrial(quotation.quote) : quotation.quote;
+  /* O servidor não confirmou o valor desta escolha: a tela não mostra número nenhum como certo. */
+  const unknown = Boolean(offer) && failed;
+  const total = monthlyOf({ quote, ready, offer, devices, addons });
+  const withPlan = hasPlanOptions(offer);
+  const steps = stepsFor({ withPlan, method });
+  const trial = offer && !failed ? trialOf(quote) : 0;
+  /* Sem a oferta do servidor (API antiga) a estimativa basta, como sempre foi. */
+  const canConfirm = !offer || ready;
+  const finish = submitLabel(quote, method);
 
-  /* Dado de cartão só vive em memória: sai junto com a página. */
-  useEffect(() => () => setCardState(EMPTY_CARD), []);
+  /* Dado de cartão só vive em memória: sai junto com a página. Compra encerrada também não fica para a próxima visita. */
+  useEffect(() => () => {
+    setCardState(EMPTY_CARD);
+    if (purchaseRef.current && purchaseRef.current.state !== 'awaiting_pix') savePurchase(null);
+  }, []);
+
+  /* O servidor deixou de vender algo que estava escolhido: volta para o que existe e avisa. */
+  useEffect(() => {
+    if (!failed || !quotation.quote.options) return;
+    const allowed = allowedChoice({ cycle, method, addons }, quotation.quote);
+    if (allowed.cycle === cycle && allowed.method === method && allowed.addons.length === addons.length) return;
+    setValues((current) => ({ ...current, ...allowed }));
+    setNotice('Uma das opções escolhidas não está mais disponível. Confira o resumo antes de continuar.');
+  }, [failed, quotation.quote, cycle, method, addons]);
+
+  const keepPurchase = useCallback((next) => {
+    purchaseRef.current = next;
+    setPurchase(next);
+    savePurchase(next);
+  }, []);
+  const onPixState = useCallback((state) => keepPurchase({ ...purchaseRef.current, state }), [keepPurchase]);
 
   useEffect(() => {
     if (first.current) {
@@ -82,7 +135,7 @@ export default function Assinar() {
       return;
     }
     headingRef.current?.focus({ preventScroll: false });
-  }, [step, result]);
+  }, [step, result, purchase?.state]);
 
   useEffect(() => {
     if (problem) alertRef.current?.focus();
@@ -100,9 +153,18 @@ export default function Assinar() {
     });
   };
 
+  /* Trocar o ciclo pode tirar o Pix de cena; escolher Pix esquece o cartão digitado. */
+  const choose = (change) => {
+    setValues((c) => ({ ...c, ...allowedChoice({ cycle: c.cycle, method: c.method, addons: c.addons, ...change }, offer) }));
+    setErrors((e) => ({ ...e, cycle: undefined, method: undefined }));
+    setNotice(null);
+    if (change.method === 'pix') setCardState(EMPTY_CARD);
+  };
+
   const go = (to) => {
     setDir(to > step ? 1 : -1);
     setProblem(null);
+    setNotice(null);
     setStep(to);
   };
 
@@ -124,12 +186,14 @@ export default function Assinar() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending) return;
+    if (sending || !canConfirm) return;
     setProblem(null);
+    setNotice(null);
     setSubmitted(true);
-    if (Object.values(cardErrors(card)).some(Boolean)) return;
+    const pix = method === 'pix';
+    if (!pix && Object.values(cardErrors(card)).some(Boolean)) return;
 
-    const exp = parseExpiry(card.expiry);
+    const exp = pix ? null : parseExpiry(card.expiry);
     setSending(true);
     try {
       const data = await api.post('/subscribe', {
@@ -141,20 +205,37 @@ export default function Assinar() {
         devices: values.devices,
         billingDay: values.billingDay,
         acceptTerms: true,
-        card: { holderName: card.holderName, number: card.number, expiryMonth: exp.month, expiryYear: exp.year, ccv: card.ccv },
-        holder: { postalCode: card.postalCode, addressNumber: card.addressNumber },
+        cycle,
+        method,
+        addons,
+        ...(noTrial ? { trial: false } : {}),
+        ...(pix ? {} : {
+          card: { holderName: card.holderName, number: card.number, expiryMonth: exp.month, expiryYear: exp.year, ccv: card.ccv },
+          holder: { postalCode: card.postalCode, addressNumber: card.addressNumber },
+        }),
       });
       setCardState(EMPTY_CARD);
-      setResult(data);
+      if (data.status === 'awaiting_pix') {
+        /* O que a API não repetir na resposta vale o que a tela acabou de mostrar. */
+        const { nextDueDate, amount } = quote;
+        keepPurchase(toPurchase({ billingDay, nextDueDate, amount, cycle, method, ...data }));
+      } else {
+        setResult(data);
+      }
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 400 && failure.details) {
         const found = normalizeErrors(failure.details);
         setErrors(found);
         if (COMPANY_FIELDS.some((k) => found[k])) go(0);
-        else if (found.billingDay) go(1);
+        else if (PLAN_FIELDS.some((k) => found[k])) {
+          go(1);
+          if (!found.billingDay) setProblem({ code: 'DADOS', message: found.cycle ?? found.method });
+        }
         else setProblem({ code: 'DADOS', message: 'Confira os campos destacados.' });
       } else if (failure instanceof ApiError && failure.status === 402) {
         setProblem({ code: 'CARTAO_RECUSADO', message: 'O cartão foi recusado. Confira os dados ou tente com outro cartão. Nenhuma cobrança foi feita.' });
+      } else if (failure instanceof ApiError && failure.code === 'TESTE_JA_USADO') {
+        setProblem({ code: 'TESTE_JA_USADO', message: failure.message });
       } else {
         setProblem({
           code: 'ERRO',
@@ -164,6 +245,22 @@ export default function Assinar() {
     } finally {
       setSending(false);
     }
+  }
+
+  /** Do Pix (vencido ou ainda valendo) de volta ao formulário, com o que já foi preenchido. */
+  function restart() {
+    const stillValid = purchase?.state === 'awaiting_pix' && purchase.deadline > Date.now();
+    setNotice(stillValid ? `O Pix anterior ainda vale até ${deadlineLabel(purchase.deadline)}. Se for contratar de outro jeito, não pague aquele código.` : null);
+    setProblem(null);
+    setSubmitted(false);
+    keepPurchase(null);
+    setStep(values.companyName ? (stillValid ? 1 : 2) : 0);
+  }
+
+  function payToday() {
+    setNoTrial(true);
+    setProblem(null);
+    setNotice('Sem o teste grátis, a primeira cobrança é hoje. Confira o valor no resumo e clique em Assinar.');
   }
 
   function useAnotherCard() {
@@ -181,26 +278,43 @@ export default function Assinar() {
     transition: { duration: reduce ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] },
   };
 
+  const paid = purchase?.state === 'paid' ? { ...purchase, status: 'paid' } : null;
+  const lead = purchase || (result && offer) ? null : leadFor({ quote, offer, unknown: quotation.first || unknown });
+
   return (
     <SiteShell>
       <div className="sub">
         <header className="sub__head">
           <h1 className="sub__title">Assine o {PRODUCT.name}</h1>
-          <p className="sub__lead">Cobramos a primeira mensalidade hoje. A segunda, só depois de completar 1 mês, no dia que você escolher.</p>
+          {trial && !result ? <p className="sub-trial sub-trial--head">Teste grátis de {plural(trial, 'dia', 'dias')}</p> : null}
+          {lead ? <p className="sub__lead">{lead}</p> : null}
         </header>
 
-        {result ? (
+        {result || purchase ? (
           <div className="sub__panel sub__panel--done">
-            <Success result={result} ref={headingRef} />
+            {result || paid ? (
+              <Success result={result ?? paid} ref={headingRef} />
+            ) : purchase.state === 'expired' ? (
+              <PixExpired onRestart={restart} ref={headingRef} />
+            ) : (
+              <PixPayment purchase={purchase} onState={onPixState} onRestart={restart} ref={headingRef} />
+            )}
           </div>
         ) : (
           <>
-            <Stepper current={step} onGo={go} />
+            <Stepper steps={steps.map((item) => item.label)} current={step} onGo={go} />
             <div className="sub__layout">
               <form className="sub__panel" onSubmit={step === 2 ? submit : (e) => { e.preventDefault(); next(); }} noValidate>
                 <h2 className="sub__step-title" tabIndex={-1} ref={headingRef}>
-                  <span className="sub__step-count">Etapa {step + 1} de 3</span> {TITLES[step]}
+                  <span className="sub__step-count">Etapa {step + 1} de 3</span> {steps[step].title}
                 </h2>
+
+                {notice ? (
+                  <div className="alert alert--info sub__alert" role="status">
+                    <Icon name="sparkles" size={16} />
+                    <p>{notice}</p>
+                  </div>
+                ) : null}
 
                 {problem ? (
                   <div className="alert alert--error sub__alert" role="alert" tabIndex={-1} ref={alertRef}>
@@ -210,6 +324,9 @@ export default function Assinar() {
                       {problem.code === 'CARTAO_RECUSADO' ? (
                         <button type="button" className="sub__link" onClick={useAnotherCard}>Usar outro cartão</button>
                       ) : null}
+                      {problem.code === 'TESTE_JA_USADO' ? (
+                        <button type="button" className="sub__link" onClick={payToday}>Ver o valor e assinar pagando hoje</button>
+                      ) : null}
                     </div>
                   </div>
                 ) : null}
@@ -217,25 +334,64 @@ export default function Assinar() {
                 <div className="sub__stage">
                   <AnimatePresence mode="wait" initial={false} custom={dir}>
                     <motion.div key={step} {...slide}>
-                      {step === 0 ? <StepCompany values={values} errors={errors} set={set} setValues={setValues} /> : null}
-                      {step === 1 ? <StepDay billingDay={values.billingDay} total={total} quote={quote} quoting={quoting} error={errors.billingDay} onChange={(d) => { set('billingDay', d); }} /> : null}
-                      {step === 2 ? <StepCard quote={quote} quoting={quoting} card={card} setCard={setCard} serverErrors={errors} submitted={submitted} /> : null}
+                      {step === 0 ? (
+                        <StepCompany values={values} errors={errors} set={set} setValues={setValues} total={total} addons={offer?.addons ?? []} />
+                      ) : null}
+                      {step === 1 ? (
+                        <StepDay billingDay={billingDay} total={total} quote={quote} quoting={quoting} unknown={unknown} error={errors.billingDay} onChange={(d) => { set('billingDay', d); }}>
+                          {withPlan ? (
+                            <PlanOptions
+                              offer={offer}
+                              quote={quote}
+                              ready={ready}
+                              monthly={total}
+                              cycle={cycle}
+                              method={method}
+                              noTrial={noTrial}
+                              onCycle={(value) => choose({ cycle: value })}
+                              onMethod={(value) => choose({ method: value })}
+                            />
+                          ) : null}
+                        </StepDay>
+                      ) : null}
+                      {step === 2 && method === 'card' ? <StepCard quote={quote} quoting={quoting} card={card} setCard={setCard} serverErrors={errors} submitted={submitted} /> : null}
+                      {step === 2 && method === 'pix' ? <StepPix quote={quote} quoting={quoting} billingDay={billingDay} /> : null}
                     </motion.div>
                   </AnimatePresence>
                 </div>
+
+                {unknown ? (
+                  <div className="alert alert--error sub__alert" role="alert">
+                    <Icon name="close" size={16} />
+                    <div>
+                      <p>Não conseguimos confirmar o valor desta escolha agora.</p>
+                      <button type="button" className="sub__link" onClick={quotation.retry}>Conferir de novo</button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="sub__actions">
                   {step > 0 ? (
                     <button type="button" className="btn btn--ghost" onClick={() => go(step - 1)} disabled={sending}>Voltar</button>
                   ) : <span />}
-                  <button type="submit" className="btn btn--primary btn--lg" disabled={sending}>
-                    {step < 2 ? 'Continuar' : sending ? 'Processando…' : 'Assinar'}
+                  <button type="submit" className="btn btn--primary btn--lg" disabled={sending || (step === 2 && !canConfirm)}>
+                    {step < 2 ? 'Continuar' : sending ? finish.busy : offer && quoting ? 'Conferindo o valor…' : finish.idle}
                     {step < 2 ? <Icon name="arrowRight" size={17} /> : null}
                   </button>
                 </div>
               </form>
 
-              <Summary quote={quote} quoting={quoting} total={total} devices={Number(values.devices)} billingDay={values.billingDay} number={card.number} />
+              <Summary
+                quote={quote}
+                quoting={quoting}
+                unknown={unknown}
+                total={total}
+                devices={devices}
+                billingDay={billingDay}
+                number={card.number}
+                method={method}
+                addons={(offer?.addons ?? []).filter((addon) => addons.includes(addon.kind))}
+              />
             </div>
           </>
         )}

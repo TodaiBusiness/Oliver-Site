@@ -57,6 +57,7 @@ export const WHATSAPP_MESSAGES = {
   contact: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de entrar em contato.`,
   floating: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de conhecer os serviços.`,
   clientArea: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de solicitar acesso à área do cliente.`,
+  pixExpired: `Olá! Paguei o Pix da assinatura do TODAI, mas no site ele aparece como vencido.`,
   /* Completado com o nome do projeto no modal de detalhe. */
   projectPrefix: `Olá! Vi o site da ${COMPANY_NAME} e me interessei pelo projeto`,
 };

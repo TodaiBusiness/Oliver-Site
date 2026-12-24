@@ -2,9 +2,10 @@ import { useState } from 'react';
 import Field from '../panel/Field.jsx';
 import { formatBRL } from '../../../shared/plan.js';
 import CardPreview from './CardPreview.jsx';
+import { trialOf } from './offer.js';
 import {
   BRAND_LABEL, cardBrand, cardNumberProblem, ccvProblem, expiryProblem, formatCardNumber,
-  formatExpiry, formatPostalCode, parseExpiry, postalCodeProblem,
+  formatDueDate, formatExpiry, formatPostalCode, parseExpiry, postalCodeProblem,
 } from '../../../shared/billing.js';
 
 /** Erro de cada campo do cartão, ou undefined. */
@@ -122,7 +123,14 @@ export default function StepCard({ card, setCard, serverErrors, submitted, quote
         </div>
         {quote ? (
           <p className={`sub-charge${quoting ? ' is-loading' : ''}`} aria-busy={quoting}>
-            Você será cobrado hoje: <strong>{formatBRL(quote.firstChargeAmount)}</strong>
+            {trialOf(quote) ? (
+              <>
+                Nada é cobrado hoje. A primeira cobrança, de <strong>{formatBRL(quote.firstChargeAmount)}</strong>, é em{' '}
+                <strong>{formatDueDate(quote.firstChargeDate)}</strong>.
+              </>
+            ) : (
+              <>Você será cobrado hoje: <strong>{formatBRL(quote.firstChargeAmount)}</strong></>
+            )}
             <span className="sub-est">{!quoting && quote.estimated ? 'valor estimado' : ''}</span>
           </p>
         ) : null}

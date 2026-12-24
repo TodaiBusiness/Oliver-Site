@@ -29,14 +29,14 @@ function parts(value) {
  * pagaria duas vezes em dois dias. A API calcula igual (BillingDayRules).
  * Mês curto: o dia 30 cai no último dia do mês (28/29 em fevereiro).
  */
-export function nextDueDate(billingDay, today = new Date()) {
+export function nextDueDate(billingDay, today = new Date(), months = 1) {
   const { year, month, day } = parts(today);
   const effective = (index) => Math.min(billingDay, daysInMonth(Math.floor(index / 12), index % 12));
 
   /* Mês contado de corrido (ano × 12 + mês): a virada do ano sai de graça. */
-  let index = year * 12 + month + 1;
-  const umMesDepois = Math.min(day, daysInMonth(Math.floor(index / 12), index % 12));
-  if (effective(index) < umMesDepois) index += 1;
+  let index = year * 12 + month + months;
+  const cicloCompleto = Math.min(day, daysInMonth(Math.floor(index / 12), index % 12));
+  if (effective(index) < cicloCompleto) index += 1;
   return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}-${pad(effective(index))}`;
 }
 

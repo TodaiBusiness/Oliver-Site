@@ -232,3 +232,20 @@ test('cotação estimada só vale para a escolha de sempre', () => {
   assert.equal(quoteMatches(estimada, { cycle: 'monthly', method: 'card', addons: ['cardapio_digital'] }), false);
   assert.equal(quoteMatches(COTACAO, { cycle: 'yearly', method: 'pix', addons: ['cardapio_digital'] }), true);
 });
+
+test('teste grátis já usado: a tela fica sabendo e pode assinar pagando hoje', async () => {
+  const s = await setup({ status: 409, body: { code: 'TESTE_JA_USADO', detail: 'interno' } });
+  try {
+    const r = await assinar(s.app, { ...EMPRESA, ...CARTAO });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, 'TESTE_JA_USADO');
+    assert.equal(JSON.stringify(r.body).includes('interno'), false);
+    assert.equal('trial' in s.calls[0].body, false);
+    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: false });
+    assert.equal(s.calls[1].body.trial, false);
+    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: 'sim' });
+    assert.equal('trial' in s.calls[2].body, false);
+  } finally {
+    await s.close();
+  }
+});

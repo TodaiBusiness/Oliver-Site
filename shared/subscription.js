@@ -10,6 +10,9 @@ export const METHODS = Object.freeze(['card', 'pix']);
 /** Mais adicionais do que existem, com folga: só um teto para pedido malfeito. */
 export const MAX_ADDONS = 12;
 
+/** Adicional que só funciona junto com outro (a mesma regra da API e do Panel). */
+export const ADDON_REQUIRES = Object.freeze({ agendamento_ia: 'pedidos_site' });
+
 const KIND = /^[a-z0-9_]{1,40}$/;
 export const isAddonKind = (value) => typeof value === 'string' && KIND.test(value);
 
@@ -42,6 +45,18 @@ export function choiceParams({ cycle, method, addons }) {
   };
 }
 
+/** Marca ou desmarca um adicional, levando junto o que ele precisa e soltando o que depende dele. */
+export function toggleAddon(selected, kind, on) {
+  const next = on
+    ? [...selected, kind, ADDON_REQUIRES[kind]].filter(Boolean)
+    : selected.filter((item) => item !== kind && ADDON_REQUIRES[item] !== kind);
+  return [...new Set(next)].sort();
+}
+
+/** Adicionais que dá para contratar: some o que depende de outro que não está à venda. */
+export const sellableAddons = (addons = []) =>
+  addons.filter(({ kind }) => !ADDON_REQUIRES[kind] || addons.some((other) => other.kind === ADDON_REQUIRES[kind]));
+
 /** O que dá para pagar em cada ciclo, conforme `options` da cotação. O cartão sempre pode. */
 export const methodsFor = (options, cycle) =>
   (cycle === 'yearly' ? options?.pixYearly : options?.pixMonthly) ? ['card', 'pix'] : ['card'];
@@ -49,11 +64,11 @@ export const methodsFor = (options, cycle) =>
 /** Escolha que o servidor não vende (mais) volta para a de sempre. */
 export function allowedChoice(choice, { options, addons } = {}) {
   const cycle = choice.cycle === 'yearly' && options?.yearly ? 'yearly' : 'monthly';
-  const kinds = (addons ?? []).map((addon) => addon.kind);
+  const kinds = sellableAddons(addons).map((addon) => addon.kind);
   return {
     cycle,
     method: methodsFor(options, cycle).includes(choice.method) ? choice.method : 'card',
-    addons: choice.addons.filter((kind) => kinds.includes(kind)),
+    addons: choice.addons.filter((kind) => kinds.includes(kind) && (!ADDON_REQUIRES[kind] || choice.addons.includes(ADDON_REQUIRES[kind]))),
   };
 }
 

@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import Field from '../panel/Field.jsx';
+import Addons from './Addons.jsx';
 import AnimatedPrice from './AnimatedPrice.jsx';
-import { PLAN, formatBRL, monthlyPrice } from '../../../shared/plan.js';
+import { PLAN, formatBRL } from '../../../shared/plan.js';
 import { formatTaxId } from '../../../shared/taxId.js';
 
-export default function StepCompany({ values, errors, set, setValues }) {
-  const total = monthlyPrice(values.devices);
+export default function StepCompany({ values, errors, set, setValues, total, addons }) {
   const field = (name) => ({
     name,
     value: values[name],
@@ -69,6 +69,10 @@ export default function StepCompany({ values, errors, set, setValues }) {
           <span>por mês</span>
         </p>
       </div>
+
+      {addons.length ? (
+        <Addons addons={addons} selected={values.addons} onChange={(list) => set('addons', list)} error={errors.addons} />
+      ) : null}
 
       <div>
         <label className={`check${errors.acceptTerms ? ' check--error' : ''}`}>

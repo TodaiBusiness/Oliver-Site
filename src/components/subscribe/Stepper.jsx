@@ -1,18 +1,16 @@
 import { motion, useReducedMotion } from 'motion/react';
 import Icon from '../Icon.jsx';
 
-export const STEPS = ['Empresa', 'Vencimento', 'Cartão'];
-
 /** Indicador das três etapas; só volta para etapas já feitas. */
-export default function Stepper({ current, onGo }) {
+export default function Stepper({ steps, current, onGo }) {
   const reduce = useReducedMotion();
   return (
     <ol className="sub-steps" aria-label="Etapas da assinatura">
-      {STEPS.map((label, index) => {
+      {steps.map((label, index) => {
         const done = index < current;
         const active = index === current;
         return (
-          <li key={label} className={`sub-steps__item${done ? ' is-done' : ''}${active ? ' is-current' : ''}`}>
+          <li key={index} className={`sub-steps__item${done ? ' is-done' : ''}${active ? ' is-current' : ''}`}>
             <button
               type="button"
               className="sub-steps__btn"
