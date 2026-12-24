@@ -118,8 +118,8 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
       devices,
       billingDay,
       ...choiceParams(choice),
-      /* Quem já usou o teste confirma que quer pagar hoje. */
-      ...(input.trial === false && choice.method === 'card' ? { trial: false } : {}),
+      /* Sem `trial: true` a API cobra a primeira hoje: o teste só vale para quem viu o teste na tela. */
+      ...(input.trial === true && choice.method === 'card' ? { trial: true } : {}),
       ...payment,
     };
   }

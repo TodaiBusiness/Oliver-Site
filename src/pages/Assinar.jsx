@@ -207,7 +207,8 @@ export default function Assinar() {
         cycle,
         method,
         addons,
-        ...(noTrial ? { trial: false } : {}),
+        /* Vai junto só quando a tela mostrou o teste: o que a pessoa leu é o que acontece. */
+        ...(trialOf(quote) ? { trial: true } : {}),
         ...(pix ? {} : {
           card: { holderName: card.holderName, number: card.number, expiryMonth: exp.month, expiryYear: exp.year, ccv: card.ccv },
           holder: { postalCode: card.postalCode, addressNumber: card.addressNumber },

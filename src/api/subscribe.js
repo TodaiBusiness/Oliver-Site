@@ -8,7 +8,7 @@ export const fetchSubscriptionQuote = ({ devices, billingDay, cycle, method, add
     cycle: cycle === 'monthly' ? '' : cycle,
     method: method === 'card' ? '' : method,
     addons,
-    trial: noTrial ? 'false' : '',
+    trial: method === 'card' && !noTrial ? 'true' : '',
   }));
 
 /** Troca do cartão: o código do link vai no corpo, nunca no endereço. */

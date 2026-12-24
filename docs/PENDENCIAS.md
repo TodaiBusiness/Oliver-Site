@@ -91,8 +91,15 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   de verdade, 1 computador. Conferir: resumo com a instalação à parte, e-mail com o código, "Minha licença" ativa e o pagamento no Panel.
   Depois cancelar e ver se a loja continua liberada até o fim do mês pago. Defeito: qualquer passo que não aconteça em até 10 minutos.
 
+- **P-098** · 2026-12-24 · **Compra nova no Asaas de teste (sandbox), antes de vender.** Em `/assinar`, uma de cada: teste grátis no cartão,
+  mensal no Pix, anual, e uma com adicional. Depois, em "Minha licença", trocar o cartão. Conferir no painel do Asaas o valor, a data da
+  próxima cobrança e que nada foi cobrado no teste grátis. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
+
 ## Resolvidas
 
+- **P-099** · aberta e resolvida em 2026-12-24 · **O teste grátis podia abrir sem a pessoa ver.** O site antigo não avisa a API que não conhece
+  o teste, e a API nova o abriria assim mesmo: o cliente via erro e o cartão ficava cadastrado. → O teste só existe com `trial=true`, que o
+  site manda apenas quando a tela mostrou o teste. Conferido nos testes e com o site ligado à API.
 - **P-097** · aberta e resolvida em 2026-12-23 · **Análise final do site.** → (1) Termos e privacidade citam o Asaas e dizem que o cartão
   digitado em `/assinar` passa pelo servidor sem ser gravado; antes negavam. (2) NFC-e aparece como "em fase de testes" e 99Food como "em
   breve". (3) Instalação obrigatória, a partir de R$ 550, avisada em `/assinar`, `/comprar`, na confirmação e nos termos (decisão do

@@ -89,7 +89,7 @@ export function subscribeQuoteService({
     };
   }
 
-  async function fetchQuote(devices, billingDay, choice, noTrial) {
+  async function fetchQuote(devices, billingDay, choice, wantsTrial) {
     const url = new URL(
       'api/v1/site/subscription/quote',
       licensing.baseUrl.endsWith('/') ? licensing.baseUrl : `${licensing.baseUrl}/`
@@ -97,7 +97,8 @@ export function subscribeQuoteService({
     url.searchParams.set('devices', String(devices));
     url.searchParams.set('billingDay', String(billingDay));
     for (const [name, value] of Object.entries(choiceParams(choice))) url.searchParams.set(name, String(value));
-    if (noTrial) url.searchParams.set('trial', 'false');
+    /* Só com `trial=true` a API cota o teste grátis; no Pix ele não existe. */
+    if (wantsTrial && choice.method === 'card') url.searchParams.set('trial', 'true');
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -109,7 +110,7 @@ export function subscribeQuoteService({
       });
       /* Escolha que saiu de venda no meio do caminho: devolve a de sempre, com o que está à venda agora. */
       if (response.status === 400 && Object.keys(choiceParams(choice)).length) {
-        return await fetchQuote(devices, billingDay, readChoice().choice, noTrial);
+        return await fetchQuote(devices, billingDay, readChoice().choice, wantsTrial);
       }
       if (!response.ok) return null;
       const body = JSON.parse(await response.text());
@@ -143,8 +144,7 @@ export function subscribeQuoteService({
     const devices = Number(input.devices);
     const billingDay = Number(input.billingDay);
     const { choice, errors } = readChoice(input);
-    /* Quem já usou o teste grátis cota pagando hoje. */
-    const noTrial = input.trial === 'false';
+    const wantsTrial = input.trial === 'true';
     if (!Number.isInteger(devices) || devices < 1 || devices > PLAN.maxDevices) {
       errors.devices = `Escolha de 1 a ${PLAN.maxDevices} computadores.`;
     }
@@ -153,11 +153,11 @@ export function subscribeQuoteService({
 
     if (!limiter.hit(clientKey)) throw tooManyRequests('Muitas consultas seguidas. Aguarde um instante.', 30);
 
-    const key = `${devices}:${billingDay}:${choice.cycle}:${choice.method}:${choice.addons}:${noTrial}`;
+    const key = `${devices}:${billingDay}:${choice.cycle}:${choice.method}:${choice.addons}:${wantsTrial}`;
     const hit = cache.get(key);
     if (hit && hit.expiresAt > Date.now()) return hit.value;
 
-    let value = configured ? await fetchQuote(devices, billingDay, choice, noTrial) : null;
+    let value = configured ? await fetchQuote(devices, billingDay, choice, wantsTrial) : null;
     let ttl = CACHE_OK_MS;
     if (!value) {
       value = estimate(devices, billingDay);

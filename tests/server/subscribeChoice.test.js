@@ -185,8 +185,8 @@ test('cotação: manda só o que foge do padrão e devolve a oferta conferida', 
     assert.deepEqual(r.body, { estimated: false, ...COTACAO });
     await cotar(s.app, { devices: '2', billingDay: '30' });
     assert.equal(s.calls[1].url, 'https://licenciamento.exemplo/api/v1/site/subscription/quote?devices=2&billingDay=30');
-    await cotar(s.app, { devices: '2', billingDay: '30', trial: 'false' });
-    assert.match(s.calls[2].url, /billingDay=30&trial=false$/);
+    await cotar(s.app, { devices: '2', billingDay: '30', trial: 'true' });
+    assert.match(s.calls[2].url, /billingDay=30&trial=true$/);
     assert.equal((await cotar(s.app, { devices: '2', billingDay: '30', cycle: 'x' })).status, 400);
   } finally {
     await s.close();
@@ -243,8 +243,8 @@ test('teste grátis já usado: a tela fica sabendo e pode assinar pagando hoje',
     assert.equal(r.body.error, 'TESTE_JA_USADO');
     assert.equal(JSON.stringify(r.body).includes('interno'), false);
     assert.equal('trial' in s.calls[0].body, false);
-    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: false });
-    assert.equal(s.calls[1].body.trial, false);
+    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: true });
+    assert.equal(s.calls[1].body.trial, true);
     await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: 'sim' });
     assert.equal('trial' in s.calls[2].body, false);
   } finally {
