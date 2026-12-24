@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { horaDoLembrete } from '../../../shared/agendaLembrete.js';
 import { usePortal } from './PortalContext.jsx';
 import { Field, Notice, describedBy } from './ui.jsx';
-import { brl, duracaoEmTexto, mascaraTelefone, partesBrasilia, quandoEmTexto, servicoPorPorte, telefoneValido } from './format.js';
+import { brl, duracaoEmTexto, mascaraTelefone, mesmoPet, partesBrasilia, quandoEmTexto, servicoPorPorte, telefoneValido } from './format.js';
 
 const PORTES = [
   ['P', 'Pequeno', 'até 10 kg'],
@@ -34,6 +34,34 @@ export function PortePicker({ value, onChange, error }) {
           {error}
         </p>
       ) : null}
+    </fieldset>
+  );
+}
+
+/** Quem volta escolhe o pet que já trouxe em vez de digitar tudo de novo. */
+export function PetsSalvos({ pets, atual, onEscolher, onOutro }) {
+  if (!pets.length) return null;
+  const escolhido = pets.findIndex((p) => mesmoPet(p, atual));
+  return (
+    <fieldset className="p-fieldset p-fieldset--flat">
+      <legend className="p-legend">Para qual pet?</legend>
+      <div className="p-grid3">
+        {pets.map((p, i) => (
+          <label key={`${p.nome}|${p.especie}`} className="p-choice p-choice--compact">
+            <input type="radio" name="ag-pet" checked={i === escolhido} onChange={() => onEscolher(p)} />
+            <span>
+              <strong>{p.nome}</strong>
+              <small>{[p.especie, PORTES.find(([k]) => k === p.porte)?.[1].toLowerCase()].filter(Boolean).join(', ')}</small>
+            </span>
+          </label>
+        ))}
+        <label className="p-choice p-choice--compact">
+          <input type="radio" name="ag-pet" checked={escolhido < 0} onChange={onOutro} />
+          <span>
+            <strong>Outro pet</strong>
+          </span>
+        </label>
+      </div>
     </fieldset>
   );
 }
@@ -101,13 +129,14 @@ export default function PassoDados({ resumo, regras, lojaFechada, pet, quemMarca
       {pet ? (
         <fieldset className="p-fieldset p-fieldset--flat">
           <legend className="pv-h3">Sobre o seu pet</legend>
+          <PetsSalvos pets={pet.salvos} atual={pet.dados} onEscolher={pet.escolher} onOutro={pet.outro} />
           <Field id="pet-nome" label="Nome do pet" error={fe('pet.nome')}>
             <input id="pet-nome" className="p-input" value={pet.dados.nome} maxLength={60} autoComplete="off" aria-invalid={!!fe('pet.nome') || undefined} aria-describedby={describedBy('pet-nome', { error: fe('pet.nome') })} onChange={(e) => pet.set((d) => ({ ...d, nome: e.target.value }))} />
           </Field>
           <div className="p-grid2">
             <Field id="pet-especie" label="Espécie">
               <select id="pet-especie" className="p-input" value={pet.dados.especie} onChange={(e) => pet.set((d) => ({ ...d, especie: e.target.value }))}>
-                {ESPECIES.map((e) => (
+                {(ESPECIES.includes(pet.dados.especie) ? ESPECIES : [...ESPECIES, pet.dados.especie]).map((e) => (
                   <option key={e}>{e}</option>
                 ))}
               </select>
