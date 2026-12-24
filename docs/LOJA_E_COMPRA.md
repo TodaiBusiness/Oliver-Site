@@ -34,6 +34,10 @@ Ramo novo: uma entrada em cada arquivo, com o mesmo `slug`. `tests/ramos.test.js
 de NFC-e e 99Food. As telas da agenda (`public/celular/agenda*.webp`) são a página `/l/petshop-demo/agendar` rodando com a API falsa
 de `scripts/mock-portal-api.mjs`.
 
+## Depoimentos
+
+A seção só aparece com depoimento autorizado pelo cliente. Ver [`DEPOIMENTOS.md`](DEPOIMENTOS.md).
+
 ## Fluxo da compra
 
 1. `/comprar` valida no navegador (CPF/CNPJ pelo mesmo `shared/taxId.js` do servidor)

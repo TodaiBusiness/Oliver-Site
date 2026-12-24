@@ -345,6 +345,54 @@
   border-top: 1px solid var(--border-strong);
 }
 
+/* ---------- Depoimentos ---------- */
+.depoimentos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  margin: var(--head-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.depoimento {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  height: 100%;
+  max-width: 38rem;
+  margin: 0;
+  padding: 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+}
+
+.depoimento__texto {
+  margin: 0;
+  color: var(--text);
+}
+
+.depoimento__autor {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: auto;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.depoimento__autor img {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.depoimento__autor strong {
+  display: block;
+  color: var(--white);
+}
+
 @media (max-width: 920px) {
   .ramo__uso,
   .ramo__uso--tela {

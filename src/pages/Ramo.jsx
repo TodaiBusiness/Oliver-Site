@@ -5,6 +5,7 @@ import Faq from '../components/Faq.jsx';
 import Icon from '../components/Icon.jsx';
 import PageHero from '../components/PageHero.jsx';
 import ThemedShot from '../components/ThemedShot.jsx';
+import Depoimentos from '../sections/Depoimentos.jsx';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
 import { RAMOS } from '../data/ramos.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
@@ -111,6 +112,8 @@ export default function Ramo() {
           </div>
         </div>
       </section>
+
+      <Depoimentos ramo={ramo.slug} />
 
       <section className="section" aria-labelledby="preco-ramo">
         <div className="container split">

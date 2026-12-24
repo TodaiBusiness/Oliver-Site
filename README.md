@@ -157,6 +157,7 @@ espaçamentos, raios e transições saem todos de `tokens.css`.
 | `src/data/product.js` e `shared/plan.js` | O produto à venda, o que ele faz e o preço |
 | `shared/seo.js` | Título e descrição de cada rota (o navegador troca ao navegar; o `server.js` já entrega o HTML com os da rota pedida, para buscadores) |
 | `shared/ramos.js` e `src/data/ramos.js` | As páginas por ramo de loja |
+| `src/data/depoimentos.js` | Depoimentos de clientes, só com autorização ([`docs/DEPOIMENTOS.md`](docs/DEPOIMENTOS.md)) |
 | `/admin/projetos` | Portfólio exibido na home (destaque = `featured`); sem nenhum projeto público, a home usa `src/data/projects.js` |
 | `src/data/capabilities.js` | "O que desenvolvemos" |
 | `src/data/process.js` | "Como trabalhamos" |

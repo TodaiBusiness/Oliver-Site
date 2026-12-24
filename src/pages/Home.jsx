@@ -1,6 +1,7 @@
 import Hero from '../sections/Hero.jsx';
 import SystemBento from '../sections/SystemBento.jsx';
 import PorRamo from '../sections/PorRamo.jsx';
+import Depoimentos from '../sections/Depoimentos.jsx';
 import Pricing from '../sections/Pricing.jsx';
 import CustomWork from '../sections/CustomWork.jsx';
 import FinalCta from '../sections/FinalCta.jsx';
@@ -12,6 +13,7 @@ export default function Home() {
       <Hero />
       <SystemBento />
       <PorRamo />
+      <Depoimentos />
       <Pricing />
       <CustomWork />
       <FinalCta

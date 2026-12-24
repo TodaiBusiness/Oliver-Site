@@ -1,4 +1,4 @@
-/* Páginas por ramo: o que aparece, para quem e só com o que existe. */
+/* Páginas por ramo e depoimentos: o que aparece, para quem e só com o que existe. */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { RAMOS_NAV } from '../shared/ramos.js';
 import { seoFor, sitemapXml } from '../shared/seo.js';
 import { FOOTER_GROUPS, MAIN_NAV } from '../src/data/nav.js';
 import { RAMOS } from '../src/data/ramos.js';
+import { DEPOIMENTOS, autorizado, depoimentosVisiveis } from '../src/data/depoimentos.js';
 import { abrirVite } from './ajuda-render.js';
 
 const publico = join(import.meta.dirname, '..', 'public');
@@ -65,4 +66,36 @@ test('a página do ramo leva para /assinar e avisa da instalação obrigatória'
     assert.match(html, /instalação é obrigatória/);
     for (const outro of RAMOS.filter((item) => item !== ramo)) assert.ok(html.includes(`href="${outro.to}"`), outro.to);
   }
+});
+
+/* Dados de teste, com cara de teste: nunca vão para src/data/depoimentos.js. */
+const EXEMPLO = {
+  texto: 'Texto de teste.',
+  nome: 'Pessoa de Teste',
+  loja: 'Loja de Teste',
+  ramo: 'mercado-e-mercearia',
+  autorizacao: { data: '2026-12-01', como: 'teste automático' },
+};
+
+test('sem depoimento autorizado a seção não aparece', async () => {
+  const { default: Depoimentos } = await vite.carregar('/src/sections/Depoimentos.jsx');
+  assert.equal(vite.html(Depoimentos, { lista: [] }), '');
+  for (const autorizacao of [undefined, {}, { data: '2026-12-01' }, { como: 'mensagem' }, { data: '2026-02-31', como: 'mensagem' }, { data: '2999-01-01', como: 'mensagem' }]) {
+    assert.equal(vite.html(Depoimentos, { lista: [{ ...EXEMPLO, autorizacao }] }), '', JSON.stringify(autorizacao));
+  }
+  for (const falta of ['texto', 'nome', 'loja']) assert.equal(autorizado({ ...EXEMPLO, [falta]: ' ' }), false, falta);
+});
+
+test('com depoimento autorizado a seção aparece, no ramo certo, sem mostrar a autorização', async () => {
+  const { default: Depoimentos } = await vite.carregar('/src/sections/Depoimentos.jsx');
+  const html = vite.html(Depoimentos, { lista: [EXEMPLO] });
+  assert.match(html, /Texto de teste\./);
+  assert.match(html, /Pessoa de Teste/);
+  assert.doesNotMatch(html, /teste automático/);
+  assert.equal(depoimentosVisiveis([EXEMPLO], 'mercado-e-mercearia').length, 1);
+  assert.equal(depoimentosVisiveis([EXEMPLO], 'acai-e-sorveteria').length, 0);
+});
+
+test('todo depoimento publicado tem autorização do cliente', () => {
+  for (const item of DEPOIMENTOS) assert.ok(autorizado(item), item?.nome);
 });

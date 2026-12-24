@@ -3,6 +3,7 @@ import { PLAN } from '../../shared/plan.js';
 import PageHero from '../components/PageHero.jsx';
 import Product from '../sections/Product.jsx';
 import PorRamo from '../sections/PorRamo.jsx';
+import Depoimentos from '../sections/Depoimentos.jsx';
 import Pricing from '../sections/Pricing.jsx';
 import { PRODUCT } from '../data/product.js';
 import { EVENTS, track } from '../utils/analytics.js';
@@ -31,6 +32,7 @@ export default function Sistema() {
       </PageHero>
       <Product />
       <PorRamo />
+      <Depoimentos />
       <Pricing />
     </>
   );
