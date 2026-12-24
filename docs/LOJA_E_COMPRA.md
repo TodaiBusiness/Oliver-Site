@@ -11,6 +11,7 @@ onde vem cada informação e o que ainda falta.
 | `/` | `src/pages/Home.jsx` | Início do produto (`Hero`), o sistema (`Product`), preço (`Pricing`) e, abaixo, os serviços sob medida |
 | `/sistema/<ramo>` | `src/pages/Ramo.jsx` | O sistema para um ramo de loja: ver "Páginas por ramo" |
 | `/assinar` | `src/pages/Assinar.jsx` | **Compra principal** (Asaas, decisão de 23/12/2026): todo botão de compra leva para cá. Ver `ASSINATURA_ASAAS.md` |
+| `/trocar-cartao/<código>` | `src/pages/TrocarCartao.jsx` | O cliente troca o cartão da assinatura pelo link que recebeu. Ver `ASSINATURA_ASAAS.md` |
 | `/comprar` | `src/pages/Buy.jsx` | Compra secundária, pelo Mercado Pago (link só no cartão de preço); manda os dados ao servidor e leva o cliente ao Mercado Pago |
 | `/obrigado` | `src/pages/ThankYou.jsx` | Para onde o Mercado Pago devolve o cliente; só explica o que vem a seguir |
 | `/baixar` | `src/pages/Download.jsx` | Download e instruções de instalação |
@@ -91,6 +92,8 @@ traz o hash. Só a imagem do tema em uso é baixada (`src/app/useActiveTheme.js`
 
 ## De onde vêm os dados
 
+- **Teste grátis, anual, Pix e preço dos adicionais** (`/precos`, `/sistema` e início): só da cotação da API (`src/hooks/useOffer.js`).
+  Sem ela, a página não afirma nenhum dos três e o adicional aparece como "valor sob consulta".
 - **Preço e limites:** `shared/plan.js` (`PLAN`). O valor cobrado é o que a API
   calcula; o do site é só estimativa na tela.
 - **Textos do produto:** `src/data/product.js`. Só pode citar o que o sistema faz

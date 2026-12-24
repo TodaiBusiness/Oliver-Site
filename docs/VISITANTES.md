@@ -32,7 +32,7 @@ Cada página aberta (inclusive a navegação dentro do site, que não recarrega)
 sessão. Por isso, nos rankings de origem e campanha, `visits` significa visitas (entradas), e nos demais, páginas vistas.
 
 **Não existe:** IP guardado, cookie, `localStorage`, identificador de pessoa ou chamada a serviço externo com o IP.
-Áreas logadas (`/admin`, `/cliente`) não são medidas. Quem manda `DNT: 1` ou `Sec-GPC: 1` não é contado (o navegador
+Áreas logadas (`/admin`, `/cliente`) e a troca de cartão (`/trocar-cartao`, cujo endereço traz um código) não são medidas. Quem manda `DNT: 1` ou `Sec-GPC: 1` não é contado (o navegador
 também nem envia). Bots conhecidos (e requisições sem user agent) são ignorados.
 
 ### Visitante único por dia
