@@ -1,4 +1,5 @@
-import { INSTALL_NOTE, PLAN, formatBRL, monthlyPrice } from '../../../shared/plan.js';
+import { Link } from 'react-router-dom';
+import { CANCEL_NOTE, INSTALL_NOTE, PLAN, TRIAL_INSTALL_NOTE, formatBRL, monthlyPrice } from '../../../shared/plan.js';
 import { BRAND_LABEL, cardBrand, formatDueDate, nextDueDate } from '../../../shared/billing.js';
 import AnimatedPrice from './AnimatedPrice.jsx';
 import { chargesOf, hasOffer, plural } from './offer.js';
@@ -71,7 +72,7 @@ export default function Summary({ total, devices, billingDay, number, method = '
             <dl className="sub-summary__list"><Row label="Cobrado hoje" strong>a confirmar</Row></dl>
           )}
           <dl className="sub-summary__list">
-            <Row label="Instalação (uma vez, à parte)">a partir de {formatBRL(PLAN.installPrice)}</Row>
+            <Row label={charges?.trial ? 'Instalação (só se continuar)' : 'Instalação (uma vez, à parte)'}>a partir de {formatBRL(PLAN.installPrice)}</Row>
           </dl>
         </>
       ) : (
@@ -87,8 +88,10 @@ export default function Summary({ total, devices, billingDay, number, method = '
       )}
       <p className="sub-est sub-summary__est">{!quoting && quote?.estimated ? 'valor estimado' : ''}</p>
       <p className="sub-summary__install">
-        {charges?.trial ? 'O teste grátis vale para a assinatura, não para a instalação. ' : ''}
-        {INSTALL_NOTE}
+        {charges?.trial ? TRIAL_INSTALL_NOTE : INSTALL_NOTE}
+      </p>
+      <p className="sub-summary__legal">
+        {CANCEL_NOTE} Detalhes nos <Link to="/termos">termos de uso</Link>.
       </p>
       <p className="sub-summary__legal">
         {offer

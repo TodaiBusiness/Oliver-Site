@@ -29,10 +29,10 @@ export const COMPANY_NAME = 'TODAI';
 
 /**
  * Razão social que aparece nos Termos de uso e na Política de privacidade
- * (informada pelo dono em 20/10/2026). CNPJ e endereço ainda não existem:
- * quando existirem, entram aqui (LEGAL_TAX_ID, LEGAL_ADDRESS) e nos textos.
+ * (nome informado pelo dono em 20/10/2026). A empresa ainda não foi aberta: o CNPJ sai em 2027 (decisão de
+ * 24/12/2026), por isso o nome vai sem "Ltda". Quando existirem, razão social, CNPJ e endereço entram aqui (LEGAL_TAX_ID, LEGAL_ADDRESS) e nos textos.
  */
-export const LEGAL_NAME = 'Nexus Soluções Tecnológicas Ltda';
+export const LEGAL_NAME = 'Nexus Soluções Tecnológicas';
 
 export const company = {
   name: COMPANY_NAME,

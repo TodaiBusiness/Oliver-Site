@@ -4,7 +4,7 @@ import SiteShell from '../components/SiteShell.jsx';
 import Field from '../components/panel/Field.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, ApiError } from '../api/client.js';
-import { INSTALL_NOTE, PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
+import { CANCEL_NOTE, INSTALL_NOTE, PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
 import { isValidTaxId, formatTaxId } from '../../shared/taxId.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
@@ -274,6 +274,7 @@ export default function Buy() {
           </ul>
           <p className="buy__install">{INSTALL_NOTE}</p>
           <p className="buy__legal">
+            {CANCEL_NOTE}{' '}
             Cobrança mensal recorrente no cartão, pelo Mercado Pago. Prefere
             pagar de outro jeito?{' '}
             <a

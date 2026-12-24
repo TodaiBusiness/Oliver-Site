@@ -37,8 +37,8 @@ export default function Terms() {
         <ul>
           <li>
             Instalação obrigatória, a partir de {formatBRL(PLAN.installPrice)}, paga uma vez e cobrada à parte da
-            mensalidade, antes do uso. O valor varia com o número de computadores e é combinado com você antes da
-            instalação.
+            mensalidade, antes do uso. No teste grátis ela não é cobrada: você mesmo instala, e a cobrança só acontece se
+            você continuar depois do teste. O valor varia com o número de computadores e é combinado com você antes.
           </li>
           <li>
             Mensalidade a partir de {formatBRL(PLAN.basePrice)} com {PLAN.includedDevices} computador incluído. O valor
@@ -75,7 +75,7 @@ export default function Terms() {
             <strong>Teste grátis:</strong> quando oferecido, exige um cartão cadastrado e vale uma vez por CPF ou CNPJ. Nada
             da assinatura é cobrado no dia da contratação. A data e o valor da primeira cobrança aparecem antes de você
             confirmar, e ela é feita automaticamente no cartão. Se você cancelar antes dessa data, a assinatura não é
-            cobrada. O teste não inclui a instalação.
+            cobrada, nem a instalação.
           </li>
           <li>
             <strong>Pix:</strong> a assinatura começa quando o pagamento é confirmado. Um código não pago dentro do prazo
@@ -113,11 +113,20 @@ export default function Terms() {
           Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp. Se
           a cobrança for pelo Mercado Pago, também pode cancelar direto na sua
           conta de lá. O cancelamento interrompe as próximas cobranças, e o
-          sistema continua liberado até o fim do período já pago. Se um
-          pagamento for devolvido ou contestado no cartão, o período
-          correspondente deixa de contar como pago. Para compras feitas
+          sistema continua liberado até o fim do período já pago, no plano
+          mensal e no anual.
+        </p>
+        <p>
+          O valor pago é devolvido por inteiro quando o cancelamento é pedido no
+          mesmo dia do pagamento, até as 23h59 (horário de Brasília). Depois
+          disso não há devolução dos meses que faltam: você usa o sistema até o
+          fim deles. Se um pagamento for devolvido ou contestado no cartão, o período
+          correspondente deixa de contar como pago.
+        </p>
+        <p>
+          Essa regra não tira direitos garantidos por lei. Em compras feitas
           fora de loja física, quando a lei do consumidor se aplica ao seu
-          caso, você também tem o direito de desistir em até 7 dias
+          caso, você tem o direito de desistir em até 7 dias
           corridos da contratação, com devolução do valor pago.
         </p>
 

@@ -41,7 +41,7 @@ test('todo botão de compra leva a /assinar; /comprar fica só como link secund�
 test('as telas de compra avisam da instalação obrigatória, com o valor do plano', () => {
   assert.match(INSTALL_NOTE, new RegExp(`obrigatória.*R\\$ ${PLAN.installPrice}`));
   for (const tela of ['src/components/subscribe/Summary.jsx', 'src/pages/Buy.jsx', 'src/components/subscribe/Success.jsx', 'src/pages/ThankYou.jsx']) {
-    assert.match(ler(tela), /\{INSTALL_NOTE\}/, tela);
+    assert.match(ler(tela), /[{ ]INSTALL_NOTE\}/, tela);
   }
 });
 

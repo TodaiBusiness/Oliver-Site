@@ -85,6 +85,14 @@ Decisão do dono em 23/12/2026: a instalação (a partir de R$ 550) é obrigató
 (`INSTALL_NOTE` em `shared/plan.js`) e aparece no resumo de `/assinar` e `/comprar`, nas duas telas de confirmação e nos termos.
 `tests/site-promessas.test.js` impede que uma tela de compra saia sem ele.
 
+No teste grátis (decisão de 24/12/2026) o cliente instala sozinho e não paga: a instalação só é cobrada de quem continua (`TRIAL_INSTALL_NOTE`).
+
+## Cancelamento e devolução
+
+Decisão do dono em 24/12/2026, no mensal e no anual: cancelou, as próximas cobranças param e a loja usa até o fim do que pagou, sem devolução. Só há
+devolução quando o cancelamento é no mesmo dia do pagamento, até 23h59 de Brasília. O texto curto é `CANCEL_NOTE` (`shared/plan.js`); o completo
+está na seção 7 dos termos, que mantém o direito de desistir em 7 dias de quem é consumidor pela lei.
+
 ## Buscadores e cache
 
 `sitemap.xml` e `robots.txt` saem do build (`vite.config.js`), com o endereço de `VITE_SITE_URL` e as rotas públicas de `shared/seo.js`.

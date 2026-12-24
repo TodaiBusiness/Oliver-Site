@@ -52,12 +52,13 @@ test('com a cotação, preços e condições são os do servidor', async () => {
   assert.match(tela, /você paga 10 meses e usa 12: economia de R\$ 320 por ano/);
   assert.match(tela, /Pagamento no cartão ou no Pix/);
   assert.match(tela, /Pedidos pelo site.*\+ R\$ 49 por mês/);
-  assert.match(tela, /O teste grátis não inclui a instalação/);
+  assert.match(tela, /No teste grátis a instalação não é cobrada/);
   assert.doesNotMatch(tela, /Pedidos com IA|sob consulta/);
   const faq = JSON.stringify(await duvidas(offer)).replace(/\u00a0/g, ' ');
   assert.match(faq, /usa 14 dias sem pagar/);
   assert.match(faq, /R\$ 320 de economia/);
   assert.match(faq, /Posso pagar com Pix/);
+  assert.match(faq, /cancelar no mesmo dia do pagamento, até as 23h59/);
 });
 
 test('Pix só no anual é dito assim', async () => {
@@ -70,6 +71,8 @@ test('os textos legais cobrem teste, anual, Pix e troca do cartão, sem número 
   const termos = ler('pages/Terms.jsx');
   for (const tema of [/Teste grátis:/, /Plano anual, quando oferecido/, /<strong>Pix:/, /Troca do cartão:/]) assert.match(termos, tema);
   assert.doesNotMatch(termos, /14 dias|10 meses/);
+  assert.match(termos, /mesmo dia do pagamento, até as 23h59/);
+  assert.match(termos, /desistir em até 7 dias/);
   for (const chave of ['todai-pix', 'todai-troca-cartao']) {
     assert.match(ler('pages/Privacy.jsx'), new RegExp(`'${chave}'`));
     assert.match(ler('components/CookieConsent.jsx'), new RegExp(`'${chave}'`));

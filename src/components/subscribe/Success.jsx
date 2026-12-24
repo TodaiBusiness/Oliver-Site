@@ -1,7 +1,7 @@
 import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { INSTALL_NOTE, formatBRL } from '../../../shared/plan.js';
+import { INSTALL_NOTE, TRIAL_INSTALL_NOTE, formatBRL } from '../../../shared/plan.js';
 import { formatDueDate } from '../../../shared/billing.js';
 
 /** Título, texto e linhas da confirmação, conforme o que aconteceu. */
@@ -104,7 +104,7 @@ const Success = forwardRef(function Success({ result }, headingRef) {
 
         {note ? <p className="sub-done__note">{note}</p> : null}
 
-        <p className="sub-done__note">{INSTALL_NOTE}</p>
+        <p className="sub-done__note">{result.status === 'trial' ? TRIAL_INSTALL_NOTE : INSTALL_NOTE}</p>
 
         <div className="sub-done__actions">
           <Link className="btn btn--primary" to="/baixar">Baixar o instalador</Link>

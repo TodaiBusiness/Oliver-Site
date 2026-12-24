@@ -113,7 +113,7 @@ export function PricingView({ offer }) {
               </a>
             </div>
             <p className="buy__legal">
-              {offer?.trialDays > 0 ? 'O teste grátis não inclui a instalação, que é cobrada à parte antes do uso. ' : ''}
+              {offer?.trialDays > 0 ? 'No teste grátis a instalação não é cobrada; ela só é paga por quem continua. ' : ''}
               Prefere pagar pelo Mercado Pago? <Link to="/comprar">Compre pelo site</Link>.
             </p>
           </div>

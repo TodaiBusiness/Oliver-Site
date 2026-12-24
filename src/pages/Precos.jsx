@@ -5,7 +5,7 @@ import Pricing from '../sections/Pricing.jsx';
 import FinalCta from '../sections/FinalCta.jsx';
 import Faq from '../components/Faq.jsx';
 import { SERVICES } from '../data/services.js';
-import { PLAN } from '../../shared/plan.js';
+import { CANCEL_NOTE, PLAN } from '../../shared/plan.js';
 import useOffer from '../hooks/useOffer.js';
 import { reais } from '../utils/money.js';
 
@@ -29,7 +29,7 @@ export function systemFaq(offer) {
     },
     offer?.trialDays > 0 && {
       q: 'Como funciona o teste grátis?',
-      a: `Você cadastra o cartão e usa ${offer.trialDays} dias sem pagar a assinatura. A primeira cobrança é no dia que você escolher, depois do teste, e a data aparece antes de confirmar. Se cancelar durante o teste, a assinatura não é cobrada. A instalação não entra no teste: ela é cobrada à parte, antes do uso. Vale uma vez por CPF ou CNPJ.`,
+      a: `Você cadastra o cartão e usa ${offer.trialDays} dias sem pagar a assinatura. A primeira cobrança é no dia que você escolher, depois do teste, e a data aparece antes de confirmar. Se cancelar durante o teste, a assinatura não é cobrada. No teste a instalação não é cobrada: você mesmo instala. Ela só é cobrada, à parte, se você continuar. Vale uma vez por CPF ou CNPJ.`,
     },
     offer?.yearly && {
       q: 'Vale a pena o plano anual?',
@@ -39,6 +39,7 @@ export function systemFaq(offer) {
       q: 'Posso pagar com Pix?',
       a: `Sim${offer.pixYearlyOnly ? ', no plano anual' : ''}. A tela mostra o QR Code e o código copia e cola, e a loja é liberada quando o pagamento cai.${offer.trialDays > 0 ? ' O teste grátis é só para quem cadastra cartão.' : ''}`,
     },
+    { q: 'Posso cancelar quando quiser?', a: `${CANCEL_NOTE}${offer?.yearly ? ' Vale para o plano mensal e para o anual.' : ''}` },
     {
       q: 'Meu cartão venceu. Como eu troco?',
       a: 'Peça o link de troca pelo WhatsApp. Você digita o cartão novo na página do link e as próximas cobranças passam para ele. Se houver uma cobrança em aberto, ela é paga na troca, uma única vez, e o valor aparece antes de confirmar.',

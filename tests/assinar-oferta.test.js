@@ -9,7 +9,7 @@ import {
 } from '../src/components/subscribe/offer.js';
 import { countdown, deadlineLabel, loadPurchase, pollDelay, savePurchase, toPurchase } from '../src/components/subscribe/pixPurchase.js';
 import { sellableAddons, toggleAddon } from '../shared/subscription.js';
-import { INSTALL_NOTE } from '../shared/plan.js';
+import { CANCEL_NOTE, INSTALL_NOTE, TRIAL_INSTALL_NOTE } from '../shared/plan.js';
 
 const plano = (texto) => texto.replace(/\u00a0/g, ' ');
 const OPTIONS = { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, trialDays: 14 };
@@ -78,10 +78,13 @@ test('resumo: hoje, depois e em que data, com adicionais e a instalação à par
   const teste = texto(vite.html(Summary, { ...props, quote: { ...TESTE, amount: 229, firstChargeAmount: 229, monthlyAmount: 229 } }));
   assert.match(teste, /14 dias grátis para testar/);
   assert.match(teste, /Pedidos pelo site R\$ 49,00 Cobrado hoje R\$ 0,00 Primeira cobrança \( ?20\/01\/2027 ?\) R\$ 229,00/);
-  assert.match(teste, /O teste grátis vale para a assinatura, não para a instalação/);
-  assert.ok(teste.includes(plano(INSTALL_NOTE)));
+  assert.match(teste, /Instalação \(só se continuar\) a partir de R\$ 550,00/);
+  assert.ok(teste.includes(plano(TRIAL_INSTALL_NOTE)));
+  assert.ok(!teste.includes(plano(INSTALL_NOTE)));
+  assert.ok(teste.includes(plano(CANCEL_NOTE)));
   const anual = texto(vite.html(Summary, { ...props, addons: [], total: 180, quote: ANUAL }));
   assert.match(anual, /R\$ 1\.800,00 por ano Economia de R\$ 360,00 por ano/);
+  assert.ok(anual.includes(plano(INSTALL_NOTE)));
 });
 
 test('resumo: preço do servidor diferente da tabela local não vira conta que não fecha', async () => {
