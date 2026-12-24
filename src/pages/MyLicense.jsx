@@ -332,7 +332,7 @@ export function Summary({ data, onLeave }) {
           {...whatsappLinkProps}
         >
           <Icon name="whatsapp" size={17} />
-          Novo código, mais computadores ou cancelamento
+          Código, computadores ou cancelamento
         </a>
       </div>
       <p className="store-note">

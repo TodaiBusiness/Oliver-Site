@@ -83,7 +83,7 @@ function Copy({ payload }) {
   return (
     <div className="sub-pix__copy">
       <label className="field__label" htmlFor="sub-pix-codigo">Pix copia e cola</label>
-      <textarea id="sub-pix-codigo" ref={field} className="field__control sub-pix__code" readOnly rows={4} value={payload} onFocus={(event) => event.target.select()} />
+      <textarea id="sub-pix-codigo" ref={field} className="field__control sub-pix__code" readOnly rows={5} value={payload} onFocus={(event) => event.target.select()} />
       <button type="button" className="btn btn--primary btn--block" onClick={copy}>
         <Icon name={copied ? 'check' : 'layers'} size={17} />
         {copied ? 'Código copiado' : 'Copiar o código'}
