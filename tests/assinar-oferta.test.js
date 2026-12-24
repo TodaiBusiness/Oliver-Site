@@ -5,11 +5,10 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { abrirVite } from './ajuda-render.js';
 import {
-  chargesOf, chargeText, cyclePrices, hasPlanOptions, leadFor, monthlyOf, submitLabel, withoutTrial,
+  chargesOf, chargeText, cyclePrices, hasPlanOptions, leadFor, monthlyOf, submitLabel,
 } from '../src/components/subscribe/offer.js';
 import { countdown, deadlineLabel, loadPurchase, pollDelay, savePurchase, toPurchase } from '../src/components/subscribe/pixPurchase.js';
 import { sellableAddons, toggleAddon } from '../shared/subscription.js';
-import { nextDueDate } from '../shared/billing.js';
 import { INSTALL_NOTE } from '../shared/plan.js';
 
 const plano = (texto) => texto.replace(/\u00a0/g, ' ');
@@ -55,15 +54,6 @@ test('prévia do anual usa os meses pagos do servidor; escolhido, vale a cotaç�
   assert.equal(cyclePrices({ quote: { ...ANUAL, amount: 1799.5 }, ready: true, offer, monthly: 180 }).yearly, 1799.5);
   assert.equal(monthlyOf({ quote: TESTE, ready: false, offer, devices: 2, addons: ['pedidos_site'] }), 229);
   assert.equal(monthlyOf({ quote: { ...TESTE, monthlyAmount: 300 }, ready: true, offer, devices: 2, addons: [] }), 300);
-});
-
-test('quem já usou o teste vê a cobrança de hoje', () => {
-  const pago = withoutTrial(TESTE);
-  assert.equal(chargesOf(pago, 20).today, 180);
-  assert.equal(pago.nextDueDate, nextDueDate(20));
-  assert.equal(withoutTrial(PIX), PIX);
-  assert.equal(nextDueDate(20, '2026-12-19', 12), '2027-12-20');
-  assert.equal(nextDueDate(20, '2026-12-21', 12), '2028-01-20');
 });
 
 test('agendamento com IA leva junto o Pedidos pelo site', () => {
@@ -140,11 +130,11 @@ test('Pix: a tela mostra código, valor, prazo e a espera; vencido oferece novo 
   assert.match(texto(html), /R\$ 180,00 Vale até \d\d:\d\d.*Faltam (10:00|9:59).*00020126-copia-e-cola Copiar o código.*Aguardando o seu pagamento/);
   assert.doesNotMatch(vite.html(PixPayment, { purchase: { ...purchase, qrCodeImage: null }, onState() {}, onRestart() {} }), /<img/);
   assert.match(texto(vite.html(PixPayment, { purchase: { ...purchase, deadline: Date.now() - 1000 }, onState() {}, onRestart() {} })), /Não pague este código agora/);
-  assert.match(texto(vite.html(PixExpired, { onRestart() {} })), /Nada foi cobrado.*Fazer um novo pedido/);
-  assert.doesNotMatch(texto(vite.html(PixExpired, { onRestart() {}, unsure: true })), /Nada foi cobrado/);
+  assert.match(texto(vite.html(PixExpired, { onRestart() {} })), /nenhuma assinatura foi criada.*Fazer um novo pedido/);
+  assert.doesNotMatch(texto(vite.html(PixExpired, { onRestart() {}, unsure: true })), /nenhuma assinatura/);
 });
 
-test('Pix guardado na aba: volta ao recarregar, sem dado pessoal, e some depois de um dia', (t) => {
+test('Pix guardado na aba: volta ao recarregar, sem dado pessoal, e some depois de dois dias', (t) => {
   const guardado = new Map();
   globalThis.sessionStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: (k) => guardado.delete(k) };
   t.after(() => { delete globalThis.sessionStorage; });
@@ -157,7 +147,7 @@ test('Pix guardado na aba: volta ao recarregar, sem dado pessoal, e some depois 
   savePurchase(compra);
   assert.deepEqual(loadPurchase(agora), compra);
   assert.deepEqual(Object.keys(compra).sort(), ['amount', 'billingDay', 'createdAt', 'deadline', 'payload', 'pixAmount', 'purchaseId', 'qrCodeImage', 'state', 'status']);
-  assert.equal(loadPurchase(agora + 25 * 3600_000), null);
+  assert.equal(loadPurchase(agora + 49 * 3600_000), null);
   assert.equal(guardado.size, 0);
   guardado.set('todai-pix', '{"purchaseId":1}');
   assert.equal(loadPurchase(agora), null);

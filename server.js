@@ -27,7 +27,7 @@ import { getDb } from './server/db/index.js';
 import { createApp } from './server/app.js';
 import { normalizeApiPath } from './server/http/path.js';
 import { parseAllowedOrigins } from './server/http/origins.js';
-import { SECURITY_HEADERS } from './server/http/securityHeaders.js';
+import { pageHeaders, SECURITY_HEADERS } from './server/http/securityHeaders.js';
 import { applySeo } from './shared/seo.js';
 import { cacheDoArquivo, caminhoEstatico, etagDe, lerCorpo, naoMudou, statusDaSpa } from './server/http/static.js';
 import { isEventStreamRequest, serveEventStream } from './server/http/sse.js';
@@ -287,10 +287,9 @@ const server = createServer(async (request, response) => {
     const html = applySeo(await readFile(join(DIST, 'index.html'), 'utf8'), url.pathname);
     const corpo = Buffer.from(html, 'utf8');
     response.writeHead(status, {
-      ...SEGURANCA,
+      ...pageHeaders(url.pathname),
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': corpo.length,
-      'Cache-Control': 'no-cache',
     });
     response.end(corpo);
   } catch (error) {

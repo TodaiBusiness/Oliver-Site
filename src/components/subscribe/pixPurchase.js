@@ -7,7 +7,8 @@
    ========================================================================= */
 
 const KEY = 'todai-pix';
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** O Pix pode valer um dia inteiro; o dobro disso cobre também a confirmação. */
+const KEEP_MS = 48 * 60 * 60 * 1000;
 
 /** Depois do prazo, por quanto tempo ainda se espera um pagamento feito no último minuto. */
 export const GRACE_MS = 60 * 1000;
@@ -36,7 +37,7 @@ const valid = (data, now) =>
   data && typeof data === 'object' &&
   typeof data.purchaseId === 'string' && typeof data.payload === 'string' &&
   Number.isFinite(data.pixAmount) && Number.isFinite(data.deadline) && Number.isFinite(data.createdAt) &&
-  now - data.createdAt < DAY_MS &&
+  now - data.createdAt < KEEP_MS &&
   ['awaiting_pix', 'paid', 'expired'].includes(data.state);
 
 export function loadPurchase(now = Date.now()) {

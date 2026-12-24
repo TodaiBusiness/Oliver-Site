@@ -7,7 +7,7 @@
    ========================================================================= */
 
 import { formatBRL, monthlyPrice } from '../../../shared/plan.js';
-import { formatDueDate, nextDueDate } from '../../../shared/billing.js';
+import { formatDueDate } from '../../../shared/billing.js';
 
 /** A cotação traz os campos novos? API antiga não manda `options`, e a tela fica como sempre foi. */
 export const hasOffer = (quote) => Boolean(quote?.options);
@@ -20,21 +20,6 @@ export const plural = (count, one, many) => `${count} ${count === 1 ? one : many
 
 /** Dias de teste da escolha atual, ou 0. */
 export const trialOf = (quote) => (quote?.trialDays > 0 && quote.trialEndsOn ? quote.trialDays : 0);
-
-/**
- * A cotação para quem já usou o teste grátis e vai pagar hoje. O servidor só
- * descobre isso na compra, então aqui a data seguinte usa a regra comum
- * (shared/billing.js), a mesma da API.
- */
-export function withoutTrial(quote) {
-  if (!trialOf(quote)) return quote;
-  return {
-    ...quote,
-    trialDays: 0,
-    trialEndsOn: null,
-    nextDueDate: nextDueDate(quote.billingDay, new Date(), quote.cycle === 'yearly' ? 12 : 1),
-  };
-}
 
 /** Mensalidade cheia: a da cotação quando ela já é a da escolha; antes disso, a soma do que está na tela. */
 export function monthlyOf({ quote, ready, offer, devices, addons }) {

@@ -21,6 +21,7 @@
    humano. Quem usa muitos IPs ainda consegue inflar.
    ========================================================================= */
 
+import { isSecretPath } from '../../shared/seo.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { clientAddress } from '../http/clientAddress.js';
 
@@ -247,6 +248,8 @@ export function analyticsService(
    */
   async function collect({ headers, remoteAddress, body }) {
     if (headers.dnt === '1' || headers['sec-gpc'] === '1') return { recorded: false, reason: 'dnt' };
+    /* O caminho leva um código secreto (troca do cartão): não se mede, nem se o navegador mandar. */
+    if (isSecretPath(pathFrom(body?.path))) return { recorded: false, reason: 'private' };
     const ua = String(headers['user-agent'] ?? '');
     if (isBot(ua)) return { recorded: false, reason: 'bot' };
 

@@ -188,13 +188,13 @@ export const PixExpired = forwardRef(function PixExpired({ onRestart, unsure = f
       <p className="sub-done__lead">
         {unsure
           ? 'O prazo terminou e não conseguimos conferir se o pagamento chegou. Se você não pagou, é só fazer um novo pedido.'
-          : 'O pagamento não chegou no prazo. Nada foi cobrado e nenhuma assinatura foi criada. É só fazer um novo pedido.'}
+          : 'O pagamento não chegou no prazo e nenhuma assinatura foi criada. É só fazer um novo pedido.'}
       </p>
       <div className="sub-done__actions">
         <button type="button" className="btn btn--primary" onClick={onRestart}>Fazer um novo pedido</button>
       </div>
       <p className="sub-done__note">
-        Já pagou este código? Não faça outro pedido:{' '}
+        Pagou no último minuto? Aguarde alguns minutos: o código de ativação chega no e-mail. Se não chegar, não faça outro pedido,{' '}
         <a className="inline-link" href={createWhatsAppLink(WHATSAPP_MESSAGES.pixExpired)} {...whatsappLinkProps}>
           fale com a gente
         </a>

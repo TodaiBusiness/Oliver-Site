@@ -3,7 +3,7 @@ import { fetchSubscriptionQuote } from '../../api/subscribe.js';
 import { monthlyPrice } from '../../../shared/plan.js';
 import { BILLING_DAYS, nextDueDate } from '../../../shared/billing.js';
 import { quoteMatches, sellableAddons } from '../../../shared/subscription.js';
-import { hasOffer } from './offer.js';
+import { hasOffer, trialOf } from './offer.js';
 
 const DEBOUNCE_MS = 350;
 
@@ -27,6 +27,7 @@ function localEstimate(devices, billingDay) {
  * descartada. Antes de a pessoa escolher o dia, consulta com o primeiro dia só
  * para saber o que está à venda (quem usa não mostra data sem dia escolhido).
  *
+ * `noTrial`: a pessoa já usou o teste grátis e vai pagar hoje.
  * `enabled` desligado (compra já feita) não consulta nada.
  *
  * Devolve:
@@ -38,11 +39,11 @@ function localEstimate(devices, billingDay) {
  * · first: ainda não chegou nenhuma;
  * · retry(): consulta de novo.
  */
-export default function useQuote({ devices, billingDay, cycle = 'monthly', method = 'card', addons = [], enabled = true }) {
+export default function useQuote({ devices, billingDay, cycle = 'monthly', method = 'card', addons = [], noTrial = false, enabled = true }) {
   const day = billingDay ?? BILLING_DAYS[0];
   const [attempt, setAttempt] = useState(0);
   const list = addons.join(',');
-  const key = `${devices}:${day}:${cycle}:${method}:${list}:${attempt}`;
+  const key = `${devices}:${day}:${cycle}:${method}:${list}:${noTrial}:${attempt}`;
   const [done, setDone] = useState(null); // { key, quote }
   const [offer, setOffer] = useState(null); // { options, addons, quote }
   const latest = useRef(null);
@@ -53,7 +54,7 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
     const timer = setTimeout(async () => {
       let quote;
       try {
-        quote = await fetchSubscriptionQuote({ devices, billingDay: day, cycle, method, addons: list });
+        quote = await fetchSubscriptionQuote({ devices, billingDay: day, cycle, method, addons: list, noTrial });
       } catch {
         quote = localEstimate(devices, day);
       }
@@ -62,7 +63,7 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
       if (hasOffer(quote)) setOffer({ options: quote.options, addons: sellableAddons(quote.addons), quote });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [enabled, key, devices, day, cycle, method, list]);
+  }, [enabled, key, devices, day, cycle, method, list, noTrial]);
 
   /* Sair da página descarta a resposta que ainda vier. */
   useEffect(() => () => { latest.current = null; }, []);
@@ -72,6 +73,7 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
   const loading = done?.key !== key;
   /* Sem oferta (API antiga), a estimativa local já é a conta certa da escolha nova. */
   const quote = !loading && (!offer || hasOffer(done.quote)) ? done.quote : (offer?.quote ?? localEstimate(devices, day));
-  const matches = !loading && quoteMatches(quote, { cycle, method, addons }) && (!offer || hasOffer(quote));
+  const matches =
+    !loading && quoteMatches(quote, { cycle, method, addons }) && (!offer || hasOffer(done.quote)) && !(noTrial && trialOf(quote));
   return { quote, loading, ready: matches, failed: !loading && !matches, offer, first: !done, retry };
 }

@@ -185,6 +185,8 @@ test('cotação: manda só o que foge do padrão e devolve a oferta conferida', 
     assert.deepEqual(r.body, { estimated: false, ...COTACAO });
     await cotar(s.app, { devices: '2', billingDay: '30' });
     assert.equal(s.calls[1].url, 'https://licenciamento.exemplo/api/v1/site/subscription/quote?devices=2&billingDay=30');
+    await cotar(s.app, { devices: '2', billingDay: '30', trial: 'false' });
+    assert.match(s.calls[2].url, /billingDay=30&trial=false$/);
     assert.equal((await cotar(s.app, { devices: '2', billingDay: '30', cycle: 'x' })).status, 400);
   } finally {
     await s.close();

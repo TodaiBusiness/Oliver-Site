@@ -8,7 +8,7 @@ import StepDay from '../components/subscribe/StepDay.jsx';
 import PlanOptions from '../components/subscribe/PlanOptions.jsx';
 import StepPix from '../components/subscribe/StepPix.jsx';
 import PixPayment, { PixExpired } from '../components/subscribe/PixPayment.jsx';
-import { hasPlanOptions, leadFor, monthlyOf, plural, submitLabel, trialOf, withoutTrial } from '../components/subscribe/offer.js';
+import { hasPlanOptions, leadFor, monthlyOf, plural, submitLabel, trialOf } from '../components/subscribe/offer.js';
 import { deadlineLabel, loadPurchase, savePurchase, toPurchase } from '../components/subscribe/pixPurchase.js';
 import StepCard, { cardErrors } from '../components/subscribe/StepCard.jsx';
 import Summary from '../components/subscribe/Summary.jsx';
@@ -94,9 +94,8 @@ export default function Assinar() {
 
   const { cycle, method, addons, billingDay } = values;
   const devices = Number(values.devices);
-  const quotation = useQuote({ devices, billingDay, cycle, method, addons, enabled: !purchase && !result });
-  const { loading: quoting, ready, failed, offer } = quotation;
-  const quote = noTrial ? withoutTrial(quotation.quote) : quotation.quote;
+  const quotation = useQuote({ devices, billingDay, cycle, method, addons, noTrial, enabled: !purchase && !result });
+  const { loading: quoting, ready, failed, offer, quote } = quotation;
   /* O servidor não confirmou o valor desta escolha: a tela não mostra número nenhum como certo. */
   const unknown = Boolean(offer) && failed;
   const total = monthlyOf({ quote, ready, offer, devices, addons });
@@ -115,12 +114,12 @@ export default function Assinar() {
 
   /* O servidor deixou de vender algo que estava escolhido: volta para o que existe e avisa. */
   useEffect(() => {
-    if (!failed || !quotation.quote.options) return;
-    const allowed = allowedChoice({ cycle, method, addons }, quotation.quote);
+    if (!failed || !quote.options) return;
+    const allowed = allowedChoice({ cycle, method, addons }, quote);
     if (allowed.cycle === cycle && allowed.method === method && allowed.addons.length === addons.length) return;
     setValues((current) => ({ ...current, ...allowed }));
     setNotice('Uma das opções escolhidas não está mais disponível. Confira o resumo antes de continuar.');
-  }, [failed, quotation.quote, cycle, method, addons]);
+  }, [failed, quote, cycle, method, addons]);
 
   const keepPurchase = useCallback((next) => {
     purchaseRef.current = next;

@@ -513,3 +513,7 @@
 .account__devices .account__hint {
   margin-top: 0;
 }
+
+.account__swap {
+  margin-top: 0.9rem;
+}

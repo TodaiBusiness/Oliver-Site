@@ -361,7 +361,7 @@ export function createApp(
   /* Cotação antes de confirmar: cobrado hoje e próximo vencimento. Nunca
      falha por causa da API central: cai na estimativa local ({estimated:true}). */
   router.get('/api/subscribe/quote', async ({ query, headers, remoteAddress }) => {
-    const input = pick(query, ['devices', 'billingDay', 'cycle', 'method', 'addons']);
+    const input = pick(query, ['devices', 'billingDay', 'cycle', 'method', 'addons', 'trial']);
     const result = await subscribeQuote.quote(input, {
       clientKey: clientAddress(headers, remoteAddress),
     });

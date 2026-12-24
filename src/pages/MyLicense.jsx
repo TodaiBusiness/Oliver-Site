@@ -8,6 +8,7 @@ import { formatBRL } from '../../shared/plan.js';
 import { formatTaxId, isValidTaxId } from '../../shared/taxId.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
+import { tokenFromLink } from '../utils/cardUpdateToken.js';
 import { readAccessHash, shouldDiscardToken } from '../utils/accessToken.js';
 
 /* =========================================================================
@@ -38,6 +39,7 @@ const STATES = {
 
 const BILLING = {
   card: 'Cartão, cobrança mensal automática',
+  pix: 'Pix',
   manual: 'Pagamento combinado diretamente com a TODAI',
   none: 'Sem assinatura',
 };
@@ -243,9 +245,11 @@ function RequestLink({ notice }) {
   );
 }
 
-function Summary({ data, onLeave }) {
+export function Summary({ data, onLeave }) {
   const state = STATES[data.licenseState] ?? STATES.None;
   const devices = Array.isArray(data.devices) ? data.devices : [];
+  /* Campo opcional: a API só o manda para assinatura no cartão, e o botão só aparece com ele. */
+  const cardToken = tokenFromLink(data.cardUpdateUrl);
 
   return (
     <div className="account">
@@ -276,6 +280,11 @@ function Summary({ data, onLeave }) {
             {data.monthlyAmount != null ? `${formatBRL(data.monthlyAmount)} por mês · ` : ''}
             {BILLING[data.billingMethod] ?? BILLING.none}
           </p>
+          {cardToken ? (
+            <Link className="btn btn--soft btn--sm account__swap" to={`/trocar-cartao/${cardToken}`}>
+              Trocar cartão
+            </Link>
+          ) : null}
         </section>
 
         <section className="account__box" aria-label="Computadores">

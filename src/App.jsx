@@ -34,6 +34,7 @@ import NotFound from './pages/NotFound.jsx';
 /* Telas que a maioria dos visitantes não abre: ficam fora do pacote principal. */
 const Pdv = lazy(() => import('./pages/Pdv.jsx'));
 const Ramo = lazy(() => import('./pages/Ramo.jsx'));
+const TrocarCartao = lazy(() => import('./pages/TrocarCartao.jsx'));
 const Assinar = lazy(() => import('./pages/Assinar.jsx'));
 const ClientArea = lazy(() => import('./pages/client/ClientArea.jsx'));
 const AdminArea = lazy(() => import('./pages/admin/AdminArea.jsx'));
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="/termos" element={<Terms />} />
             <Route path="/privacidade" element={<Privacy />} />
             <Route path="/minha-licenca" element={<MyLicense />} />
+            <Route path="/trocar-cartao/:token?" element={<TrocarCartao />} />
             <Route path="/area-do-cliente" element={<ClientAreaInfo />} />
           </Route>
           <Route path="/login" element={<Login />} />

@@ -85,6 +85,7 @@ const PUBLIC = {
 const PRIVATE = [
   ['/obrigado', `Compra recebida | ${PLAN.name}`],
   ['/minha-licenca', `Minha licença | ${PLAN.name}`],
+  ['/trocar-cartao', `Trocar o cartão | ${PLAN.name}`],
   ['/login', `Entrar | ${COMPANY}`],
   ['/cadastro', `Criar conta | ${COMPANY}`],
   ['/esqueci-senha', `Recuperar a senha | ${COMPANY}`],
@@ -122,6 +123,21 @@ export function seoFor(pathname) {
   return NOT_FOUND;
 }
 
+/** Rotas em que o resto do caminho é um código secreto: ele nunca vai para canonical, Open Graph ou medição. */
+const SECRET_PATHS = ['/trocar-cartao'];
+
+/** A rota leva um código secreto no caminho? */
+export const isSecretPath = (pathname) => {
+  const path = normalizeSeoPath(pathname);
+  return SECRET_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+};
+
+/** Caminho que pode ser escrito no HTML: normalizado e sem o código secreto. */
+const shownPath = (pathname) => {
+  const path = normalizeSeoPath(pathname);
+  return isSecretPath(path) ? `/${path.split('/')[1]}` : path;
+};
+
 const escapeHtml = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -132,7 +148,7 @@ const escapeHtml = (text) =>
  */
 export function applySeo(html, pathname) {
   const seo = seoFor(pathname);
-  const path = normalizeSeoPath(pathname);
+  const path = shownPath(pathname);
   const title = escapeHtml(seo.title);
   const description = escapeHtml(seo.description);
   const pathAttr = escapeHtml(path === '/' ? '/' : path);
@@ -156,6 +172,6 @@ export function seoHeadFor(pathname, baseUrl) {
     title: seo.title,
     description: seo.description,
     robots: seo.noindex ? 'noindex' : 'index, follow',
-    url: `${baseUrl}${normalizeSeoPath(pathname)}`,
+    url: `${baseUrl}${shownPath(pathname)}`,
   };
 }

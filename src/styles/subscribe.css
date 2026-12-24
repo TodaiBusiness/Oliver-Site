@@ -232,3 +232,8 @@ textarea.field__control.sub-pix__code { min-height: 0; resize: none; font-family
 .sub-progress__text { margin: 0.15rem 0 0; min-height: 2.8em; color: var(--muted); font-size: var(--fs-xs); }
 @keyframes sub-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .is-active > .sub-progress__mark { animation: none !important; } }
+
+/* ---- troca do cartão ---- */
+.sub-swap__note { margin-top: 0; }
+.sub-swap__expiry { margin-top: 1rem; text-align: right; }
+.sub-swap__actions { justify-content: flex-end; }
