@@ -7,6 +7,7 @@
    ========================================================================= */
 
 import { PLAN } from './plan.js';
+import { RAMOS_NAV } from './ramos.js';
 
 const COMPANY = 'TODAI';
 const PRICE = `instalação a partir de R$ ${PLAN.installPrice} e mensalidade a partir de R$ ${PLAN.basePrice}`;
@@ -25,6 +26,7 @@ const PUBLIC = {
     title: `Conheça o PDV do ${PLAN.name} tela a tela | ${COMPANY}`,
     description: `Teste o caixa, o pagamento, o fechamento, o estoque e a busca Ctrl+K do ${PLAN.name} direto no navegador. Veja o que cada tela faz.`,
   },
+  ...Object.fromEntries(RAMOS_NAV.map((ramo) => [ramo.to, ramo.seo])),
   '/assinar': {
     title: `Assinar o ${PLAN.name} | ${COMPANY}`,
     description: `Assine o ${PLAN.name} com cartão: ${PRICE}. Escolha o dia da cobrança: 15, 20 ou 30.`,

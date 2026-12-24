@@ -532,6 +532,10 @@
   list-style: none;
 }
 
+.custom__grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .custom__card {
   display: flex;
   flex-direction: column;
@@ -672,6 +676,10 @@
   .custom__steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .custom__grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 860px) {
@@ -680,7 +688,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .custom__grid {
+  .custom__grid:not(.custom__grid--4) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -721,6 +729,7 @@
   }
 
   .addons__list,
+  .custom__grid--4,
   .custom__steps {
     grid-template-columns: minmax(0, 1fr);
   }

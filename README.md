@@ -30,6 +30,8 @@ responde é o próprio `server.js`, na mesma origem, e o front não muda.
 | Rota | O que é |
 |---|---|
 | `/` | Site público: o produto, o preço e os serviços sob medida |
+| `/sistema` · `/sistema/pdv` | O sistema por dentro e a demonstração do PDV |
+| `/sistema/<ramo>` | O sistema para cada ramo de loja (`shared/ramos.js` e `src/data/ramos.js`) |
 | `/comprar` · `/obrigado` | Compra pelo Mercado Pago e retorno depois de pagar |
 | `/baixar` | Download do instalador |
 | `/minha-licenca` | Área do comprador (link de acesso por e-mail) |
@@ -154,6 +156,7 @@ espaçamentos, raios e transições saem todos de `tokens.css`.
 | `src/data/company.js` | Nome, e-mail, WhatsApp, mensagens, menu |
 | `src/data/product.js` e `shared/plan.js` | O produto à venda, o que ele faz e o preço |
 | `shared/seo.js` | Título e descrição de cada rota (o navegador troca ao navegar; o `server.js` já entrega o HTML com os da rota pedida, para buscadores) |
+| `shared/ramos.js` e `src/data/ramos.js` | As páginas por ramo de loja |
 | `/admin/projetos` | Portfólio exibido na home (destaque = `featured`); sem nenhum projeto público, a home usa `src/data/projects.js` |
 | `src/data/capabilities.js` | "O que desenvolvemos" |
 | `src/data/process.js` | "Como trabalhamos" |

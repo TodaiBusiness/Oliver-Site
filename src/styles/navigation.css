@@ -259,9 +259,9 @@
 
 .mobile-menu__sub {
   display: grid;
-  /* Uma linha por link (Comparar + 3 serviços): com uma só, as outras viravam
+  /* Uma linha por link (`--linhas` vem do Header): com uma só, as outras viravam
      linhas automáticas e deixavam um vão com o submenu fechado. */
-  grid-template-rows: repeat(4, 0fr);
+  grid-template-rows: repeat(var(--linhas, 4), 0fr);
   visibility: hidden;
   overflow: hidden;
   transition: grid-template-rows var(--t-mid), visibility var(--t-mid);
@@ -273,7 +273,7 @@
 }
 
 .mobile-menu__sub.is-open {
-  grid-template-rows: repeat(4, auto);
+  grid-template-rows: repeat(var(--linhas, 4), auto);
   visibility: visible;
 }
 

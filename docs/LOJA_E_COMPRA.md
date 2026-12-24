@@ -9,6 +9,7 @@ onde vem cada informação e o que ainda falta.
 | Rota | Arquivo | O que faz |
 | --- | --- | --- |
 | `/` | `src/pages/Home.jsx` | Início do produto (`Hero`), o sistema (`Product`), preço (`Pricing`) e, abaixo, os serviços sob medida |
+| `/sistema/<ramo>` | `src/pages/Ramo.jsx` | O sistema para um ramo de loja: ver "Páginas por ramo" |
 | `/assinar` | `src/pages/Assinar.jsx` | **Compra principal** (Asaas, decisão de 23/12/2026): todo botão de compra leva para cá. Ver `ASSINATURA_ASAAS.md` |
 | `/comprar` | `src/pages/Buy.jsx` | Compra secundária, pelo Mercado Pago (link só no cartão de preço); manda os dados ao servidor e leva o cliente ao Mercado Pago |
 | `/obrigado` | `src/pages/ThankYou.jsx` | Para onde o Mercado Pago devolve o cliente; só explica o que vem a seguir |
@@ -19,6 +20,19 @@ onde vem cada informação e o que ainda falta.
 
 As páginas internas usam `src/components/SiteShell.jsx` (cabeçalho e rodapé simples);
 a home mantém o cabeçalho próprio com as âncoras de seção.
+
+## Páginas por ramo
+
+Feitas para quem procura no Google "sistema para restaurante", "sistema para açaí" e parecidos. É uma página só, com os dados de
+cada ramo:
+
+- `shared/ramos.js`: endereço, nome no menu, título e descrição do Google. Daqui saem as rotas, o sitemap, o submenu "Sistema", o
+  rodapé e os cartões "Veja no seu ramo" (início e `/sistema`).
+- `src/data/ramos.js`: dores, o que muda, funções, telas e dúvidas. Só o que o sistema faz hoje.
+
+Ramo novo: uma entrada em cada arquivo, com o mesmo `slug`. `tests/ramos.test.js` confere título, sitemap, menu, imagens e as frases
+de NFC-e e 99Food. As telas da agenda (`public/celular/agenda*.webp`) são a página `/l/petshop-demo/agendar` rodando com a API falsa
+de `scripts/mock-portal-api.mjs`.
 
 ## Fluxo da compra
 

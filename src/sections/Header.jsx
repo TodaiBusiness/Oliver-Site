@@ -5,7 +5,7 @@ import Logo from '../components/Logo.jsx';
 import AccountButton from '../components/AccountButton.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
-import { MAIN_NAV, SERVICES_NAV } from '../data/nav.js';
+import { MAIN_NAV } from '../data/nav.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { useScrolled } from '../hooks/useScrolled.js';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock.js';
@@ -16,15 +16,15 @@ const NAV_QUERY = '(min-width: 1061px)';
 
 const navClass = ({ isActive }) => `header__link${isActive ? ' is-active' : ''}`;
 
-/** Serviços: botão que abre um painel (padrão "disclosure"), com teclado completo. */
-function ServicesMenu({ item }) {
+/** Item com submenu: botão que abre um painel (padrão "disclosure"), com teclado completo. */
+function SubMenu({ item }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
   const closeTimer = useRef(0);
   const panelId = useId();
-  const active = pathname.startsWith('/servicos');
+  const active = pathname.startsWith(item.to);
 
   const close = (returnFocus = false) => {
     setOpen(false);
@@ -93,17 +93,17 @@ function ServicesMenu({ item }) {
 
       <div id={panelId} className={`mega${open ? ' is-open' : ''}`} inert={!open}>
         <ul className="mega__list">
-          {SERVICES_NAV.map((service) => (
-            <li key={service.to}>
-              <Link className="mega__link" to={service.to}>
-                <span className="mega__title">{service.label}</span>
-                <span className="mega__hint">{service.hint}</span>
+          {item.items.map((sub) => (
+            <li key={sub.to}>
+              <Link className="mega__link" to={sub.to}>
+                <span className="mega__title">{sub.label}</span>
+                <span className="mega__hint">{sub.hint}</span>
               </Link>
             </li>
           ))}
         </ul>
-        <Link className="mega__all" to="/servicos">
-          Comparar os três serviços
+        <Link className="mega__all" to={item.to}>
+          {item.all}
           <Icon name="arrowRight" size={15} className="btn__icon" />
         </Link>
       </div>
@@ -114,7 +114,8 @@ function ServicesMenu({ item }) {
 export default function Header() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const [servicesOpen, setServicesOpen] = useState(false);
+  /* Submenu aberto no painel mobile (o `to` do item); um por vez. */
+  const [subOpen, setSubOpen] = useState('');
   const scrolled = useScrolled(HEADER_SCROLL_OFFSET);
   const panelRef = useRef(null);
   const panelId = useId();
@@ -124,7 +125,7 @@ export default function Header() {
   /* Trocar de página fecha o painel. */
   useEffect(() => {
     setOpen(false);
-    setServicesOpen(false);
+    setSubOpen('');
   }, [pathname]);
 
   useEffect(() => {
@@ -161,8 +162,8 @@ export default function Header() {
         <nav className="header__nav" aria-label="Navegação principal">
           <ul className="header__nav-list">
             {MAIN_NAV.map((item) =>
-              item.services ? (
-                <ServicesMenu key={item.to} item={item} />
+              item.items ? (
+                <SubMenu key={item.to} item={item} />
               ) : item.hash ? (
                 <li key={item.to}>
                   <Link className="header__link" to={item.to}>
@@ -206,29 +207,33 @@ export default function Header() {
           <ul className="mobile-menu__list">
             {MAIN_NAV.map((item, index) => (
               <li key={item.to} style={{ '--i': index }} className="mobile-menu__item">
-                {item.services ? (
+                {item.items ? (
                   <>
                     <button
                       type="button"
                       className="mobile-menu__link mobile-menu__link--button"
-                      aria-expanded={servicesOpen}
-                      onClick={() => setServicesOpen((value) => !value)}
+                      aria-expanded={subOpen === item.to}
+                      onClick={() => setSubOpen((value) => (value === item.to ? '' : item.to))}
                     >
                       <span>{item.label}</span>
                       <svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true" className="header__caret">
                         <path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </button>
-                    <ul className={`mobile-menu__sub${servicesOpen ? ' is-open' : ''}`} inert={!servicesOpen}>
+                    <ul
+                      className={`mobile-menu__sub${subOpen === item.to ? ' is-open' : ''}`}
+                      style={{ '--linhas': item.items.length + 1 }}
+                      inert={subOpen !== item.to}
+                    >
                       <li>
-                        <NavLink className="mobile-menu__sublink" to="/servicos" end onClick={close}>
-                          Comparar os três
+                        <NavLink className="mobile-menu__sublink" to={item.to} end onClick={close}>
+                          {item.all}
                         </NavLink>
                       </li>
-                      {SERVICES_NAV.map((service) => (
-                        <li key={service.to}>
-                          <NavLink className="mobile-menu__sublink" to={service.to} onClick={close}>
-                            {service.label}
+                      {item.items.map((sub) => (
+                        <li key={sub.to}>
+                          <NavLink className="mobile-menu__sublink" to={sub.to} onClick={close}>
+                            {sub.label}
                           </NavLink>
                         </li>
                       ))}

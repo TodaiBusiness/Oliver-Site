@@ -6,6 +6,7 @@ import MessageNotifier from './components/MessageNotifier.jsx';
 import RouteSeo from './app/RouteSeo.jsx';
 import PageTracker from './app/PageTracker.jsx';
 
+import { RAMOS_NAV } from '../shared/ramos.js';
 import SiteLayout from './components/SiteLayout.jsx';
 import Home from './pages/Home.jsx';
 import Sistema from './pages/Sistema.jsx';
@@ -32,6 +33,7 @@ import NotFound from './pages/NotFound.jsx';
 
 /* Telas que a maioria dos visitantes não abre: ficam fora do pacote principal. */
 const Pdv = lazy(() => import('./pages/Pdv.jsx'));
+const Ramo = lazy(() => import('./pages/Ramo.jsx'));
 const Assinar = lazy(() => import('./pages/Assinar.jsx'));
 const ClientArea = lazy(() => import('./pages/client/ClientArea.jsx'));
 const AdminArea = lazy(() => import('./pages/admin/AdminArea.jsx'));
@@ -67,6 +69,9 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/sistema" element={<Sistema />} />
             <Route path="/sistema/pdv" element={sobDemanda(Pdv)} />
+            {RAMOS_NAV.map((ramo) => (
+              <Route key={ramo.to} path={ramo.to} element={sobDemanda(Ramo)} />
+            ))}
             <Route path="/assinar" element={sobDemanda(Assinar)} />
             <Route path="/precos" element={<Precos />} />
             <Route path="/servicos" element={<Servicos />} />

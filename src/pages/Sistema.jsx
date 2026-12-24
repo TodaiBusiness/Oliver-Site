@@ -2,11 +2,12 @@ import { Link } from 'react-router-dom';
 import { PLAN } from '../../shared/plan.js';
 import PageHero from '../components/PageHero.jsx';
 import Product from '../sections/Product.jsx';
+import PorRamo from '../sections/PorRamo.jsx';
 import Pricing from '../sections/Pricing.jsx';
 import { PRODUCT } from '../data/product.js';
 import { EVENTS, track } from '../utils/analytics.js';
 
-/** O produto TODAI: tour de telas, módulos e como começar, depois o preço. */
+/** O produto TODAI: tour de telas, módulos, como começar e os ramos, depois o preço. */
 export default function Sistema() {
   return (
     <>
@@ -29,6 +30,7 @@ export default function Sistema() {
         </Link>
       </PageHero>
       <Product />
+      <PorRamo />
       <Pricing />
     </>
   );

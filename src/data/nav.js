@@ -1,7 +1,10 @@
 /* =========================================================================
    Navegação do site público: uma fonte só para o menu, o rodapé e as telas
-   que apontam para os serviços. Cada serviço mora em /servicos/<slug>.
+   que apontam para os serviços. Cada serviço mora em /servicos/<slug> e cada
+   ramo de loja em /sistema/<slug> (shared/ramos.js).
    ========================================================================= */
+
+import { RAMOS_NAV } from '../../shared/ramos.js';
 
 export const SERVICES_NAV = [
   {
@@ -24,12 +27,12 @@ export const SERVICES_NAV = [
   },
 ];
 
-/** Links principais do menu. `services: true` abre o submenu de serviços;
+/** Links principais do menu. `items` abre um submenu, com `all` como o link para a página geral;
     `hash: true` é uma âncora da home (fica fora do destaque de página ativa). */
 export const MAIN_NAV = [
-  { label: 'Sistema', to: '/sistema' },
+  { label: 'Sistema', to: '/sistema', items: RAMOS_NAV, all: 'Conhecer o sistema inteiro' },
   { label: 'App Todai Equipe', to: '/#app-equipe', hash: true },
-  { label: 'Sob medida', to: '/servicos', services: true },
+  { label: 'Sob medida', to: '/servicos', items: SERVICES_NAV, all: 'Comparar os três serviços' },
   { label: 'Projetos', to: '/projetos' },
   { label: 'Preços', to: '/precos' },
 ];
@@ -48,6 +51,10 @@ export const FOOTER_GROUPS = [
     ],
   },
   {
+    title: 'Para o seu ramo',
+    links: RAMOS_NAV.map(({ label, to }) => ({ label, to })),
+  },
+  {
     title: 'Sob medida',
     links: [
       { label: 'Comparar os três', to: '/servicos' },
@@ -61,11 +68,6 @@ export const FOOTER_GROUPS = [
       { label: 'Como funciona', to: '/como-funciona' },
       { label: 'Área do cliente', to: '/area-do-cliente' },
       { label: 'Contato', to: '/contato' },
-    ],
-  },
-  {
-    title: 'Legal',
-    links: [
       { label: 'Termos de uso', to: '/termos' },
       { label: 'Privacidade', to: '/privacidade' },
     ],
