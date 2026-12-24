@@ -66,6 +66,7 @@ export function panelProjectsService(ctx, projects) {
       featured: Boolean(row.featured),
       isMockup: Boolean(row.is_mockup),
       isPublic: Boolean(row.is_public),
+      sortOrder: row.sort_order ?? null,
       clientCount,
       createdAt: iso(row.created_at),
       updatedAt: iso(row.updated_at),
@@ -99,6 +100,13 @@ export function panelProjectsService(ctx, projects) {
       const actor = actorOf(input);
       const system = { id: await getSystemUserId() };
       await projects.update(system, id, input, actor);
+      return load(id);
+    },
+
+    async setImage(id, input) {
+      const actor = actorOf(input);
+      const system = { id: await getSystemUserId() };
+      await projects.setImage(system, id, input, actor);
       return load(id);
     },
 

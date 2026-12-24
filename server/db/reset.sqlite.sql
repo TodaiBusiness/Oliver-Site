@@ -51,6 +51,8 @@ DROP TABLE IF EXISTS messages;
 
 DROP TABLE IF EXISTS project_requests;
 
+DROP TABLE IF EXISTS project_images;
+
 DROP TABLE IF EXISTS projects;
 
 DROP TABLE IF EXISTS users;
@@ -86,6 +88,8 @@ DROP TABLE IF EXISTS users;
 SELECT * FROM users;
 
 SELECT * FROM projects;
+
+SELECT * FROM project_images;
 
 SELECT * FROM client_projects;
 

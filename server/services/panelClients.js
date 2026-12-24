@@ -3,9 +3,10 @@
    (endpoints de serviço /api/service/clients, /requests/:id/status, /audit).
 
    Quem chama é a API do Panel, já autenticada por X-Service-Key. Somente leitura
-   em contas e auditoria; a única escrita é o status de uma solicitação, que
-   reaproveita requestsService.updateStatus (mesma regra e mesma auditoria do
-   antigo admin), com o usuário de sistema como userId e o ator em details.
+   em auditoria. Escritas: a decisão sobre o cadastro, o desligamento do 2FA de
+   quem perdeu o celular e o status de uma solicitação (reaproveita
+   requestsService.updateStatus), com o usuário de sistema como userId e o ator
+   em details.
 
    O que NUNCA sai daqui: password_hash, sessões, tokens, segredo/códigos 2FA,
    user agent, details cru da auditoria, e-mail digitado em login falho.
@@ -243,6 +244,41 @@ export function panelClientsService(
       });
     },
 
+    /** Cliente que perdeu o celular e os códigos: o Panel confere a identidade antes de chamar. */
+    async resetTwoFactor(id, input) {
+      const actor = actorOf(input);
+      const client = await ctx.users.findClientForService(id);
+      if (!client) throw notFound('Cliente não encontrado.');
+
+      const result = (reset, sessionsEnded, emailSent) => ({
+        client: { id: String(client.id), twoFactorEnabled: false },
+        reset,
+        sessionsEnded,
+        emailSent,
+      });
+      /* Já sem 2FA: nada muda (sem derrubar sessão, auditar ou avisar de novo). */
+      if (!(await ctx.twoFactor.get(client.id))?.enabled) return result(false, 0, false);
+
+      await ctx.twoFactor.remove(client.id);
+      const sessionsEnded = await ctx.sessions.deleteAllForUser(client.id);
+      await ctx.audit.log({
+        userId: await getSystemUserId(),
+        action: AUDIT_ACTIONS.TWO_FACTOR_DISABLED,
+        resourceType: 'cliente',
+        resourceId: id,
+        details: { ...actor, sessoesEncerradas: sessionsEnded },
+      });
+      const emailSent = await notifyClient(
+        client,
+        'A verificação em duas etapas da sua conta TODAI foi desligada',
+        `Olá, ${client.name}.\n\n` +
+          'A verificação em duas etapas da sua conta foi desligada pela nossa equipe e as sessões abertas foram encerradas. ' +
+          'Entre com seu e-mail e senha e ative a verificação de novo na área de segurança da conta.\n\n' +
+          'Se você não pediu isso, responda este e-mail agora.\n\nEquipe TODAI\n'
+      );
+      return result(true, sessionsEnded, emailSent);
+    },
+
     async getClient(id) {
       const row = await ctx.users.findClientForService(id);
       if (!row) throw notFound('Cliente não encontrado.');
@@ -250,8 +286,9 @@ export function panelClientsService(
         ctx.requests.listForClientService(id),
         ctx.projects.listForUser(id),
       ]);
+      const totp = await ctx.twoFactor.get(row.id);
       return {
-        client: shapeClient(row),
+        client: { ...shapeClient(row), twoFactorEnabled: Boolean(totp?.enabled) },
         requests: requestRows.map((r) => ({
           requestId: String(r.id),
           title: clip(`${r.type} — ${oneLine(r.description)}`, LIMITS.TITLE_MAX),

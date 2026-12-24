@@ -5,7 +5,10 @@
 
 const FIELDS = `id, title, slug, tagline, description, problem, solution,
                 features, technologies, category, image, link, status,
-                featured, is_mockup, is_public, created_at, updated_at`;
+                featured, is_mockup, is_public, sort_order, created_at, updated_at`;
+
+/* Posição manual primeiro (crescente); sem posição, destaque e mais novo. */
+const ORDER = 'CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END, sort_order, featured DESC, created_at DESC';
 
 export function projectsRepository(db) {
   return {
@@ -14,7 +17,7 @@ export function projectsRepository(db) {
         `SELECT ${FIELDS}
            FROM projects
           WHERE is_public = 1
-          ORDER BY featured DESC, created_at DESC`
+          ORDER BY ${ORDER}`
       );
     },
 
@@ -22,7 +25,7 @@ export function projectsRepository(db) {
       return db.query(
         `SELECT ${FIELDS}
            FROM projects
-          ORDER BY featured DESC, created_at DESC, id DESC
+          ORDER BY ${ORDER}, id DESC
           LIMIT ? OFFSET ?`,
         [limit, offset]
       );
@@ -42,8 +45,8 @@ export function projectsRepository(db) {
         `INSERT INTO projects
            (title, slug, tagline, description, problem, solution, features,
             technologies, category, image, link, status, featured, is_mockup,
-            is_public, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            is_public, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           data.title,
           data.slug,
@@ -60,6 +63,7 @@ export function projectsRepository(db) {
           data.featured,
           data.isMockup,
           data.isPublic,
+          data.sortOrder ?? null,
           now,
           now,
         ]
@@ -68,12 +72,14 @@ export function projectsRepository(db) {
     },
 
     async update(id, data) {
+      /* undefined = quem chamou não conhece a posição: a gravada fica. */
+      const sortOrder = data.sortOrder === undefined ? [] : [data.sortOrder];
       const { affectedRows } = await db.execute(
         `UPDATE projects
             SET title = ?, slug = ?, tagline = ?, description = ?, problem = ?,
                 solution = ?, features = ?, technologies = ?, category = ?,
                 image = ?, link = ?, status = ?, featured = ?, is_mockup = ?,
-                is_public = ?, updated_at = ?
+                is_public = ?, updated_at = ?${sortOrder.length ? ', sort_order = ?' : ''}
           WHERE id = ?`,
         [
           data.title,
@@ -92,10 +98,45 @@ export function projectsRepository(db) {
           data.isMockup,
           data.isPublic,
           Date.now(),
+          ...sortOrder,
           id,
         ]
       );
       return affectedRows > 0;
+    },
+
+    /* A imagem cai junto com o projeto (ON DELETE CASCADE). */
+    async saveImage(id, { version, mime, size, content }, url) {
+      await db.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO project_images (project_id, version, mime, size, content, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (project_id) DO UPDATE
+                   SET version = excluded.version, mime = excluded.mime, size = excluded.size,
+                       content = excluded.content, created_at = excluded.created_at`,
+          [id, version, mime, size, content, Date.now()]
+        );
+        await tx.execute('UPDATE projects SET image = ?, updated_at = ? WHERE id = ?', [url, Date.now(), id]);
+      });
+    },
+
+    async imageVersion(id) {
+      const row = await db.queryOne('SELECT version FROM project_images WHERE project_id = ?', [id]);
+      return row?.version ?? null;
+    },
+
+    async findPublicImage(id, version) {
+      return db.queryOne(
+        `SELECT i.mime, i.content
+           FROM project_images i
+           JOIN projects p ON p.id = i.project_id
+          WHERE i.project_id = ? AND i.version = ? AND p.is_public = 1`,
+        [id, version]
+      );
+    },
+
+    async deleteImage(id) {
+      await db.execute('DELETE FROM project_images WHERE project_id = ?', [id]);
     },
 
     async delete(id) {

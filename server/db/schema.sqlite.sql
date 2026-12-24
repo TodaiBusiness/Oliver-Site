@@ -42,11 +42,22 @@ CREATE TABLE IF NOT EXISTS projects (
   featured     INTEGER NOT NULL DEFAULT 0,
   is_mockup    INTEGER NOT NULL DEFAULT 1,
   is_public    INTEGER NOT NULL DEFAULT 1,
+  sort_order   INTEGER,
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS ix_projects_public ON projects (is_public, featured);
+
+-- Imagem do projeto enviada pelo Panel (uma por projeto); `version` entra no endereço.
+CREATE TABLE IF NOT EXISTS project_images (
+  project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  version    TEXT    NOT NULL,
+  mime       TEXT    NOT NULL,
+  size       INTEGER NOT NULL,
+  content    BLOB    NOT NULL,
+  created_at INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS client_projects (
   user_id    INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,

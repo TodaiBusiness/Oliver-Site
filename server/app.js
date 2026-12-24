@@ -124,19 +124,19 @@ const SERVICE_FAIL_MAX_PER_IP = 20;
    instrução). Teto próprio, bem abaixo do global (pensado para upload). */
 export const COLLECT_MAX_BODY_BYTES = 2048;
 
-/* POST de resposta do Panel: o único endpoint de serviço que aceita imagem. */
-const SERVICE_MESSAGE_PATH = /^\/api\/service\/conversations\/[^/]+\/messages$/;
+/* Os endpoints de serviço que aceitam imagem: resposta do Panel e imagem de projeto. */
+const SERVICE_IMAGE_PATH = /^\/api\/service\/(conversations\/[^/]+\/messages|projects\/[^/]+\/image)$/;
 
 /**
  * Teto de corpo por caminho; `null` = vale o teto global do servidor.
  * `serviceAuthorized`: a chave de serviço já foi conferida ANTES de ler o corpo;
- * só então o POST de mensagem ganha o teto maior (imagem em base64).
+ * só então os POSTs com imagem (base64) ganham o teto maior.
  */
 export function bodyLimitFor(path, { serviceAuthorized = false } = {}) {
   if (path === '/api/analytics/collect') return COLLECT_MAX_BODY_BYTES;
   if (path === '/api/subscribe' || path === '/api/card-update') return SECURITY.AUTH_MAX_BODY_BYTES;
   if (typeof path === 'string' && path.startsWith('/api/service/')) {
-    return serviceAuthorized && SERVICE_MESSAGE_PATH.test(path)
+    return serviceAuthorized && SERVICE_IMAGE_PATH.test(path)
       ? LIMITS.SERVICE_IMAGE_MAX_BODY_BYTES
       : LIMITS.SERVICE_MAX_BODY_BYTES;
   }
@@ -265,6 +265,15 @@ export function createApp(
     status: 200,
     body: { projects: await projects.listPublic() },
   }));
+
+  /* Imagem enviada pelo Panel. O endereço leva a versão do conteúdo, por isso o cache longo. */
+  router.get('/api/projects/:id/image/:version', async ({ params }) => {
+    const image = await projects.publicImage(requireId(params.id), params.version);
+    return {
+      status: 200,
+      raw: { ...image, cacheControl: 'public, max-age=31536000, immutable' },
+    };
+  });
 
   /* 503 se o banco não responde ou está atrás do código (server/services/health.js). */
   router.get('/api/health', async () => {
@@ -1430,6 +1439,19 @@ export function createApp(
     svc
   );
 
+  router.post(
+    '/api/service/projects/:id/image',
+    async ({ params, body }) => {
+      if (Buffer.byteLength(JSON.stringify(body ?? {})) > LIMITS.SERVICE_IMAGE_MAX_BODY_BYTES) {
+        throw new AppError(413, 'CORPO_GRANDE_DEMAIS', 'O corpo da requisição passa do tamanho permitido.');
+      }
+      const id = requireServiceId(params.id);
+      const input = pick(body, ['actorId', 'actorName', 'name', 'dataBase64']);
+      return { status: 200, body: { project: await panelProjects.setImage(id, input) } };
+    },
+    svc
+  );
+
   router.delete(
     '/api/service/projects/:id',
     async ({ params, query }) => {
@@ -1492,6 +1514,16 @@ export function createApp(
       const id = requireServiceId(params.id);
       const input = pick(serviceProjectBody(body), ['actorId', 'actorName', 'reason']);
       return { status: 200, body: await panelClients.rejectClient(id, input) };
+    },
+    svc
+  );
+
+  router.post(
+    '/api/service/clients/:id/reset-2fa',
+    async ({ params, body }) => {
+      const id = requireServiceId(params.id);
+      const input = pick(serviceProjectBody(body), ['actorId', 'actorName']);
+      return { status: 200, body: await panelClients.resetTwoFactor(id, input) };
     },
     svc
   );

@@ -14,59 +14,20 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   domínio está sem MX); (2) em Settings → Secrets and variables → Actions → Variables, pôr `VITE_SITE_URL=https://todaibusiness.com` e
   `VITE_COMPANY_EMAIL=vendas@todaibusiness.com`; (3) rodar `publicar-imagem-site` e publicar com o `Publicar.cmd`.
 
-- **P-017** · 2026-11-05 · **Tirar a tag dupla `oliver-site` do fluxo de imagem.** Desde a P-016 o
-  `publicar-imagem-site` publica a mesma imagem como `todai-site` e `oliver-site`, porque o `docker-compose` da VPS
-  (`Panel-Desktop/deploy/hostinger`) ainda baixa `oliver-site`. Quando o Panel-Desktop passar a usar `todai-site` e isso
-  estiver na VPS, apagar a segunda linha de `tags:` e, depois, o pacote `oliver-site` do GHCR.
-
-### Panel e administração
-
-- **P-090** · 2026-11-16 · **Etapa 2 do Panel: 2FA e telas de clientes/projetos/auditoria.** As conversas com clientes já são
-  respondidas pelo Panel (`/api/service/*`, etapa 1). Faltam no Panel o 2FA dos administradores (hoje só existe no /admin do site) e as
-  telas de clientes, projetos do site e auditoria. O `/admin` do site está **desligado por flag** (`SITE_ADMIN_ENABLED=false`, padrão):
-  só ligar de novo como reserva/rollback. Também: usuário de sistema "TODAI Atendimento" é criado pela migração; definir a mesma
-  `SITE_SERVICE_API_KEY` no site e na API do Panel.
-
-- **P-091** · 2026-11-17 · **Projetos do site no Panel: upload de imagem e ordenação manual.** A tela "Site" do Panel
-  gerencia projetos por `/api/service/projects`, mas `image` é só uma URL de texto (sem upload/armazenamento de imagem de projeto) e a
-  ordem é fixa (destaque, depois mais recente). Falta: upload de imagem validado por conteúdo (como o do chat) e ordem manual.
-  Detalhe: link inválido vira `null` sem erro (regra antiga mantida); `image` e `link` vazios vêm como `null` na resposta.
-
-- **P-092** · 2026-11-17 · **Caixa de conversas do Panel: busca, arquivar, feed de mudanças e modelos (`site-svc`).** Implementado em
-  `/api/service/*` (ver `docs/SEGURANCA.md`). Limites conhecidos: (a) a busca de texto é `LIKE '%termo%'` (varre as mensagens; ok para
-  dezenas de milhares, depois pedir índice trigram/full-text) e no SQLite de desenvolvimento `LIKE` só ignora caixa de letras ASCII,
-  enquanto no Postgres (`ILIKE`) também ignora caixa de acentuadas; nenhum dos dois ignora acento (`acao` não acha `ação`); (b) o feed
-  `changes` usa cursor de tempo (ms) com sobreposição de 2 s, então o mesmo id pode repetir (o Panel deve tratar como idempotente), e com
-  200+ mudanças no mesmo milissegundo (só em carga sintética) o excedente é perdido; (c) o limite de 50 modelos é conferido na própria
-  instrução `INSERT`, mas no Postgres duas criações simultâneas no limite podem passar de 50 em 1; (d) variáveis `{nome}`/`{assunto}` dos
-  modelos são só texto para o site (o Panel as substitui). A mensagem nova do cliente desarquiva sozinha (`messages.create`).
-
 ### Segurança da conta
 
-- **P-019** · 2026-11-16 · **Fechar as pontas da segurança de contas (2FA, recuperação de senha, sessões).** O servidor já tem tudo
-  (ver `docs/SEGURANCA.md`); falta, por ordem:
-  **Conferido no código em 21/12/2026:** os itens 1, 2 e 3 estão feitos (rotas e link "Segurança" nos dois menus em
-  `src/App.jsx`, `ClientLayout.jsx` e `AdminLayout.jsx`; o Netlify saiu do repositório em 01/12/2026; os três caminhos estão em
-  `PRIVATE_PREFIXES`). Falta só o que depende do dono: itens 4 e 5 (e o 6, opcional).
-  1. **Ligar as telas** no `src/App.jsx`: `/esqueci-senha` (`ForgotPassword`), `/redefinir-senha` (`ResetPassword`) e
-     `seguranca` dentro de `/cliente` e `/admin` (`SecuritySettings`), mais o link "Segurança" nos dois menus laterais.
-  2. **Netlify:** `netlify/functions/api.js` ignora `result.headers` da API em respostas JSON (só repassa `Set-Cookie`), então lá
-     faltam `Cache-Control: no-store`, `Retry-After` e CORP. No `server.js` (Render/VPS) já saem. Copiar todos os cabeçalhos do resultado.
-  3. **Analytics:** acrescentar `/redefinir-senha`, `/esqueci-senha` e `/login` a `PRIVATE_PREFIXES` em `src/app/PageTracker.jsx`.
-     (O token do link vai no fragmento `#token=`, que nunca sai do navegador; o caminho em si não é segredo, só ruído.)
-  4. **Provedor de e-mail:** criar a conta no Resend, verificar o domínio e definir `RESEND_API_KEY` e `MAIL_FROM` (sem isso, em
-     produção `POST /api/auth/forgot` responde 503). `SESSION_SECRET` (32+ caracteres) também precisa existir em produção
-     para o 2FA do administrador ser ativado; no `render.yaml` ele ainda está documentado como "reservado".
-  5. **Ativar o 2FA do administrador** em Segurança e remover `ADMIN_INITIAL_PASSWORD` do ambiente.
-  6. **Opcional:** QR code na ativação do 2FA (hoje o painel mostra a chave para digitar e um link `otpauth://`; um gerador de QR
-     próprio ou uma biblioteca nova exigiria decisão); tornar o 2FA obrigatório para ADMIN depois que todos o tiverem ativado;
-     testar o SQL novo em um Postgres real (os testes rodam em SQLite).
+- **P-019** · 2026-11-16 · **Ligar o e-mail do site e o 2FA do administrador.** O código está todo pronto (`docs/SEGURANCA.md`; telas, cabeçalhos e
+  estatística conferidos em 21/12/2026). Sem o e-mail, "Esqueci minha senha" responde 503 em produção.
+  **Passo do dono:** (1) no Resend, criar a conta, verificar o domínio e pôr `RESEND_API_KEY` e `MAIL_FROM` no `.env` da VPS; (2) conferir que
+  `SESSION_SECRET` (32 caracteres ou mais) está lá; (3) só se for usar o `/admin` do site, hoje desligado: ativar o 2FA em Segurança e tirar
+  `ADMIN_INITIAL_PASSWORD` do `.env`.
 
 ### Depende do dono
 
-- **P-095** · 2026-12-23 · **CNPJ e endereço da empresa no site.** O site cobra no cartão e não mostra nenhum dos dois; o Decreto
-  7.962/2013 pede os dois em local visível no comércio eletrônico (confirmar com o contador). `src/data/company.js` também usa "Ltda" sem
-  CNPJ. Falta o dono informar CNPJ e endereço; a IA põe no rodapé e na seção 1 dos termos.
+- **P-095** · 2026-12-23 · **(Só em 2027, quando o CNPJ existir) CNPJ e endereço da empresa no site.** Decisão do dono em 24/12/2026: a empresa será
+  aberta no ano que vem; até lá nada é feito aqui, e o nome nos termos saiu sem "Ltda". Risco a saber: o Decreto 7.962/2013 pede, em venda pela
+  internet, nome, CPF ou CNPJ e endereço de quem vende (confirmar com o contador ou advogado antes de abrir a venda). **Passo do dono:** com o CNPJ
+  em mãos, passar razão social, número e endereço a uma IA, que põe no rodapé e na seção 1 dos termos (`src/data/company.js`).
 
 - **P-093** · 2026-11-17 (estava com o número P-092, repetido; renumerada em 23/12/2026) · **Prazos de guarda e revisão jurídica da política de privacidade.** A página `/privacidade` (versão de
   17/11/2026) passou a listar com exatidão cookies, armazenamento do navegador e dados de segurança. Valores reais do código:
@@ -81,10 +42,6 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   Repository name**) e só o dono pode decidir e fazer: o GitHub redireciona o endereço antigo, mas o guia da Hostinger, o
   `git clone` da VPS e os clones locais precisam do nome novo depois.
 
-- **P-020** · aberta em 17/11/2026 · Cliente que perdeu o celular e os códigos de recuperação do 2FA não tem autoatendimento (não há
-  e-mail de reset, de propósito). Hoje a equipe roda `scripts/admin-2fa-reset.mjs <e-mail>`; falta um botão de reset no Panel
-  (com identificação do cliente e auditoria).
-
 ## Testes sugeridos ao usuário
 
 - **P-096** · 2026-12-23 · **Uma assinatura real de ponta a ponta em `/assinar`.** Com `Asaas__Enabled=true` na API, assinar com um cartão
@@ -96,6 +53,21 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   próxima cobrança e que nada foi cobrado no teste grátis. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
 
 ## Resolvidas
+
+- **P-091** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Projetos do site no Panel: imagem e ordem.** → No editor do projeto, "Enviar imagem do
+  computador…" (conferida pelo conteúdo, guardada no banco, servida só se o projeto é público) e "Posição no site". Testes no site, na API e no
+  Panel. O projeto em destaque continua no bloco grande; a posição ordena a lista.
+- **P-020** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Cliente que perdeu o celular e os códigos do 2FA.** → Botão "Desligar verificação em duas
+  etapas" na ficha da conta, no Panel: pede para conferir a identidade, encerra as sessões, avisa o cliente por e-mail e registra quem fez.
+
+- **P-017** · aberta em 2026-11-05 · resolvida em 2026-12-24 · **Tag dupla `oliver-site` no fluxo de imagem.** → A VPS já usa só `todai-site`
+  (compose, `deploy.sh` e `rollback.sh` do Panel-Desktop, desde 09/12/2026). A segunda tag saiu do `publicar-imagem-site`. O pacote antigo
+  `oliver-site` pode ficar no GHCR sem efeito nenhum.
+- **P-090** · aberta em 2026-11-16 · resolvida em 2026-12-24 · **2FA e telas de clientes, projetos e auditoria no Panel.** → Conferido no código: o
+  2FA dos administradores (`docs/2FA_NO_PANEL.md` do Panel-Desktop) e as três telas (`SiteAccountsView`, `SiteProjectsView`, `SiteAuditView`)
+  existem, e o `docker-compose` entrega a mesma `SITE_SERVICE_API_KEY` ao site e à API. O `/admin` do site segue desligado.
+- **P-092** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Limites da caixa de conversas do Panel.** → Não havia nada a fazer: eram limites
+  conhecidos e aceitos no tamanho atual. Passaram para `docs/SEGURANCA.md` ("Limites conhecidos da caixa de conversas").
 
 - **P-099** · aberta e resolvida em 2026-12-24 · **O teste grátis podia abrir sem a pessoa ver.** O site antigo não avisa a API que não conhece
   o teste, e a API nova o abriria assim mesmo: o cliente via erro e o cartão ficava cadastrado. → O teste só existe com `trial=true`, que o

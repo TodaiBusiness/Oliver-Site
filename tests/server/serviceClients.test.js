@@ -393,3 +393,49 @@ test('mensagem enviada pelo Panel aparece na auditoria com o nome do admin, sem 
     close();
   }
 });
+
+test('reset do 2FA: só cliente, encerra sessões, audita o ator, avisa e é idempotente', async () => {
+  const sent = [];
+  const mailer = { configured: true, live: true, send: async (mail) => sent.push(mail) };
+  const { app, ctx, close } = await createTestApp({ serviceKey: KEY, mailer });
+  try {
+    const c = await createClient(app);
+    const reset = (id, body = ACTOR) => svc(app, 'POST', `/api/service/clients/${id}/reset-2fa`, { body });
+    const has2fa = async () => (await svc(app, 'GET', `/api/service/clients/${c.id}`)).body.client.twoFactorEnabled;
+    assert.equal(await has2fa(), false);
+
+    await ctx.twoFactor.savePending(c.id, 'segredo-cifrado');
+    await ctx.twoFactor.enable(c.id, 1);
+    await ctx.twoFactor.replaceRecoveryCodes(c.id, ['hash']);
+    assert.equal(await has2fa(), true);
+
+    assert.equal((await reset(c.id, {})).status, 400);
+    assert.equal((await reset(9999)).status, 404);
+    const admin = await ctx.users.create({
+      name: 'Admin X', company: null, email: 'adm@x.com', phone: null, passwordHash: 'x', role: ROLES.ADMIN,
+    });
+    assert.equal((await reset(admin)).status, 404);
+
+    const r = await reset(c.id);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, {
+      client: { id: String(c.id), twoFactorEnabled: false }, reset: true, sessionsEnded: 1, emailSent: true,
+    });
+    assert.equal(await has2fa(), false);
+    assert.equal(await ctx.twoFactor.countUnusedRecoveryCodes(c.id), 0);
+    assert.equal((await request(app, 'GET', '/api/me/projects', { token: c.token })).status, 401);
+    assert.equal(sent.length, 1);
+
+    const audit = (await ctx.db.query('SELECT details FROM audit_logs WHERE action = ?', ['DOIS_FATORES_DESATIVADO']));
+    assert.equal(audit.length, 1);
+    assert.match(audit[0].details, /Kaique/);
+    assert.doesNotMatch(audit[0].details, /segredo|hash/);
+
+    const again = await reset(c.id);
+    assert.equal(again.status, 200);
+    assert.equal(again.body.reset, false);
+    assert.equal(sent.length, 1);
+  } finally {
+    close();
+  }
+});
