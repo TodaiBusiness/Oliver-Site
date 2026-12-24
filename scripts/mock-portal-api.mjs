@@ -213,7 +213,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       horarios: ['Ter a sáb: 9h às 19h'],
       logo: null,
       aceitaSemCadastro: true, // agenda sem conta; a petshop-demo continua pedindo cadastro
-      whatsapp: '11988880000', // opcional: a API de verdade ainda não manda
+      whatsapp: '11988880000', // opcional: só vem quando a loja publicou o número no PDV
       agenda: AGENDA_BARBEARIA,
     },
     'petshop-demo': {

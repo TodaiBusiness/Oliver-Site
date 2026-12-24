@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arquivoIcs, eventoDoAgendamento, linkGoogleAgenda, linkWhatsAppDaLoja } from '../src/pages/portal/agendaCalendario.js';
 import { apagarRascunho, guardarRascunho, lerRascunho } from '../src/pages/portal/agendaRascunho.js';
-import { motivoSemHorario, quandoCurto, rotulosDaAgenda } from '../src/pages/portal/format.js';
+import { mesmoPet, motivoSemHorario, petsDosAgendamentos, quandoCurto, rotulosDaAgenda } from '../src/pages/portal/format.js';
 import { horaDoLembrete } from '../shared/agendaLembrete.js';
 
 const AG = {
@@ -23,6 +23,23 @@ test('calendário: horário em UTC, duração somada, texto escapado e linhas de
   const g = new URL(linkGoogleAgenda(ev));
   assert.equal(g.searchParams.get('dates'), '20261120T123000Z/20261120T132000Z');
   assert.equal(eventoDoAgendamento({ ...AG, inicio: 'lixo' }, { loja: 'x', url: 'y' }), null);
+});
+
+test('pets de quem volta: sem repetir, do mais novo para o mais antigo e com os dados da última vez', () => {
+  const ag = (criadoEm, pet) => ({ criadoEm, pet });
+  const pets = petsDosAgendamentos([
+    ag('2026-10-01', { nome: 'Rex', especie: 'Cão', raca: '', porte: 'P' }),
+    ag('2026-12-01', { nome: ' réx ', especie: 'Cão', raca: 'Poodle', porte: 'M' }),
+    ag('2026-11-01', { nome: 'Mia', especie: 'Gato', raca: null, porte: null }),
+    ag('2026-11-02', null),
+    ag('2026-11-03', { nome: '  ', especie: 'Cão' }),
+  ]);
+  assert.deepEqual(pets, [
+    { nome: 'réx', especie: 'Cão', raca: 'Poodle', porte: 'M' },
+    { nome: 'Mia', especie: 'Gato', raca: '', porte: '' },
+  ]);
+  assert.deepEqual(petsDosAgendamentos(undefined), []);
+  assert.equal(mesmoPet({ nome: '', especie: 'Cão' }, { nome: '', especie: 'Cão' }), false);
 });
 
 test('WhatsApp da loja: só com número publicado, com o 55 na frente e a mensagem pronta', () => {
