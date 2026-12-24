@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../../server/db/index.js';
 import { createApp } from '../../server/app.js';
 import { subscribeService } from '../../server/services/subscribe.js';
-import { request } from './helpers.js';
+import { capturandoConsole, request } from './helpers.js';
 
 const LICENSING = { baseUrl: 'https://licenciamento.exemplo', serviceKey: 'chave-de-servico-de-teste', timeoutMs: 5000 };
 const NUMERO = '4111111111111111';
@@ -43,22 +43,6 @@ async function setup({ status = 200, body = OK, fail = null, licensing = LICENSI
 
 const post = (app, body, headers) => request(app, 'POST', '/api/subscribe', { body, headers });
 const comCartao = (override) => ({ ...PEDIDO, card: { ...PEDIDO.card, ...override } });
-
-/** Captura tudo que o servidor escreve no console durante `fn`. */
-async function capturandoConsole(fn) {
-  const saved = {};
-  const linhas = [];
-  for (const nivel of ['log', 'info', 'warn', 'error', 'debug']) {
-    saved[nivel] = console[nivel];
-    console[nivel] = (...args) => linhas.push(args.map((a) => (a instanceof Error ? `${a.message}\n${a.stack}` : String(a))).join(' '));
-  }
-  try {
-    await fn();
-  } finally {
-    Object.assign(console, saved);
-  }
-  return linhas.join('\n');
-}
 
 test('encaminha a assinatura com o cartão só em dígitos e devolve apenas o resumo', async () => {
   const { app, calls, close } = await setup();

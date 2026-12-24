@@ -5,6 +5,9 @@
    vencimento para N computadores e o dia escolhido. Se a API falhar, estiver
    desligada ou responder algo estranho, devolve a ESTIMATIVA local
    ({estimated:true}), nunca um erro: a tela precisa sempre mostrar um valor.
+   A estimativa só sabe a escolha de sempre (mensal, cartão, sem adicional) e
+   não leva `cycle`, `addons` nem `options`: a tela percebe que não é a resposta
+   da escolha feita e pede para tentar de novo, em vez de mostrar valor errado.
    Não recebe nem devolve dado de cartão.
    ========================================================================= */
 
@@ -13,6 +16,7 @@ import { badRequest, tooManyRequests } from '../http/errors.js';
 import { createRateLimiter } from '../http/rateLimit.js';
 import { monthlyPrice, PLAN } from '../../shared/plan.js';
 import { BILLING_DAYS, nextDueDate } from '../../shared/billing.js';
+import { choiceParams, CYCLES, isAddonKind, MAX_ADDONS, METHODS, readChoice } from '../../shared/subscription.js';
 
 const RATE_LIMIT_MAX = 60;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -20,11 +24,48 @@ const TIMEOUT_MS = 4000;
 const CACHE_OK_MS = 30 * 1000;
 /* Falha também fica em cache (curto), para a API fora do ar não segurar cada pedido por 4 s. */
 const CACHE_FALLBACK_MS = 10 * 1000;
-const CACHE_MAX_ENTRIES = PLAN.maxDevices * BILLING_DAYS.length;
+const CACHE_MAX_ENTRIES = 500;
 
 const pad = (n) => String(n).padStart(2, '0');
 const isoDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const DATE = /^\d{4}-\d{2}-\d{2}/;
+const money = (value) => (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
+const whole = (value, max) => (Number.isInteger(value) && value >= 0 && value <= max ? value : 0);
+
+/**
+ * O que a API nova diz além do valor: ciclo, forma, teste grátis, adicionais e
+ * o que está à venda. Conferido campo a campo; API antiga devolve objeto vazio.
+ */
+function offerOf(body) {
+  if (!CYCLES.includes(body.cycle) || !METHODS.includes(body.method) || !body.options || typeof body.options !== 'object') return {};
+  const { options } = body;
+  const paidMonths = whole(options.yearlyPaidMonths, 12);
+  const trialEndsOn = DATE.test(String(body.trialEndsOn)) ? String(body.trialEndsOn).slice(0, 10) : null;
+  return {
+    cycle: body.cycle,
+    method: body.method,
+    monthlyAmount: money(body.monthlyAmount) ?? undefined,
+    yearlySavings: money(body.yearlySavings) ?? 0,
+    trialDays: trialEndsOn ? whole(body.trialDays, 365) : 0,
+    trialEndsOn,
+    addons: (Array.isArray(body.addons) ? body.addons : [])
+      .filter((addon) => isAddonKind(addon?.kind) && typeof addon.name === 'string' && addon.name.trim() && money(addon.monthlyPrice) !== null)
+      .slice(0, MAX_ADDONS)
+      .map((addon) => ({
+        kind: addon.kind,
+        name: addon.name.trim().slice(0, 60),
+        monthlyPrice: Number(addon.monthlyPrice),
+        selected: addon.selected === true,
+      })),
+    options: {
+      yearly: options.yearly === true && paidMonths > 0,
+      yearlyPaidMonths: paidMonths,
+      pixMonthly: options.pixMonthly === true,
+      pixYearly: options.pixYearly === true,
+      trialDays: whole(options.trialDays, 365),
+    },
+  };
+}
 
 export function subscribeQuoteService({
   fetchImpl = fetch,
@@ -48,13 +89,14 @@ export function subscribeQuoteService({
     };
   }
 
-  async function fetchQuote(devices, billingDay) {
+  async function fetchQuote(devices, billingDay, choice) {
     const url = new URL(
       'api/v1/site/subscription/quote',
       licensing.baseUrl.endsWith('/') ? licensing.baseUrl : `${licensing.baseUrl}/`
     );
     url.searchParams.set('devices', String(devices));
     url.searchParams.set('billingDay', String(billingDay));
+    for (const [name, value] of Object.entries(choiceParams(choice))) url.searchParams.set(name, String(value));
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -64,6 +106,10 @@ export function subscribeQuoteService({
         headers: { 'X-Service-Key': licensing.serviceKey },
         signal: controller.signal,
       });
+      /* Escolha que saiu de venda no meio do caminho: devolve a de sempre, com o que está à venda agora. */
+      if (response.status === 400 && Object.keys(choiceParams(choice)).length) {
+        return await fetchQuote(devices, billingDay, readChoice().choice);
+      }
       if (!response.ok) return null;
       const body = JSON.parse(await response.text());
       const amount = Number(body?.amount);
@@ -83,6 +129,7 @@ export function subscribeQuoteService({
         firstChargeDate: DATE.test(String(body.firstChargeDate)) ? String(body.firstChargeDate).slice(0, 10) : isoDay(now()),
         nextDueDate: String(body.nextDueDate).slice(0, 10),
         billingDay: Number(body.billingDay),
+        ...offerOf(body),
       };
     } catch {
       return null;
@@ -94,7 +141,7 @@ export function subscribeQuoteService({
   async function quote(input, { clientKey = 'desconhecido' } = {}) {
     const devices = Number(input.devices);
     const billingDay = Number(input.billingDay);
-    const errors = {};
+    const { choice, errors } = readChoice(input);
     if (!Number.isInteger(devices) || devices < 1 || devices > PLAN.maxDevices) {
       errors.devices = `Escolha de 1 a ${PLAN.maxDevices} computadores.`;
     }
@@ -103,11 +150,11 @@ export function subscribeQuoteService({
 
     if (!limiter.hit(clientKey)) throw tooManyRequests('Muitas consultas seguidas. Aguarde um instante.', 30);
 
-    const key = `${devices}:${billingDay}`;
+    const key = `${devices}:${billingDay}:${choice.cycle}:${choice.method}:${choice.addons}`;
     const hit = cache.get(key);
     if (hit && hit.expiresAt > Date.now()) return hit.value;
 
-    let value = configured ? await fetchQuote(devices, billingDay) : null;
+    let value = configured ? await fetchQuote(devices, billingDay, choice) : null;
     let ttl = CACHE_OK_MS;
     if (!value) {
       value = estimate(devices, billingDay);

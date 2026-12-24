@@ -1,9 +1,11 @@
 /* =========================================================================
-   Assinatura do TODAI no cartão, pelo site.
+   Assinatura do TODAI pelo site, no cartão ou no Pix.
    -------------------------------------------------------------------------
-   O visitante informa empresa, dia de vencimento e cartão; este servidor valida
-   de novo e repassa à API de licenciamento (que fala com o Asaas) com a
-   credencial de serviço. O navegador nunca fala com a API.
+   O visitante informa empresa, ciclo, dia de vencimento e a forma de pagar;
+   este servidor valida de novo e repassa à API de licenciamento (que fala com
+   o Asaas) com a credencial de serviço. O navegador nunca fala com a API.
+   No Pix, a resposta traz o código para pagar e a tela pergunta a situação
+   (`pixStatus`) até a API dizer que caiu ou venceu.
 
    DADOS DE CARTÃO: passam por aqui só em memória, a caminho da API. Nunca são
    gravados, registrados em log, auditados nem devolvidos (nem em mensagem de
@@ -11,55 +13,67 @@
    ========================================================================= */
 
 import { isIP } from 'node:net';
-import { config, LIMITS, DEFAULT_TIMEOUT_MS } from '../config.js';
-import { AppError, badRequest, tooManyRequests } from '../http/errors.js';
+import { config, LIMITS } from '../config.js';
+import { AppError, badRequest, notFound, tooManyRequests } from '../http/errors.js';
 import { createValidator } from '../http/validation.js';
 import { createRateLimiter } from '../http/rateLimit.js';
 import { safeFieldErrors } from '../http/fieldErrors.js';
+import { CARD_DECLINED, CARD_FIELDS, licensingClient, readCard, safeCard, scrubCard } from './licensingCard.js';
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
 import { PLAN } from '../../shared/plan.js';
-import {
-  BILLING_DAYS, cardBrand, cardNumberProblem, ccvProblem, expiryProblem, postalCodeProblem,
-} from '../../shared/billing.js';
+import { BILLING_DAYS } from '../../shared/billing.js';
+import { choiceParams, readChoice } from '../../shared/subscription.js';
 
 const FIELDS = [
   'companyName', 'contactName', 'taxId', 'email', 'phone', 'devices', 'billingDay', 'acceptTerms',
-  'card', 'holder', 'number', 'holderName', 'expiryMonth', 'expiryYear', 'ccv', 'postalCode', 'addressNumber',
-  'card.number', 'card.holderName', 'card.expiryMonth', 'card.expiryYear', 'card.ccv',
-  'holder.postalCode', 'holder.addressNumber',
+  'cycle', 'method', 'addons', ...CARD_FIELDS,
 ];
 
 /* Por visitante. A API ainda limita por CPF/CNPJ; 3 bloqueava quem só estava trocando de cartão. */
 const RATE_LIMIT_MAX = 8;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+/* A tela do Pix pergunta a cada poucos segundos; sobra para duas abas abertas. */
+const PIX_LIMIT_MAX = 40;
+const PIX_LIMIT_WINDOW_MS = 60 * 1000;
 
 const UNAVAILABLE =
   'A assinatura online está indisponível agora. Fale com a gente pelo WhatsApp e resolvemos por lá.';
-const DECLINED =
-  'O cartão foi recusado. Confira os dados ou tente com outro cartão.';
 const NEUTRAL_409 =
   'Não foi possível concluir a assinatura com estes dados. Se este CPF ou CNPJ já tiver cadastro, enviamos o link da área Minha licença para o e-mail do cadastro. Se você acabou de assinar, confira o e-mail antes de tentar de novo: a assinatura pode já estar feita.';
 const TOO_MANY =
   'Você já tentou assinar várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.';
 
-const validTimeout = (value) =>
-  Number.isFinite(value) && value > 0 ? value : DEFAULT_TIMEOUT_MS;
+const PIX_STATUS = ['awaiting_pix', 'paid', 'expired'];
+const PURCHASE_ID = /^[A-Za-z0-9_-]{8,100}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}/;
+const QR_MAX_CHARS = 200_000;
 
-const str = (value) => (typeof value === 'string' ? value : '');
-const obj = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+const amountOf = (value) => (value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null);
 
-export function subscribeService({ fetchImpl = fetch, licensing = config.licensing } = {}) {
+export function subscribeService({ fetchImpl = fetch, licensing = config.licensing, now = () => Date.now() } = {}) {
   const limiter = createRateLimiter({ max: RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS });
-  const configured = Boolean(licensing.baseUrl && licensing.serviceKey);
+  const pixLimiter = createRateLimiter({ max: PIX_LIMIT_MAX, windowMs: PIX_LIMIT_WINDOW_MS });
+  const api = licensingClient({ fetchImpl, licensing, tag: 'assinatura', code: 'ASSINATURA_INDISPONIVEL', unavailable: UNAVAILABLE });
 
   async function create(input, { clientKey = 'desconhecido' } = {}) {
     const payload = validate(input);
     enforceRateLimit(clientKey);
 
-    if (!configured) throw new AppError(503, 'ASSINATURA_INDISPONIVEL', UNAVAILABLE);
-
     if (isIP(clientKey)) payload.remoteIp = clientKey;
-    return send(payload);
+    return readResponse(await api.call('POST', 'api/v1/site/subscription', payload), payload);
+  }
+
+  /** Situação de uma compra no Pix. O código da compra é aleatório e não revela nada além disso. */
+  async function pixStatus(purchaseId, { clientKey = 'desconhecido' } = {}) {
+    if (!PURCHASE_ID.test(String(purchaseId))) throw notFound('Compra não encontrada.');
+    if (!pixLimiter.hit(clientKey)) throw tooManyRequests('Muitas consultas seguidas. Aguarde um instante.', 30);
+
+    const response = await api.call('GET', `api/v1/site/subscription/pix/${purchaseId}`);
+    if (response.status === 404) throw notFound('Compra não encontrada.');
+    if (response.status === 429) throw tooManyRequests('Muitas consultas seguidas. Aguarde um instante.', 30);
+    if (!response.ok) throw api.unexpected(response);
+    if (!PIX_STATUS.includes(response.body.status)) throw api.malformed();
+    return { status: response.body.status };
   }
 
   function enforceRateLimit(clientKey) {
@@ -69,8 +83,6 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
   }
 
   function validate(input) {
-    const card = obj(input.card);
-    const holder = obj(input.holder);
     const validator = createValidator();
 
     validator.text('companyName', input.companyName, { min: 2, max: LIMITS.COMPANY_MAX, label: 'o nome da empresa' });
@@ -89,30 +101,10 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
     }
     if (input.acceptTerms !== true) validator.fail('acceptTerms', 'Aceite os termos de uso para continuar.');
 
-    /* Mensagens de cartão são fixas: nunca ecoam o que foi digitado. */
-    const number = onlyDigits(str(card.number));
-    const problem = cardNumberProblem(number);
-    if (problem) validator.fail('card.number', problem);
-
-    validator.text('card.holderName', card.holderName, { min: 2, max: 60, label: 'o nome impresso no cartão' });
-
-    const expiryMonth = str(card.expiryMonth).padStart(2, '0');
-    const expiryYear = str(card.expiryYear);
-    const expiry = expiryProblem(expiryMonth, expiryYear);
-    if (expiry) validator.fail('card.expiryMonth', expiry);
-
-    const ccv = str(card.ccv);
-    const ccvIssue = ccvProblem(ccv, cardBrand(number));
-    if (ccvIssue) validator.fail('card.ccv', ccvIssue);
-
-    const postalCode = onlyDigits(str(holder.postalCode));
-    const cepIssue = postalCodeProblem(postalCode);
-    if (cepIssue) validator.fail('holder.postalCode', cepIssue);
-
-    const addressNumber = str(holder.addressNumber).trim();
-    if (!addressNumber || addressNumber.length > 10) {
-      validator.fail('holder.addressNumber', 'Informe o número do endereço (ou S/N).');
-    }
+    const { choice, errors } = readChoice(input);
+    for (const [field, message] of Object.entries(errors)) validator.fail(field, message);
+    /* No Pix não há cartão: o que vier é ignorado e não segue para a API. */
+    const payment = choice.method === 'pix' ? {} : readCard(validator, input);
     validator.assert();
 
     return {
@@ -123,108 +115,96 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
       phone: input.phone.trim(),
       devices,
       billingDay,
-      card: { holderName: card.holderName.trim(), number, expiryMonth, expiryYear, ccv },
-      holder: { postalCode, addressNumber },
+      ...choiceParams(choice),
+      ...payment,
     };
   }
 
-  async function send(payload) {
-    const url = new URL(
-      'api/v1/site/subscription',
-      licensing.baseUrl.endsWith('/') ? licensing.baseUrl : `${licensing.baseUrl}/`
-    );
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), validTimeout(licensing.timeoutMs));
+  function readResponse(response, { card, method = 'card' }) {
+    const { status, ok, body } = response;
+    if (ok) return method === 'pix' ? safePixResult(body) : safeResult(body);
 
-    let response;
-    try {
-      response = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Service-Key': licensing.serviceKey },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-    } catch (cause) {
-      /* Só o tipo do erro: a mensagem de uma falha de rede não deve ser confiada. */
-      console.error('[assinatura] falha ao chamar a API de licenciamento:', cause?.name ?? 'erro');
-      throw new AppError(503, 'ASSINATURA_INDISPONIVEL', UNAVAILABLE);
-    } finally {
-      clearTimeout(timeout);
+    if (status === 400) {
+      throw badRequest('Confira os campos destacados.', scrubCard(safeFieldErrors(body.errors, FIELDS), card));
     }
-
-    return readResponse(response, payload.card);
-  }
-
-  async function readResponse(response, card) {
-    const text = await response.text();
-    let body = {};
-    if (text) {
-      try {
-        body = JSON.parse(text);
-      } catch {
-        body = {};
-      }
-    }
-    if (body === null || typeof body !== 'object') body = {};
-
-    if (response.ok) return safeResult(body);
-
-    if (response.status === 400) {
-      throw badRequest('Confira os campos destacados.', scrub(safeFieldErrors(body.errors, FIELDS), card));
-    }
-    if (response.status === 402) throw new AppError(402, 'CARTAO_RECUSADO', DECLINED);
-    if (response.status === 409) throw new AppError(409, 'CONFIRA_O_EMAIL', NEUTRAL_409);
-
-    if (response.status === 429) throw tooManyRequests(TOO_MANY);
-
-    console.error(
-      `[assinatura] API de licenciamento respondeu ${response.status}`,
-      typeof body.correlationId === 'string' ? `correlationId=${body.correlationId.slice(0, 64)}` : ''
-    );
-    throw new AppError(503, 'ASSINATURA_INDISPONIVEL', UNAVAILABLE);
+    if (status === 402) throw new AppError(402, 'CARTAO_RECUSADO', CARD_DECLINED);
+    if (status === 409) throw new AppError(409, 'CONFIRA_O_EMAIL', NEUTRAL_409);
+    if (status === 429) throw tooManyRequests(TOO_MANY);
+    throw api.unexpected(response);
   }
 
   /** Só o que a tela precisa, conferido; qualquer outra coisa da API fica de fora. */
   function safeResult(body) {
+    const card = safeCard(body);
     const ok =
-      (body.status === 'active' || body.status === 'pending') &&
-      typeof body.cardBrand === 'string' &&
-      /^\d{4}$/.test(String(body.cardLast4)) &&
+      ['active', 'pending', 'trial'].includes(body.status) &&
+      card &&
       BILLING_DAYS.includes(Number(body.billingDay)) &&
       /^\d{4}-\d{2}-\d{2}$/.test(String(body.nextDueDate)) &&
       Number.isFinite(Number(body.amount));
-    if (!ok) {
-      console.error('[assinatura] a API respondeu sem os dados esperados');
-      throw new AppError(503, 'ASSINATURA_INDISPONIVEL', UNAVAILABLE);
-    }
-    const result = {
+    if (!ok) throw api.malformed();
+    return {
       status: body.status,
-      cardBrand: body.cardBrand.slice(0, 20),
-      cardLast4: String(body.cardLast4),
+      ...card,
       billingDay: Number(body.billingDay),
       nextDueDate: body.nextDueDate,
       amount: Number(body.amount),
+      ...optional(body),
     };
-    /* Opcionais: só passam se vierem no tipo certo. */
-    if (typeof body.chargedToday === 'boolean') result.chargedToday = body.chargedToday;
-    if (body.firstChargeAmount !== null && body.firstChargeAmount !== undefined && Number.isFinite(Number(body.firstChargeAmount)) && Number(body.firstChargeAmount) >= 0) {
-      result.firstChargeAmount = Number(body.firstChargeAmount);
+  }
+
+  /** Compra no Pix: o código para pagar e até quando ele vale. */
+  function safePixResult(body) {
+    const pix = body.pix ?? {};
+    const amount = amountOf(pix.amount);
+    const expiresAt = expiry(pix.expiresAt);
+    const payload = typeof pix.payload === 'string' ? pix.payload.trim() : '';
+    if (
+      body.status !== 'awaiting_pix' || amount === null || expiresAt === null ||
+      !PURCHASE_ID.test(String(pix.purchaseId)) || !/^[^\s\u0000-\u001f][^\u0000-\u001f]{19,1199}$/.test(payload)
+    ) {
+      throw api.malformed();
     }
+    const qr = String(pix.qrCodeImage ?? '').replace(/^data:image\/png;base64,/, '');
+    return {
+      status: 'awaiting_pix',
+      ...(BILLING_DAYS.includes(Number(body.billingDay)) ? { billingDay: Number(body.billingDay) } : {}),
+      ...(DATE.test(String(body.nextDueDate)) ? { nextDueDate: String(body.nextDueDate).slice(0, 10) } : {}),
+      ...(amountOf(body.amount) !== null ? { amount: Number(body.amount) } : {}),
+      ...optional(body),
+      pix: {
+        purchaseId: String(pix.purchaseId),
+        payload,
+        /* Sem imagem válida a tela mostra só o copia e cola. */
+        qrCodeImage: qr.length <= QR_MAX_CHARS && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(qr) ? qr : null,
+        expiresAt: new Date(expiresAt).toISOString(),
+        /* O relógio do visitante pode estar errado: a contagem parte do nosso. */
+        expiresInSeconds: Math.max(0, Math.round((expiresAt - now()) / 1000)),
+        amount,
+      },
+    };
+  }
+
+  /** Instante em ms, ou null. Data sem fuso é lida como UTC. */
+  function expiry(value) {
+    if (typeof value !== 'string') return null;
+    const ms = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`);
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  /** Campos que a API antiga não manda: só passam se vierem no tipo certo. */
+  function optional(body) {
+    const result = {};
+    if (typeof body.chargedToday === 'boolean') result.chargedToday = body.chargedToday;
+    if (amountOf(body.firstChargeAmount) !== null) result.firstChargeAmount = Number(body.firstChargeAmount);
+    for (const field of ['trialEndsOn', 'firstChargeDate']) {
+      if (DATE.test(String(body[field]))) result[field] = String(body[field]).slice(0, 10);
+    }
+    const { choice, errors } = readChoice({ cycle: body.cycle, method: body.method });
+    if (body.cycle && !errors.cycle) result.cycle = choice.cycle;
+    if (body.method && !errors.method) result.method = choice.method;
     return result;
   }
 
-  /** Descarta mensagem da API que traga o número do cartão (ou algo parecido com um). */
-  function scrub(errors, card) {
-    if (!errors) return null;
-    const clean = {};
-    for (const [key, value] of Object.entries(errors)) {
-      const messages = (Array.isArray(value) ? value : [value]).filter(
-        (m) => !m.includes(card.number) && !/\d{12,}/.test(m)
-      );
-      if (messages.length) clean[key] = Array.isArray(value) ? messages : messages[0];
-    }
-    return Object.keys(clean).length ? clean : null;
-  }
-
-  return { create };
+  return { create, pixStatus };
 }

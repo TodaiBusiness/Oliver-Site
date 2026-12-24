@@ -44,6 +44,7 @@ import { quoteRequestsService } from './services/quoteRequests.js';
 import { checkoutService } from './services/checkout.js';
 import { subscribeService } from './services/subscribe.js';
 import { subscribeQuoteService } from './services/subscribeQuote.js';
+import { cardUpdateService } from './services/cardUpdate.js';
 import { accountService } from './services/account.js';
 import { analyticsService, parseDays } from './services/analytics.js';
 import { accountSecurityService } from './services/accountSecurity.js';
@@ -133,7 +134,7 @@ const SERVICE_MESSAGE_PATH = /^\/api\/service\/conversations\/[^/]+\/messages$/;
  */
 export function bodyLimitFor(path, { serviceAuthorized = false } = {}) {
   if (path === '/api/analytics/collect') return COLLECT_MAX_BODY_BYTES;
-  if (path === '/api/subscribe') return SECURITY.AUTH_MAX_BODY_BYTES;
+  if (path === '/api/subscribe' || path === '/api/card-update') return SECURITY.AUTH_MAX_BODY_BYTES;
   if (typeof path === 'string' && path.startsWith('/api/service/')) {
     return serviceAuthorized && SERVICE_MESSAGE_PATH.test(path)
       ? LIMITS.SERVICE_IMAGE_MAX_BODY_BYTES
@@ -181,6 +182,7 @@ export function createApp(
     checkout = checkoutService(),
     subscribe = subscribeService(),
     subscribeQuote = subscribeQuoteService(),
+    cardUpdate = cardUpdateService(),
     portalApi = portalApiClient(),
     portalOptions = {},
     cep = cepService(),
@@ -359,16 +361,16 @@ export function createApp(
   /* Cotação antes de confirmar: cobrado hoje e próximo vencimento. Nunca
      falha por causa da API central: cai na estimativa local ({estimated:true}). */
   router.get('/api/subscribe/quote', async ({ query, headers, remoteAddress }) => {
-    const input = pick(query, ['devices', 'billingDay']);
+    const input = pick(query, ['devices', 'billingDay', 'cycle', 'method', 'addons']);
     const result = await subscribeQuote.quote(input, {
       clientKey: clientAddress(headers, remoteAddress),
     });
     return { status: 200, body: result };
   });
 
-  /* Assinatura no cartão (Asaas, pela API de licenciamento). O corpo traz
-     dados de cartão: este handler não os registra em lugar nenhum, e o
-     serviço só devolve status, bandeira, final do cartão, dia e valor. */
+  /* Assinatura no cartão ou no Pix (Asaas, pela API de licenciamento). O corpo
+     traz dados de cartão: este handler não os registra em lugar nenhum, e o
+     serviço só devolve status, bandeira, final do cartão, datas e valores. */
   router.post('/api/subscribe', async ({ body, headers, remoteAddress }) => {
     const input = pick(body, [
       'companyName',
@@ -378,6 +380,9 @@ export function createApp(
       'phone',
       'devices',
       'billingDay',
+      'cycle',
+      'method',
+      'addons',
       'acceptTerms',
       'card',
       'holder',
@@ -387,6 +392,24 @@ export function createApp(
     });
     return { status: 200, body: result };
   });
+
+  /* A tela do Pix pergunta aqui se o pagamento caiu. */
+  router.get('/api/subscribe/pix/:purchaseId', async ({ params, headers, remoteAddress }) => ({
+    status: 200,
+    body: await subscribe.pixStatus(params.purchaseId, { clientKey: clientAddress(headers, remoteAddress) }),
+  }));
+
+  /* Troca do cartão. O código do link vem no corpo das duas chamadas, para não
+     aparecer em endereço nenhum; o cartão segue a mesma regra da assinatura. */
+  router.post('/api/card-update/summary', async ({ body, headers, remoteAddress }) => ({
+    status: 200,
+    body: await cardUpdate.summary(pick(body, ['token']), { clientKey: clientAddress(headers, remoteAddress) }),
+  }));
+
+  router.post('/api/card-update', async ({ body, headers, remoteAddress }) => ({
+    status: 200,
+    body: await cardUpdate.update(pick(body, ['token', 'card', 'holder']), { clientKey: clientAddress(headers, remoteAddress) }),
+  }));
 
   /* Área do cliente comprador: pedir o link de acesso por e-mail e, com o
      token do link, ler o resumo da licença. Sem sessão do site: a prova de

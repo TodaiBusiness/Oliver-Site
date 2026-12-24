@@ -102,3 +102,19 @@ export async function createAdmin(ctx, app, password = 'AdminForte123') {
 
   return { id, email, password, token: extractSessionToken(login) };
 }
+
+/** Captura tudo que o servidor escreve no console durante `fn`. */
+export async function capturandoConsole(fn) {
+  const saved = {};
+  const linhas = [];
+  for (const nivel of ['log', 'info', 'warn', 'error', 'debug']) {
+    saved[nivel] = console[nivel];
+    console[nivel] = (...args) => linhas.push(args.map((a) => (a instanceof Error ? `${a.message}\n${a.stack}` : String(a))).join(' '));
+  }
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, saved);
+  }
+  return linhas.join('\n');
+}
