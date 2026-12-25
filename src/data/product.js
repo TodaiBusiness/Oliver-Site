@@ -145,7 +145,7 @@ export const STEPS = [
   { title: 'Receba por e-mail', text: 'Em poucos minutos chegam o código de ativação e o link do instalador.' },
   {
     title: 'Instale e ative',
-    text: `Combinamos com você a instalação, cobrada à parte (a partir de R$ ${PLAN.installPrice}). Com o código digitado, é só vender.`,
+    text: `Combinamos com você o dia da instalação (R$ ${PLAN.installPrice}, negociável, paga uma vez). Com o código digitado, é só vender.`,
   },
 ];
 

@@ -81,17 +81,35 @@ a API real, o PostgreSQL e o envio de e-mail (ver `PENDENCIAS.md` do painel, P-0
 
 ## Instalação obrigatória
 
-Decisão do dono em 23/12/2026: a instalação (a partir de R$ 550) é obrigatória e cobrada à parte, antes do uso. O texto é um só
-(`INSTALL_NOTE` em `shared/plan.js`) e aparece no resumo de `/assinar` e `/comprar`, nas duas telas de confirmação e nos termos.
-`tests/site-promessas.test.js` impede que uma tela de compra saia sem ele.
+Decisões do dono em 25/12/2026. A instalação é obrigatória, custa R$ 550 (preço negociável), é paga uma única vez e não muda com o número
+de computadores. Em `/assinar` ela entra **junto com a primeira cobrança**: a tela mostra "Hoje" (mensalidade ou anuidade mais instalação)
+e "Depois" (só a mensalidade, com a data). Em `/comprar` (Mercado Pago) a cobrança é só da mensalidade, e a instalação é paga à parte.
+Os textos ficam em `shared/plan.js`: `INSTALL_NOTE` (assinar), `INSTALL_NOTE_SEPARATE` (`/comprar` e `/obrigado`) e `INSTALL_DONE_NOTE`
+(depois de assinar).
 
-No teste grátis (decisão de 24/12/2026) o cliente instala sozinho e não paga: a instalação só é cobrada de quem continua (`TRIAL_INSTALL_NOTE`).
+Contrato com a API de licenciamento:
+
+- A cotação devolve `installAmount` (quanto de instalação entra na primeira cobrança), `installNegotiated`, `firstChargeAmount` (total de
+  hoje; `amount` é só o recorrente), `options.installPrice` (preço normal) e `options.available`.
+- A compra manda `installPrice`, o valor que a pessoa viu. O servidor do site **sempre** manda o campo (0 se faltar), porque a API só cobra
+  a instalação quando ele vem e recusa valor diferente. Recusado, o site responde 409 `INSTALACAO_MUDOU`; a tela cota de novo, mostra o
+  aviso e espera a pessoa confirmar.
+- **Valor negociado:** o link `/assinar?oferta=<código>` (até 200 caracteres, `A-Z a-z 0-9 . _ -`) manda `installOffer` na cotação e na
+  compra. Vencido ou inválido, a cotação volta com o preço normal e `offerExpired: true`, e a tela avisa com link do WhatsApp; na compra,
+  vira 409 `OFERTA_VENCIDA`. Nos dois 409 o servidor do site esvazia o cache da cotação.
+- **Assinatura desligada:** com `options.available: false`, `/assinar` não mostra formulário, só o aviso com o WhatsApp e o link para
+  `/comprar`. API antiga, sem o campo, conta como disponível; se ela também não mandar `installAmount`, a tela mostra a instalação como
+  paga à parte. Com a API fora do ar, a cotação estimada soma os R$ 550 ao valor de hoje e não sabe dizer se a assinatura está desligada.
 
 ## Cancelamento e devolução
 
-Decisão do dono em 24/12/2026, no mensal e no anual: cancelou, as próximas cobranças param e a loja usa até o fim do que pagou, sem devolução. Só há
-devolução quando o cancelamento é no mesmo dia do pagamento, até 23h59 de Brasília. O texto curto é `CANCEL_NOTE` (`shared/plan.js`); o completo
-está na seção 7 dos termos, que mantém o direito de desistir em 7 dias de quem é consumidor pela lei.
+Decisão do dono em 25/12/2026, no mensal e no anual: não há período de teste sem pagar. O cliente assina e paga; se cancelar em até 7 dias
+da assinatura, recebe tudo de volta, mensalidade e instalação. Depois disso, as próximas cobranças param e a loja usa até o fim do que
+pagou, sem devolução. A frase de divulgação é `REFUND_PITCH` ("7 dias para testar: se não gostar, devolvemos tudo") e o texto curto da regra
+é `CANCEL_NOTE`, ambos em `shared/plan.js`; o completo está na seção 7 dos termos. `tests/site-promessas.test.js` impede que o site volte a
+prometer teste sem cobrança. "Minha licença" ainda entende `trialUntil`, para uma licença antiga (`src/utils/licensePayment.js`).
+
+A devolução é feita pela equipe, a pedido (WhatsApp ou e-mail); o site não estorna nada sozinho.
 
 ## Buscadores e cache
 
@@ -101,8 +119,8 @@ traz o hash. Só a imagem do tema em uso é baixada (`src/app/useActiveTheme.js`
 
 ## De onde vêm os dados
 
-- **Teste grátis, anual, Pix e preço dos adicionais** (`/precos`, `/sistema` e início): só da cotação da API (`src/hooks/useOffer.js`).
-  Sem ela, a página não afirma nenhum dos três e o adicional aparece como "valor sob consulta".
+- **Anual, Pix e preço dos adicionais** (`/precos`, `/sistema` e início): só da cotação da API (`src/hooks/useOffer.js`).
+  Sem ela, a página não afirma anual nem Pix e o adicional aparece como "valor sob consulta".
 - **Preço e limites:** `shared/plan.js` (`PLAN`). O valor cobrado é o que a API
   calcula; o do site é só estimativa na tela.
 - **Textos do produto:** `src/data/product.js`. Só pode citar o que o sistema faz

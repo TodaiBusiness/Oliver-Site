@@ -18,9 +18,6 @@ export const hasPlanOptions = (offer) =>
 
 export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-/** Dias de teste da escolha atual, ou 0. */
-export const trialOf = (quote) => (quote?.trialDays > 0 && quote.trialEndsOn ? quote.trialDays : 0);
-
 /** Mensalidade cheia: a da cotação quando ela já é a da escolha; antes disso, a soma do que está na tela. */
 export function monthlyOf({ quote, ready, offer, devices, addons }) {
   if (ready && quote?.monthlyAmount !== undefined) return quote.monthlyAmount;
@@ -42,59 +39,57 @@ export function cyclePrices({ quote, ready, offer, monthly }) {
 
 /**
  * A cobrança em uma estrutura só, para o resumo e as etapas dizerem o mesmo.
+ * `today` é o total de hoje; `first`, a parte dele que é mensalidade ou anuidade.
  * `next.date` é null enquanto o dia não foi escolhido.
  */
 export function chargesOf(quote, billingDay) {
-  const trial = trialOf(quote);
   const yearly = quote.cycle === 'yearly';
-  const date = trial ? quote.firstChargeDate : quote.nextDueDate;
+  const install = quote.installAmount ?? 0;
   return {
-    trial,
-    trialEndsOn: trial ? quote.trialEndsOn : null,
     yearly,
     pix: quote.method === 'pix',
-    today: trial ? 0 : quote.firstChargeAmount,
-    next: { amount: trial ? quote.firstChargeAmount : quote.amount, date: billingDay ? date : null },
-    /** Valor de cada ciclo depois da primeira cobrança. */
-    amount: quote.amount,
+    today: quote.firstChargeAmount,
+    install,
+    negotiated: quote.installNegotiated === true,
+    first: Math.round((quote.firstChargeAmount - install) * 100) / 100,
+    next: { amount: quote.amount, date: billingDay ? quote.nextDueDate : null },
     savings: yearly ? quote.yearlySavings : 0,
   };
 }
 
 const cycleName = (yearly) => (yearly ? 'o primeiro ano' : 'a primeira mensalidade');
 
+/** 'R$ 150,00 por mês' (ou por ano). */
+export const laterPrice = (amount, yearly) => `${formatBRL(amount)} ${yearly ? 'por ano' : 'por mês'}`;
+
+/** Do que é feito o valor de hoje. */
+export const todayParts = ({ yearly, first, install }) =>
+  `${yearly ? 'primeiro ano' : 'mensalidade'} ${formatBRL(first)} + instalação (uma vez) ${formatBRL(install)}`;
+
 /** Frase de abertura da página, conforme a escolha. */
-export function leadFor({ quote, offer, unknown }) {
+export function leadFor({ quote, unknown }) {
   if (unknown) return 'Você vê o valor e as datas antes de confirmar.';
-  if (!offer || !quote) {
-    return 'Cobramos a primeira mensalidade hoje. A segunda, só depois de completar 1 mês, no dia que você escolher.';
-  }
-  const { trial, yearly, pix } = chargesOf(quote, null);
-  if (trial) {
-    return `Use ${plural(trial, 'dia', 'dias')} sem pagar. Depois, ${cycleName(yearly)} é ${yearly ? 'cobrado' : 'cobrada'} no cartão, no dia que você escolher.`;
-  }
-  if (pix) return `Você paga ${cycleName(yearly)} hoje, no Pix. A loja é liberada quando o pagamento cai.`;
-  if (yearly) return 'Você paga o primeiro ano hoje. O seguinte, só depois de completar 12 meses, no dia que você escolher.';
-  return 'Cobramos a primeira mensalidade hoje. A segunda, só depois de completar 1 mês, no dia que você escolher.';
+  const { yearly, pix, install } = quote ? chargesOf(quote, null) : {};
+  const what = install > 0 ? `${cycleName(yearly)} e a instalação` : cycleName(yearly);
+  if (pix) return `Você paga ${what} hoje, no Pix. A loja é liberada quando o pagamento cai.`;
+  if (yearly) return `Cobramos ${what} hoje. O ano seguinte, só depois de completar 12 meses, no dia que você escolher.`;
+  return `Cobramos ${what} hoje. ${install > 0 ? 'Depois, só a mensalidade: a próxima vem' : 'A segunda, só'} depois de completar 1 mês, no dia que você escolher.`;
 }
 
-/** Explicação completa da cobrança, com as datas, para a etapa do vencimento e o rodapé do resumo. */
+/** Explicação completa da cobrança, com as datas, para a etapa do vencimento e a do Pix. */
 export function chargeText(quote, billingDay) {
-  const { trial, trialEndsOn, yearly, pix, today, next, amount } = chargesOf(quote, billingDay);
-  const every = yearly ? 'uma vez por ano' : `todo dia ${billingDay}`;
-  if (trial) {
-    const until = trialEndsOn === next.date
-      ? `Você usa grátis até ${formatDueDate(next.date)}, quando fazemos a primeira cobrança, de ${formatBRL(next.amount)}.`
-      : `Você usa grátis até ${formatDueDate(trialEndsOn)}, e a primeira cobrança, de ${formatBRL(next.amount)}, é em ${formatDueDate(next.date)}.`;
-    return `Nada é cobrado hoje. ${until} Daí em diante, ${formatBRL(amount)} ${every}. Se cancelar durante o teste, não paga a assinatura.`;
-  }
+  const charges = chargesOf(quote, billingDay);
+  const { yearly, pix, today, install, first, next } = charges;
   const how = pix ? 'Você paga hoje, no Pix,' : 'Cobramos hoje';
-  return `${how} ${cycleName(yearly)} (${formatBRL(today)}). A próxima cobrança é em ${formatDueDate(next.date)}, de ${formatBRL(next.amount)}. Daí em diante, ${every}.`;
+  const now = install > 0
+    ? `${how} ${formatBRL(today)}: ${cycleName(yearly)} (${formatBRL(first)}) e a instalação, uma única vez (${formatBRL(install)}).`
+    : `${how} ${cycleName(yearly)} (${formatBRL(today)}).`;
+  return `${now} Depois, ${laterPrice(next.amount, yearly)} a partir de ${formatDueDate(next.date)}${yearly ? '' : `, todo dia ${billingDay}`}.`;
 }
 
-/** Botão final: diz o que acontece ao clicar. */
+/** Botão final: diz o que acontece ao clicar. Sem valor confirmado, não cita número. */
 export function submitLabel(quote, method) {
-  if (method === 'pix') return { idle: 'Gerar o Pix', busy: 'Gerando o Pix…' };
-  if (trialOf(quote)) return { idle: 'Começar o teste grátis', busy: 'Conferindo o cartão…' };
-  return { idle: 'Assinar', busy: 'Processando…' };
+  const value = quote && !quote.estimated ? formatBRL(quote.firstChargeAmount) : null;
+  if (method === 'pix') return { idle: value ? `Gerar o Pix de ${value}` : 'Gerar o Pix', busy: 'Gerando o Pix…' };
+  return { idle: value ? `Assinar e pagar ${value}` : 'Assinar', busy: 'Processando…' };
 }

@@ -10,7 +10,7 @@ import { PLAN } from './plan.js';
 import { RAMOS_NAV } from './ramos.js';
 
 const COMPANY = 'TODAI';
-const PRICE = `instalação a partir de R$ ${PLAN.installPrice} e mensalidade a partir de R$ ${PLAN.basePrice}`;
+const PRICE = `instalação de R$ ${PLAN.installPrice} (negociável) e mensalidade a partir de R$ ${PLAN.basePrice}`;
 
 /** Rotas públicas: aparecem no Google. */
 const PUBLIC = {

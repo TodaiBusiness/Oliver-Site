@@ -173,7 +173,7 @@ const COMUNS = [
   { q: 'E se a internet cair?', a: OFFLINE_NOTE.replace('Sem internet? ', '') },
   {
     q: 'O que preciso para começar?',
-    a: `Um computador com ${PRODUCT.platform}. A instalação é obrigatória e cobrada à parte, uma única vez. O valor depende do número de computadores.`,
+    a: `Um computador com ${PRODUCT.platform}. A instalação é obrigatória, custa R$ ${PLAN.installPrice} (preço negociável) e é paga uma única vez.`,
   },
 ];
 

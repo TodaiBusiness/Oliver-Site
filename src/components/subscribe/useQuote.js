@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchSubscriptionQuote } from '../../api/subscribe.js';
-import { monthlyPrice } from '../../../shared/plan.js';
+import { monthlyPrice, PLAN } from '../../../shared/plan.js';
 import { BILLING_DAYS, nextDueDate } from '../../../shared/billing.js';
 import { quoteMatches, sellableAddons } from '../../../shared/subscription.js';
-import { hasOffer, trialOf } from './offer.js';
+import { hasOffer } from './offer.js';
 
 const DEBOUNCE_MS = 350;
 
@@ -17,7 +17,7 @@ const today = () => {
 function localEstimate(devices, billingDay) {
   const amount = monthlyPrice(devices);
   return {
-    estimated: true, amount, firstChargeAmount: amount, firstChargeDate: today(),
+    estimated: true, amount, firstChargeAmount: amount + PLAN.installPrice, installAmount: PLAN.installPrice, firstChargeDate: today(),
     nextDueDate: nextDueDate(billingDay), billingDay,
   };
 }
@@ -27,7 +27,7 @@ function localEstimate(devices, billingDay) {
  * descartada. Antes de a pessoa escolher o dia, consulta com o primeiro dia só
  * para saber o que está à venda (quem usa não mostra data sem dia escolhido).
  *
- * `noTrial`: a pessoa já usou o teste grátis e vai pagar hoje.
+ * `installOffer`: código do link com a instalação negociada.
  * `enabled` desligado (compra já feita) não consulta nada.
  *
  * Devolve:
@@ -39,11 +39,11 @@ function localEstimate(devices, billingDay) {
  * · first: ainda não chegou nenhuma;
  * · retry(): consulta de novo.
  */
-export default function useQuote({ devices, billingDay, cycle = 'monthly', method = 'card', addons = [], noTrial = false, enabled = true }) {
+export default function useQuote({ devices, billingDay, cycle = 'monthly', method = 'card', addons = [], installOffer = '', enabled = true }) {
   const day = billingDay ?? BILLING_DAYS[0];
   const [attempt, setAttempt] = useState(0);
   const list = addons.join(',');
-  const key = `${devices}:${day}:${cycle}:${method}:${list}:${noTrial}:${attempt}`;
+  const key = `${devices}:${day}:${cycle}:${method}:${list}:${installOffer}:${attempt}`;
   const [done, setDone] = useState(null); // { key, quote }
   const [offer, setOffer] = useState(null); // { options, addons, quote }
   const latest = useRef(null);
@@ -54,7 +54,7 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
     const timer = setTimeout(async () => {
       let quote;
       try {
-        quote = await fetchSubscriptionQuote({ devices, billingDay: day, cycle, method, addons: list, noTrial });
+        quote = await fetchSubscriptionQuote({ devices, billingDay: day, cycle, method, addons: list, installOffer });
       } catch {
         quote = localEstimate(devices, day);
       }
@@ -63,7 +63,7 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
       if (hasOffer(quote)) setOffer({ options: quote.options, addons: sellableAddons(quote.addons), quote });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [enabled, key, devices, day, cycle, method, list, noTrial]);
+  }, [enabled, key, devices, day, cycle, method, list, installOffer]);
 
   /* Sair da página descarta a resposta que ainda vier. */
   useEffect(() => () => { latest.current = null; }, []);
@@ -73,7 +73,6 @@ export default function useQuote({ devices, billingDay, cycle = 'monthly', metho
   const loading = done?.key !== key;
   /* Sem oferta (API antiga), a estimativa local já é a conta certa da escolha nova. */
   const quote = !loading && (!offer || hasOffer(done.quote)) ? done.quote : (offer?.quote ?? localEstimate(devices, day));
-  const matches =
-    !loading && quoteMatches(quote, { cycle, method, addons }) && (!offer || hasOffer(done.quote)) && !(noTrial && trialOf(quote));
+  const matches = !loading && quoteMatches(quote, { cycle, method, addons }) && (!offer || hasOffer(done.quote));
   return { quote, loading, ready: matches, failed: !loading && !matches, offer, first: !done, retry };
 }

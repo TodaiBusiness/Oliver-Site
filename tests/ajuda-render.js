@@ -5,8 +5,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 import { join } from 'node:path';
 
-export async function abrirVite() {
+export async function abrirVite(plugins = []) {
   const vite = await createServer({
+    plugins,
     root: join(import.meta.dirname, '..'),
     server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     appType: 'custom',

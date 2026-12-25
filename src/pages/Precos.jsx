@@ -5,7 +5,7 @@ import Pricing from '../sections/Pricing.jsx';
 import FinalCta from '../sections/FinalCta.jsx';
 import Faq from '../components/Faq.jsx';
 import { SERVICES } from '../data/services.js';
-import { CANCEL_NOTE, PLAN } from '../../shared/plan.js';
+import { CANCEL_NOTE, PLAN, REFUND_PITCH } from '../../shared/plan.js';
 import useOffer from '../hooks/useOffer.js';
 import { reais } from '../utils/money.js';
 
@@ -20,16 +20,16 @@ const SERVICES_FAQ = [
   },
 ];
 
-/** Dúvidas sobre o TODAI. Teste, anual e Pix só entram quando o servidor diz que estão valendo. */
+/** Dúvidas sobre o TODAI. Anual e Pix só entram quando o servidor diz que estão valendo. */
 export function systemFaq(offer) {
   return [
     {
       q: 'O TODAI também é sob orçamento?',
-      a: `Não. A mensalidade parte de ${reais(offer?.monthly ?? PLAN.basePrice)} com ${PLAN.includedDevices} computador, mais ${reais(PLAN.extraDevicePrice)} por computador a mais, e dá para ver o total na hora da compra. A instalação parte de ${reais(PLAN.installPrice)} e varia com o número de computadores; para pacotes grandes fazemos preço especial.`,
+      a: `Não. A mensalidade parte de ${reais(offer?.monthly ?? PLAN.basePrice)} com ${PLAN.includedDevices} computador, mais ${reais(PLAN.extraDevicePrice)} por computador a mais, e dá para ver o total na hora da compra. A instalação custa ${reais(PLAN.installPrice)} (preço negociável), é paga uma vez só, junto com a primeira cobrança, e não muda com o número de computadores; para pacotes grandes fazemos preço especial.`,
     },
-    offer?.trialDays > 0 && {
-      q: 'Como funciona o teste grátis?',
-      a: `Você cadastra o cartão e usa ${offer.trialDays} dias sem pagar a assinatura. A primeira cobrança é no dia que você escolher, depois do teste, e a data aparece antes de confirmar. Se cancelar durante o teste, a assinatura não é cobrada. No teste a instalação não é cobrada: você mesmo instala. Ela só é cobrada, à parte, se você continuar. Vale uma vez por CPF ou CNPJ.`,
+    {
+      q: 'Posso testar antes de decidir?',
+      a: `${REFUND_PITCH}. Você assina e paga na hora; se pedir o cancelamento em até 7 dias da assinatura, recebe de volta a mensalidade e a instalação.`,
     },
     offer?.yearly && {
       q: 'Vale a pena o plano anual?',
@@ -37,7 +37,7 @@ export function systemFaq(offer) {
     },
     offer?.pix && {
       q: 'Posso pagar com Pix?',
-      a: `Sim${offer.pixYearlyOnly ? ', no plano anual' : ''}. A tela mostra o QR Code e o código copia e cola, e a loja é liberada quando o pagamento cai.${offer.trialDays > 0 ? ' O teste grátis é só para quem cadastra cartão.' : ''}`,
+      a: `Sim${offer.pixYearlyOnly ? ', no plano anual' : ''}. A tela mostra o QR Code e o código copia e cola, e a loja é liberada quando o pagamento cai.`,
     },
     { q: 'Posso cancelar quando quiser?', a: `${CANCEL_NOTE}${offer?.yearly ? ' Vale para o plano mensal e para o anual.' : ''}` },
     {

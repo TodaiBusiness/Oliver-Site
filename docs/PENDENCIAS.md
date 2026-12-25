@@ -45,14 +45,17 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 ## Testes sugeridos ao usuário
 
 - **P-096** · 2026-12-23 · **Uma assinatura real de ponta a ponta em `/assinar`.** Com `Asaas__Enabled=true` na API, assinar com um cartão
-  de verdade, 1 computador. Conferir: resumo com a instalação à parte, e-mail com o código, "Minha licença" ativa e o pagamento no Panel.
-  Depois cancelar e ver se a loja continua liberada até o fim do mês pago. Defeito: qualquer passo que não aconteça em até 10 minutos.
+  de verdade, 1 computador. Conferir: R$ 700,00 hoje (mensalidade de R$ 150 e instalação de R$ 550) e R$ 150,00 na próxima, e-mail com o código, "Minha licença" ativa e o pagamento no Panel.
+  Depois cancelar pelo Panel no mesmo dia e ver os R$ 700,00 voltarem para o cartão. Defeito: qualquer passo que não aconteça em até 10 minutos.
 
-- **P-098** · 2026-12-24 · **Compra nova no Asaas de teste (sandbox), antes de vender.** Em `/assinar`, uma de cada: teste grátis no cartão,
-  mensal no Pix, anual, e uma com adicional. Depois, em "Minha licença", trocar o cartão. Conferir no painel do Asaas o valor, a data da
-  próxima cobrança e que nada foi cobrado no teste grátis. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
+- **P-098** · 2026-12-24 · **Compra nova no Asaas de teste (sandbox), antes de vender.** Em `/assinar`, uma de cada: mensal no cartão,
+  mensal no Pix, anual, uma com adicional e uma pelo link de instalação negociada. Depois, em "Minha licença", trocar o cartão. Conferir no painel do Asaas o valor, a data da
+  próxima cobrança e que a próxima não tem a instalação. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
 
 ## Resolvidas
+
+- **P-100** · aberta e resolvida em 2026-12-25 · **Compra com a cobrança desligada pedia o cartão e dava erro no fim.** → A API diz se a cobrança está
+  ligada; desligada (ou site sem a chave dela), a tela oferece WhatsApp e Mercado Pago. O site novo pode ir ao ar antes do Asaas.
 
 - **P-091** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Projetos do site no Panel: imagem e ordem.** → No editor do projeto, "Enviar imagem do
   computador…" (conferida pelo conteúdo, guardada no banco, servida só se o projeto é público) e "Posição no site". Testes no site, na API e no

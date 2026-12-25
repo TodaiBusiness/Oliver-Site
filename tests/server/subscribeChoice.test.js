@@ -1,4 +1,4 @@
-/* Assinatura com ciclo, Pix, adicionais e teste grátis: o que vai à API, o que
+/* Assinatura com ciclo, Pix, adicionais e instalação: o que vai à API, o que
    volta ao navegador e a convivência com a API antiga. */
 
 import { test } from 'node:test';
@@ -31,9 +31,9 @@ const NO_PIX = { status: 'awaiting_pix', billingDay: 20, nextDueDate: '2027-01-2
 
 const COTACAO = {
   amount: 1800, firstChargeAmount: 1800, firstChargeDate: '2026-12-24', nextDueDate: '2027-12-30', billingDay: 30,
-  cycle: 'yearly', method: 'pix', monthlyAmount: 180, yearlySavings: 360, trialDays: 0, trialEndsOn: null,
+  cycle: 'yearly', method: 'pix', monthlyAmount: 180, yearlySavings: 360,
   addons: [{ kind: 'cardapio_digital', name: 'Cardápio digital', monthlyPrice: 79.9, selected: true }],
-  options: { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, trialDays: 14 },
+  options: { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, installPrice: 550, available: true },
 };
 
 async function setup({ status = 200, body = {}, responder } = {}) {
@@ -66,11 +66,11 @@ test('a compra de sempre não manda nenhum campo novo para a API', async () => {
   }
 });
 
-test('anual no cartão, com adicionais e teste grátis', async () => {
+test('anual no cartão, com adicionais e a instalação na primeira cobrança', async () => {
   const s = await setup({
     body: {
-      status: 'trial', cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 1800,
-      chargedToday: false, trialEndsOn: '2027-01-07T00:00:00', cycle: 'yearly', method: 'card', segredo: 'x',
+      status: 'active', cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 1800,
+      chargedToday: true, firstChargeAmount: 2350, installAmount: 550, cycle: 'yearly', method: 'card', segredo: 'x',
     },
   });
   try {
@@ -79,8 +79,8 @@ test('anual no cartão, com adicionais e teste grátis', async () => {
     assert.deepEqual(s.calls[0].body.addons, ['cardapio_digital', 'pedidos_site']);
     assert.equal(s.calls[0].body.cycle, 'yearly');
     assert.deepEqual(r.body, {
-      status: 'trial', cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 1800,
-      chargedToday: false, trialEndsOn: '2027-01-07', cycle: 'yearly', method: 'card',
+      status: 'active', cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 1800,
+      chargedToday: true, firstChargeAmount: 2350, installAmount: 550, cycle: 'yearly', method: 'card',
     });
   } finally {
     await s.close();
@@ -185,19 +185,19 @@ test('cotação: manda só o que foge do padrão e devolve a oferta conferida', 
     assert.deepEqual(r.body, { estimated: false, ...COTACAO });
     await cotar(s.app, { devices: '2', billingDay: '30' });
     assert.equal(s.calls[1].url, 'https://licenciamento.exemplo/api/v1/site/subscription/quote?devices=2&billingDay=30');
+    /* O teste saiu de venda: o parâmetro antigo não passa. */
     await cotar(s.app, { devices: '2', billingDay: '30', trial: 'true' });
-    assert.match(s.calls[2].url, /billingDay=30&trial=true$/);
+    assert.equal(s.calls.length, 2);
     assert.equal((await cotar(s.app, { devices: '2', billingDay: '30', cycle: 'x' })).status, 400);
   } finally {
     await s.close();
   }
 });
 
-test('cotação: teste sem data de fim não é prometido e anual sem número de meses fica desligado', async () => {
-  const s = await setup({ body: { ...COTACAO, method: 'card', trialDays: 14, trialEndsOn: null, options: { ...COTACAO.options, yearlyPaidMonths: 0 } } });
+test('cotação: anual sem número de meses fica desligado', async () => {
+  const s = await setup({ body: { ...COTACAO, method: 'card', options: { ...COTACAO.options, yearlyPaidMonths: 0 } } });
   try {
     const { body } = await cotar(s.app, { devices: '1', billingDay: '15' });
-    assert.equal(body.trialDays, 0);
     assert.equal(body.options.yearly, false);
   } finally {
     await s.close();
@@ -235,31 +235,73 @@ test('cotação estimada só vale para a escolha de sempre', () => {
   assert.equal(quoteMatches(COTACAO, { cycle: 'yearly', method: 'pix', addons: ['cardapio_digital'] }), true);
 });
 
-test('teste grátis já usado: a tela fica sabendo e pode assinar pagando hoje', async () => {
-  const s = await setup({ status: 409, body: { code: 'TESTE_JA_USADO', detail: 'interno' } });
+const ATIVA = { status: 'active', cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 180 };
+
+test('o valor da instalação vai sempre à API: o que a pessoa viu, ou 0', async () => {
+  const s = await setup({ body: ATIVA });
   try {
-    const r = await assinar(s.app, { ...EMPRESA, ...CARTAO });
-    assert.equal(r.status, 409);
-    assert.equal(r.body.error, 'TESTE_JA_USADO');
-    assert.equal(JSON.stringify(r.body).includes('interno'), false);
-    assert.equal('trial' in s.calls[0].body, false);
-    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: true });
-    assert.equal(s.calls[1].body.trial, true);
-    await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: 'sim' });
-    assert.equal('trial' in s.calls[2].body, false);
+    for (const [installPrice, esperado] of [[550, 550], ['400', 400], [undefined, 0], [null, 0], ['x', 0], [-1, 0]]) {
+      const r = await assinar(s.app, { ...EMPRESA, ...CARTAO, installPrice, trial: true });
+      assert.equal(r.status, 200);
+      const enviado = s.calls.at(-1).body;
+      assert.equal(enviado.installPrice, esperado, String(installPrice));
+      assert.equal('installOffer' in enviado, false);
+      assert.equal('trial' in enviado, false);
+    }
+    await assinar(s.app, { ...EMPRESA, method: 'pix' });
+    assert.equal(s.calls.at(-1).body.installPrice, 0);
   } finally {
     await s.close();
   }
 });
 
-test('teste grátis fora do ar no envio: não cobra, explica e oferece pagar hoje', async () => {
-  const s = await setup({ status: 400, body: { errors: { trial: ['interno'] } } });
+test('o código do link é repassado; malfeito não chega à API', async () => {
+  const s = await setup({ body: ATIVA });
   try {
-    const r = await assinar(s.app, { ...EMPRESA, ...CARTAO, trial: true });
-    assert.equal(r.status, 409);
-    assert.equal(r.body.error, 'TESTE_INDISPONIVEL');
-    assert.equal(JSON.stringify(r.body).includes('interno'), false);
+    await assinar(s.app, { ...EMPRESA, ...CARTAO, installPrice: 400, installOffer: 'abc.DEF_1-2' });
+    assert.equal(s.calls[0].body.installOffer, 'abc.DEF_1-2');
+    for (const installOffer of ['a b', '../x/y', 'a'.repeat(201), { a: 1 }]) {
+      const r = await assinar(s.app, { ...EMPRESA, ...CARTAO, installPrice: 400, installOffer }, { 'x-forwarded-for': '203.0.113.8' });
+      assert.equal(r.status, 409);
+      assert.equal(r.body.error, 'OFERTA_VENCIDA');
+    }
+    assert.equal(s.calls.length, 1);
   } finally {
     await s.close();
+  }
+});
+
+test('Pix: o total com a instalação chega à tela', async () => {
+  const s = await setup({ body: { ...NO_PIX, installAmount: 550, firstChargeAmount: 730, pix: { ...PIX, amount: 730 } } });
+  try {
+    const { body } = await assinar(s.app, { ...EMPRESA, method: 'pix', installPrice: 550 });
+    assert.equal(body.pix.amount, 730);
+    assert.equal(body.installAmount, 550);
+    assert.equal(body.amount, 180);
+  } finally {
+    await s.close();
+  }
+});
+
+test('preço ou código recusado pela API: 409 para conferir, e a cotação guardada cai', async () => {
+  for (const [errors, codigo, texto] of [
+    [{ installPrice: ['interno'] }, 'INSTALACAO_MUDOU', /O valor da instalação mudou\. Confira o resumo e confirme de novo\./],
+    [{ InstallOffer: ['interno'] }, 'OFERTA_VENCIDA', /venceu/],
+  ]) {
+    const s = await setup({
+      responder: (url) => (url.includes('/quote') ? { status: 200, body: { ...COTACAO, method: 'card' } } : { status: 400, body: { errors } }),
+    });
+    try {
+      await cotar(s.app, { devices: '2', billingDay: '30' });
+      const r = await assinar(s.app, { ...EMPRESA, ...CARTAO, installPrice: 550 });
+      assert.equal(r.status, 409);
+      assert.equal(r.body.error, codigo);
+      assert.match(r.body.message, texto);
+      assert.equal(JSON.stringify(r.body).includes('interno'), false);
+      await cotar(s.app, { devices: '2', billingDay: '30' });
+      assert.equal(s.calls.length, 3, 'cotou de novo na API');
+    } finally {
+      await s.close();
+    }
   }
 });

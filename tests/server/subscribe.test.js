@@ -61,6 +61,7 @@ test('encaminha a assinatura com o cartão só em dígitos e devolve apenas o re
     assert.equal(sent.card.ccv, CCV);
     assert.equal(sent.holder.postalCode, '12220000');
     assert.equal(sent.remoteIp, '203.0.113.5', 'repassa o IP do visitante');
+    assert.equal(sent.installPrice, 0, 'a instalação vai sempre');
     assert.equal('acceptTerms' in sent, false);
   } finally {
     await close();

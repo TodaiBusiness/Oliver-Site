@@ -6,6 +6,8 @@
    o Asaas) com a credencial de serviço. O navegador nunca fala com a API.
    No Pix, a resposta traz o código para pagar e a tela pergunta a situação
    (`pixStatus`) até a API dizer que caiu ou venceu.
+   `installPrice` (a instalação que a pessoa viu) vai SEMPRE: a API só cobra a
+   instalação quando o campo vem e recusa valor diferente do dela.
 
    DADOS DE CARTÃO: passam por aqui só em memória, a caminho da API. Nunca são
    gravados, registrados em log, auditados nem devolvidos (nem em mensagem de
@@ -22,7 +24,7 @@ import { CARD_DECLINED, CARD_FIELDS, licensingClient, readCard, safeCard, scrubC
 import { isValidTaxId, onlyDigits } from '../../shared/taxId.js';
 import { PLAN } from '../../shared/plan.js';
 import { BILLING_DAYS } from '../../shared/billing.js';
-import { choiceParams, readChoice } from '../../shared/subscription.js';
+import { choiceParams, isInstallOffer, readChoice } from '../../shared/subscription.js';
 
 const FIELDS = [
   'companyName', 'contactName', 'taxId', 'email', 'phone', 'devices', 'billingDay', 'acceptTerms',
@@ -40,10 +42,8 @@ const UNAVAILABLE =
   'A assinatura online está indisponível agora. Fale com a gente pelo WhatsApp e resolvemos por lá.';
 const NEUTRAL_409 =
   'Não foi possível concluir a assinatura com estes dados. Se este CPF ou CNPJ já tiver cadastro, enviamos o link da área Minha licença para o e-mail do cadastro. Se você acabou de assinar, confira o e-mail antes de tentar de novo: a assinatura pode já estar feita.';
-const TRIAL_USED =
-  'O teste grátis já foi usado com este CPF ou CNPJ. Você ainda pode assinar: a primeira cobrança passa a ser hoje.';
-const TRIAL_OFF =
-  'O teste grátis não está disponível agora. Você ainda pode assinar: a primeira cobrança passa a ser hoje.';
+const INSTALL_CHANGED = 'O valor da instalação mudou. Confira o resumo e confirme de novo.';
+const OFFER_EXPIRED = 'O link com o valor combinado venceu. Confira o resumo com o preço normal e confirme de novo.';
 const TOO_MANY =
   'Você já tentou assinar várias vezes agora há pouco. Aguarde alguns minutos ou fale com a gente pelo WhatsApp.';
 
@@ -110,6 +110,7 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
     /* No Pix não há cartão: o que vier é ignorado e não segue para a API. */
     const payment = choice.method === 'pix' ? {} : readCard(validator, input);
     validator.assert();
+    if (input.installOffer && !isInstallOffer(input.installOffer)) throw new AppError(409, 'OFERTA_VENCIDA', OFFER_EXPIRED);
 
     return {
       companyName: input.companyName.trim(),
@@ -120,8 +121,8 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
       devices,
       billingDay,
       ...choiceParams(choice),
-      /* Sem `trial: true` a API cobra a primeira hoje: o teste só vale para quem viu o teste na tela. */
-      ...(input.trial === true && choice.method === 'card' ? { trial: true } : {}),
+      installPrice: amountOf(input.installPrice) ?? 0,
+      ...(input.installOffer ? { installOffer: input.installOffer } : {}),
       ...payment,
     };
   }
@@ -131,12 +132,12 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
     if (ok) return method === 'pix' ? safePixResult(body) : safeResult(body);
 
     if (status === 400) {
-      /* O teste saiu do ar entre a tela e o envio: a API não cobra hoje quem leu "teste grátis". */
-      if (safeFieldErrors(body.errors, ['trial'])) throw new AppError(409, 'TESTE_INDISPONIVEL', TRIAL_OFF);
+      /* O preço da instalação mudou entre a tela e o envio: a pessoa confere antes de pagar. */
+      if (safeFieldErrors(body.errors, ['installOffer'])) throw new AppError(409, 'OFERTA_VENCIDA', OFFER_EXPIRED);
+      if (safeFieldErrors(body.errors, ['installPrice'])) throw new AppError(409, 'INSTALACAO_MUDOU', INSTALL_CHANGED);
       throw badRequest('Confira os campos destacados.', scrubCard(safeFieldErrors(body.errors, FIELDS), card));
     }
     if (status === 402) throw new AppError(402, 'CARTAO_RECUSADO', CARD_DECLINED);
-    if (body.code === 'TESTE_JA_USADO') throw new AppError(409, 'TESTE_JA_USADO', TRIAL_USED);
     if (status === 409) throw new AppError(409, 'CONFIRA_O_EMAIL', NEUTRAL_409);
     if (status === 429) throw tooManyRequests(TOO_MANY);
     throw api.unexpected(response);
@@ -145,7 +146,7 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
   /** Só o que a tela precisa, conferido; qualquer outra coisa da API fica de fora. */
   function safeResult(body) {
     const ok =
-      ['active', 'pending', 'trial'].includes(body.status) &&
+      ['active', 'pending'].includes(body.status) &&
       BILLING_DAYS.includes(Number(body.billingDay)) &&
       /^\d{4}-\d{2}-\d{2}$/.test(String(body.nextDueDate)) &&
       Number.isFinite(Number(body.amount));
@@ -203,10 +204,10 @@ export function subscribeService({ fetchImpl = fetch, licensing = config.licensi
   function optional(body) {
     const result = {};
     if (typeof body.chargedToday === 'boolean') result.chargedToday = body.chargedToday;
-    if (amountOf(body.firstChargeAmount) !== null) result.firstChargeAmount = Number(body.firstChargeAmount);
-    for (const field of ['trialEndsOn', 'firstChargeDate']) {
-      if (DATE.test(String(body[field]))) result[field] = String(body[field]).slice(0, 10);
+    for (const field of ['firstChargeAmount', 'installAmount']) {
+      if (amountOf(body[field]) !== null) result[field] = Number(body[field]);
     }
+    if (DATE.test(String(body.firstChargeDate))) result.firstChargeDate = String(body.firstChargeDate).slice(0, 10);
     const { choice, errors } = readChoice({ cycle: body.cycle, method: body.method });
     if (body.cycle && !errors.cycle) result.cycle = choice.cycle;
     if (body.method && !errors.method) result.method = choice.method;

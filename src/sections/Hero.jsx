@@ -49,7 +49,7 @@ export default function Hero() {
                 <span className="hero-path__kicker">Tem loja?</span>
                 <span className="hero-path__title">TODAI: caixa, estoque e comandas</span>
                 <span className="hero-path__text">
-                  Instalação a partir de <strong>{reais(PLAN.installPrice)}</strong> · mensalidade a partir de{' '}
+                  Instalação <strong>{reais(PLAN.installPrice)}</strong> (negociável) · mensalidade a partir de{' '}
                   <strong>{reais(PLAN.basePrice)}</strong>
                 </span>
                 <span className="hero-path__go">

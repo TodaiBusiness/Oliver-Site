@@ -15,7 +15,7 @@ export default function Terms() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Termos de uso do {PLAN.name}</h1>
-        <p className="legal__updated">Versão de 24/12/2026</p>
+        <p className="legal__updated">Versão de 25/12/2026</p>
 
         <h2>1. Quem oferece o serviço</h2>
         <p>
@@ -36,9 +36,9 @@ export default function Terms() {
         <h2>3. Preço e computadores</h2>
         <ul>
           <li>
-            Instalação obrigatória, a partir de {formatBRL(PLAN.installPrice)}, paga uma vez e cobrada à parte da
-            mensalidade, antes do uso. No teste grátis ela não é cobrada: você mesmo instala, e a cobrança só acontece se
-            você continuar depois do teste. O valor varia com o número de computadores e é combinado com você antes.
+            Instalação obrigatória: {formatBRL(PLAN.installPrice)}, preço negociável antes da assinatura, paga uma única
+            vez. Quem assina pela página Assinar paga a instalação junto com a primeira cobrança; na página Comprar ou
+            combinando direto conosco, ela é paga à parte. O valor não muda com o número de computadores.
           </li>
           <li>
             Mensalidade a partir de {formatBRL(PLAN.basePrice)} com {PLAN.includedDevices} computador incluído. O valor
@@ -72,12 +72,6 @@ export default function Terms() {
         </p>
         <ul>
           <li>
-            <strong>Teste grátis:</strong> quando oferecido, exige um cartão cadastrado e vale uma vez por CPF ou CNPJ. Nada
-            da assinatura é cobrado no dia da contratação. A data e o valor da primeira cobrança aparecem antes de você
-            confirmar, e ela é feita automaticamente no cartão. Se você cancelar antes dessa data, a assinatura não é
-            cobrada, nem a instalação.
-          </li>
-          <li>
             <strong>Pix:</strong> a assinatura começa quando o pagamento é confirmado. Um código não pago dentro do prazo
             mostrado na tela perde a validade e o pedido é encerrado, sem cobrança.
           </li>
@@ -90,7 +84,7 @@ export default function Terms() {
 
         <h2>5. Ativação e uso</h2>
         <p>
-          Depois da confirmação do pagamento, ou do cartão no teste grátis, enviamos por e-mail um código de
+          Depois da confirmação do pagamento, enviamos por e-mail um código de
           ativação e o link do instalador. O código tem prazo para ser usado,
           informado no e-mail, e vale para a sua empresa: não o compartilhe.
           Cada computador ativado ocupa uma das vagas contratadas. O sistema
@@ -108,27 +102,22 @@ export default function Terms() {
           uso.
         </p>
 
-        <h2>7. Cancelamento</h2>
+        <h2>7. Cancelamento e devolução</h2>
         <p>
           Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp. Se
           a cobrança for pelo Mercado Pago, também pode cancelar direto na sua
-          conta de lá. O cancelamento interrompe as próximas cobranças, e o
+          conta de lá.
+        </p>
+        <p>
+          Você pode desistir em até 7 dias corridos da assinatura: devolvemos
+          todo o valor pago, a mensalidade ou anuidade e a instalação. Depois
+          dos 7 dias, o cancelamento interrompe as próximas cobranças e o
           sistema continua liberado até o fim do período já pago, no plano
-          mensal e no anual.
+          mensal e no anual, sem devolução. Se um pagamento for devolvido ou
+          contestado no cartão, o período correspondente deixa de contar como
+          pago.
         </p>
-        <p>
-          O valor pago é devolvido por inteiro quando o cancelamento é pedido no
-          mesmo dia do pagamento, até as 23h59 (horário de Brasília). Depois
-          disso não há devolução dos meses que faltam: você usa o sistema até o
-          fim deles. Se um pagamento for devolvido ou contestado no cartão, o período
-          correspondente deixa de contar como pago.
-        </p>
-        <p>
-          Essa regra não tira direitos garantidos por lei. Em compras feitas
-          fora de loja física, quando a lei do consumidor se aplica ao seu
-          caso, você tem o direito de desistir em até 7 dias
-          corridos da contratação, com devolução do valor pago.
-        </p>
+        <p>Essa regra não tira direitos garantidos por lei.</p>
 
         <h2>8. Os dados da sua loja</h2>
         <p>

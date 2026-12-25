@@ -418,6 +418,9 @@
   color: var(--muted);
 }
 
+.plan__refund { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0.75rem 0 0; color: var(--accent-300); font-size: var(--fs-sm); font-weight: 600; }
+.plan__refund svg { flex: none; margin-top: 0.2em; }
+
 .plan__card .pricing__rows {
   margin: 1.1rem 0 0;
 }

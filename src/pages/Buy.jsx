@@ -4,7 +4,7 @@ import SiteShell from '../components/SiteShell.jsx';
 import Field from '../components/panel/Field.jsx';
 import Icon from '../components/Icon.jsx';
 import { api, ApiError } from '../api/client.js';
-import { CANCEL_NOTE, INSTALL_NOTE, PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
+import { CANCEL_NOTE, INSTALL_NOTE_SEPARATE, PLAN, formatBRL, monthlyPrice } from '../../shared/plan.js';
 import { isValidTaxId, formatTaxId } from '../../shared/taxId.js';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
@@ -268,11 +268,11 @@ export default function Buy() {
               <strong>{formatBRL(extra * PLAN.extraDevicePrice)}</strong>
             </li>
             <li>
-              <span>Instalação (uma vez, à parte)</span>
-              <strong>a partir de {formatBRL(PLAN.installPrice)}</strong>
+              <span>Instalação (uma vez, à parte, negociável)</span>
+              <strong>{formatBRL(PLAN.installPrice)}</strong>
             </li>
           </ul>
-          <p className="buy__install">{INSTALL_NOTE}</p>
+          <p className="buy__install">{INSTALL_NOTE_SEPARATE}</p>
           <p className="buy__legal">
             {CANCEL_NOTE}{' '}
             Cobrança mensal recorrente no cartão, pelo Mercado Pago. Prefere

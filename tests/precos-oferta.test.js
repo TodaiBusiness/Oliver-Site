@@ -1,4 +1,4 @@
-/* Preços e dúvidas: teste, anual, Pix e preço de adicional só aparecem quando o
+/* Preços e dúvidas: anual, Pix e preço de adicional só aparecem quando o
    servidor diz; sem a cotação, texto neutro. */
 
 import { after, before, test } from 'node:test';
@@ -10,7 +10,7 @@ import { abrirVite } from './ajuda-render.js';
 const COTACAO = {
   estimated: false, amount: 160, monthlyAmount: 160,
   addons: [{ kind: 'pedidos_site', name: 'Pedidos pelo site', monthlyPrice: 49, selected: false }],
-  options: { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, trialDays: 14 },
+  options: { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true },
 };
 
 let vite;
@@ -34,11 +34,15 @@ test('estimativa ou falha não viram promessa', async () => {
   const faq = JSON.stringify(await duvidas(null));
   assert.doesNotMatch(faq, /grátis|anual|Pix/);
   assert.match(faq, /cartão venceu/);
+  /* A devolução em 7 dias e o preço da instalação não dependem do servidor. */
+  assert.match(tela, /7 dias para testar: se não gostar, devolvemos tudo/);
+  assert.match(tela, /Instalação R\$ 550 uma vez só, preço negociável/);
+  assert.match(faq, /7 dias para testar/);
 });
 
 test('API antiga (sem options) mostra só a mensalidade dela', async () => {
   const offer = offerFrom({ estimated: false, amount: 155 });
-  assert.deepEqual(offer, { monthly: 155, trialDays: 0, yearly: null, pix: false, pixYearlyOnly: false, addons: [] });
+  assert.deepEqual(offer, { monthly: 155, yearly: null, pix: false, pixYearlyOnly: false, addons: [] });
   const tela = await precos(offer);
   assert.match(tela, /a partir de R\$ 155 \/mês/);
   assert.doesNotMatch(tela, /grátis|anual/);
@@ -48,17 +52,14 @@ test('com a cotação, preços e condições são os do servidor', async () => {
   const offer = offerFrom(COTACAO);
   const tela = await precos(offer);
   assert.match(tela, /a partir de R\$ 160 \/mês/);
-  assert.match(tela, /14 dias de teste grátis da assinatura, com cartão cadastrado/);
   assert.match(tela, /você paga 10 meses e usa 12: economia de R\$ 320 por ano/);
   assert.match(tela, /Pagamento no cartão ou no Pix/);
   assert.match(tela, /Pedidos pelo site.*\+ R\$ 49 por mês/);
-  assert.match(tela, /No teste grátis a instalação não é cobrada/);
   assert.doesNotMatch(tela, /Pedidos com IA|sob consulta/);
   const faq = JSON.stringify(await duvidas(offer)).replace(/\u00a0/g, ' ');
-  assert.match(faq, /usa 14 dias sem pagar/);
   assert.match(faq, /R\$ 320 de economia/);
   assert.match(faq, /Posso pagar com Pix/);
-  assert.match(faq, /cancelar no mesmo dia do pagamento, até as 23h59/);
+  assert.match(faq, /Em até 7 dias da assinatura, devolvemos tudo o que você pagou, inclusive a instalação/);
 });
 
 test('Pix só no anual é dito assim', async () => {
@@ -66,12 +67,13 @@ test('Pix só no anual é dito assim', async () => {
   assert.match(await precos(offer), /ou no Pix no plano anual/);
 });
 
-test('os textos legais cobrem teste, anual, Pix e troca do cartão, sem número que o servidor muda', () => {
+test('os textos legais cobrem devolução, anual, Pix e troca do cartão, sem número que o servidor muda', () => {
   const ler = (arquivo) => readFileSync(join(import.meta.dirname, '..', 'src', arquivo), 'utf8');
   const termos = ler('pages/Terms.jsx');
-  for (const tema of [/Teste grátis:/, /Plano anual, quando oferecido/, /<strong>Pix:/, /Troca do cartão:/]) assert.match(termos, tema);
+  for (const tema of [/junto com a primeira cobrança/, /Plano anual, quando oferecido/, /<strong>Pix:/, /Troca do cartão:/]) assert.match(termos, tema);
   assert.doesNotMatch(termos, /14 dias|10 meses/);
-  assert.match(termos, /mesmo dia do pagamento, até as 23h59/);
+  assert.match(termos, /a mensalidade ou anuidade e a instalação/);
+  assert.doesNotMatch(termos, /CNPJ \d|inscrit[ao] no CNPJ/);
   assert.match(termos, /desistir em até 7 dias/);
   for (const chave of ['todai-pix', 'todai-troca-cartao']) {
     assert.match(ler('pages/Privacy.jsx'), new RegExp(`'${chave}'`));

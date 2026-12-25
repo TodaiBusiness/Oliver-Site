@@ -20,7 +20,6 @@ export function offerFrom(quote) {
   const monthly = quote.monthlyAmount ?? quote.amount;
   return {
     monthly,
-    trialDays: options?.trialDays ?? 0,
     yearly: options?.yearly
       ? { paid: options.yearlyPaidMonths, savings: Math.round(monthly * (12 - options.yearlyPaidMonths) * 100) / 100 }
       : null,

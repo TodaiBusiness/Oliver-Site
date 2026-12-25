@@ -17,11 +17,10 @@ function Option({ name, value, checked, onChange, title, detail, tag }) {
 }
 
 /** Mensal ou anual e cartão ou Pix: só o que o servidor disser que está à venda. */
-export default function PlanOptions({ offer, quote, ready, monthly, cycle, method, noTrial, onCycle, onMethod }) {
+export default function PlanOptions({ offer, quote, ready, monthly, cycle, method, onCycle, onMethod }) {
   const { options } = offer;
   const methods = methodsFor(options, cycle);
   const prices = options.yearly ? cyclePrices({ quote, ready, offer, monthly }) : null;
-  const trialDays = noTrial ? 0 : options.trialDays;
 
   return (
     <>
@@ -53,7 +52,6 @@ export default function PlanOptions({ offer, quote, ready, monthly, cycle, metho
               checked={method === 'card'}
               onChange={onMethod}
               title="Cartão de crédito"
-              tag={trialDays > 0 ? `${plural(trialDays, 'dia grátis', 'dias grátis')}` : null}
               detail="Cobrança automática no vencimento."
             />
             <Option
@@ -62,7 +60,7 @@ export default function PlanOptions({ offer, quote, ready, monthly, cycle, metho
               checked={method === 'pix'}
               onChange={onMethod}
               title="Pix"
-              detail={`${trialDays > 0 ? 'Sem teste grátis: você paga hoje. ' : 'Você paga hoje. '}As próximas também são pagas por Pix.`}
+              detail="Você paga hoje. As próximas também são pagas por Pix."
             />
           </div>
         </fieldset>

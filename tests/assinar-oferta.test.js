@@ -9,21 +9,22 @@ import {
 } from '../src/components/subscribe/offer.js';
 import { countdown, deadlineLabel, loadPurchase, pollDelay, savePurchase, toPurchase } from '../src/components/subscribe/pixPurchase.js';
 import { sellableAddons, toggleAddon } from '../shared/subscription.js';
-import { CANCEL_NOTE, INSTALL_NOTE, TRIAL_INSTALL_NOTE } from '../shared/plan.js';
+import { CANCEL_NOTE, INSTALL_NOTE, INSTALL_NOTE_SEPARATE } from '../shared/plan.js';
 
 const plano = (texto) => texto.replace(/\u00a0/g, ' ');
-const OPTIONS = { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, trialDays: 14 };
+const OPTIONS = { yearly: true, yearlyPaidMonths: 10, pixMonthly: true, pixYearly: true, installPrice: 550, available: true };
 const ADDONS = [
   { kind: 'pedidos_site', name: 'Pedidos pelo site', monthlyPrice: 49, selected: false },
   { kind: 'agendamento_ia', name: 'Agendamento com IA', monthlyPrice: 99, selected: false },
 ];
-const TESTE = {
-  estimated: false, amount: 180, firstChargeAmount: 180, firstChargeDate: '2027-01-20', nextDueDate: '2027-02-20', billingDay: 20,
-  cycle: 'monthly', method: 'card', monthlyAmount: 180, yearlySavings: 0, trialDays: 14, trialEndsOn: '2027-01-20', addons: ADDONS, options: OPTIONS,
+const MENSAL = {
+  estimated: false, amount: 150, firstChargeAmount: 700, installAmount: 550, installNegotiated: false,
+  firstChargeDate: '2026-12-25', nextDueDate: '2027-02-20', billingDay: 20,
+  cycle: 'monthly', method: 'card', monthlyAmount: 150, yearlySavings: 0, addons: ADDONS, options: OPTIONS,
 };
-const PIX = { ...TESTE, method: 'pix', trialDays: 0, trialEndsOn: null, firstChargeDate: '2026-12-24' };
-const ANUAL = { ...PIX, method: 'card', cycle: 'yearly', amount: 1800, firstChargeAmount: 1800, yearlySavings: 360, nextDueDate: '2028-01-20' };
-const ANTIGA = { estimated: false, amount: 180, firstChargeAmount: 180, firstChargeDate: '2026-12-24', nextDueDate: '2027-02-20', billingDay: 20 };
+const PIX = { ...MENSAL, method: 'pix' };
+const ANUAL = { ...MENSAL, cycle: 'yearly', amount: 1500, firstChargeAmount: 2050, yearlySavings: 300, nextDueDate: '2028-01-20' };
+const ANTIGA = { estimated: false, amount: 180, firstChargeAmount: 180, firstChargeDate: '2026-12-25', nextDueDate: '2027-02-20', billingDay: 20 };
 
 let vite;
 before(async () => { vite = await abrirVite(); });
@@ -32,28 +33,37 @@ after(() => vite.fechar());
 const componente = async (nome) => (await vite.carregar(`/src/components/subscribe/${nome}.jsx`));
 const texto = (html) => plano(html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' '));
 
-test('teste grátis: hoje R$ 0, e a primeira cobrança na data da cotação', () => {
-  const c = chargesOf(TESTE, 20);
-  assert.equal(c.today, 0);
-  assert.deepEqual(c.next, { amount: 180, date: '2027-01-20' });
-  assert.match(plano(chargeText(TESTE, 20)), /^Nada é cobrado hoje\. Você usa grátis até 20\/01\/2027, quando fazemos a primeira cobrança, de R\$ 180,00\. Daí em diante, R\$ 180,00 todo dia 20\./);
-  assert.match(leadFor({ quote: TESTE, offer: {} }), /^Use 14 dias sem pagar/);
-  assert.equal(submitLabel(TESTE, 'card').idle, 'Começar o teste grátis');
-  assert.equal(chargesOf(TESTE, null).next.date, null);
+test('hoje: mensalidade mais instalação; depois só a mensalidade, na data da cotação', () => {
+  const c = chargesOf(MENSAL, 20);
+  assert.equal(c.today, 700);
+  assert.equal(c.first + c.install, c.today);
+  assert.deepEqual(c.next, { amount: 150, date: '2027-02-20' });
+  assert.equal(chargesOf(MENSAL, null).next.date, null);
+  assert.equal(
+    plano(chargeText(MENSAL, 20)),
+    'Cobramos hoje R$ 700,00: a primeira mensalidade (R$ 150,00) e a instalação, uma única vez (R$ 550,00). Depois, R$ 150,00 por mês a partir de 20/02/2027, todo dia 20.',
+  );
+  assert.match(leadFor({ quote: MENSAL }), /^Cobramos a primeira mensalidade e a instalação hoje\./);
+  assert.equal(plano(submitLabel(MENSAL, 'card').idle), 'Assinar e pagar R$ 700,00');
+  assert.equal(plano(submitLabel(PIX, 'pix').idle), 'Gerar o Pix de R$ 700,00');
+  /* Valor estimado ou não confirmado não vai para o botão. */
+  assert.equal(submitLabel({ ...MENSAL, estimated: true }, 'card').idle, 'Assinar');
+  assert.equal(submitLabel(null, 'pix').idle, 'Gerar o Pix');
 });
 
-test('Pix e anual: hoje o valor cheio, depois a data do servidor', () => {
-  assert.match(plano(chargeText(PIX, 20)), /^Você paga hoje, no Pix, a primeira mensalidade \(R\$ 180,00\)\. A próxima cobrança é em 20\/02\/2027/);
-  assert.match(plano(chargeText(ANUAL, 20)), /o primeiro ano \(R\$ 1\.800,00\)\. A próxima cobrança é em 20\/01\/2028.*uma vez por ano\.$/);
-  assert.equal(submitLabel(PIX, 'pix').idle, 'Gerar o Pix');
+test('Pix, anual e API antiga (sem instalação na cobrança)', () => {
+  assert.match(plano(chargeText(PIX, 20)), /^Você paga hoje, no Pix, R\$ 700,00: a primeira mensalidade/);
+  assert.match(plano(chargeText(ANUAL, 20)), /o primeiro ano \(R\$ 1\.500,00\) e a instalação.*R\$ 1\.500,00 por ano a partir de 20\/01\/2028\.$/);
+  assert.match(plano(chargeText(ANTIGA, 20)), /^Cobramos hoje a primeira mensalidade \(R\$ 180,00\)\. Depois, R\$ 180,00 por mês a partir de 20\/02\/2027/);
+  assert.match(leadFor({ quote: ANTIGA }), /^Cobramos a primeira mensalidade hoje\. A segunda, só depois de completar 1 mês/);
 });
 
 test('prévia do anual usa os meses pagos do servidor; escolhido, vale a cotação', () => {
   const offer = { options: { ...OPTIONS, yearlyPaidMonths: 11 }, addons: ADDONS };
   assert.deepEqual(cyclePrices({ quote: PIX, ready: true, offer, monthly: 180 }), { monthly: 180, yearly: 1980, savings: 180, paid: 11 });
   assert.equal(cyclePrices({ quote: { ...ANUAL, amount: 1799.5 }, ready: true, offer, monthly: 180 }).yearly, 1799.5);
-  assert.equal(monthlyOf({ quote: TESTE, ready: false, offer, devices: 2, addons: ['pedidos_site'] }), 229);
-  assert.equal(monthlyOf({ quote: { ...TESTE, monthlyAmount: 300 }, ready: true, offer, devices: 2, addons: [] }), 300);
+  assert.equal(monthlyOf({ quote: MENSAL, ready: false, offer, devices: 2, addons: ['pedidos_site'] }), 229);
+  assert.equal(monthlyOf({ quote: { ...MENSAL, monthlyAmount: 300 }, ready: true, offer, devices: 2, addons: [] }), 300);
 });
 
 test('agendamento com IA leva junto o Pedidos pelo site', () => {
@@ -63,66 +73,124 @@ test('agendamento com IA leva junto o Pedidos pelo site', () => {
   assert.equal(sellableAddons(ADDONS).length, 2);
 });
 
-test('sem os campos novos não há opção de plano e o resumo é o de sempre', async () => {
+test('sem os campos novos não há opção de plano, e a instalação fica à parte', async () => {
   assert.equal(hasPlanOptions(null), false);
   assert.equal(hasPlanOptions({ options: { ...OPTIONS, yearly: false, pixMonthly: false, pixYearly: false } }), false);
   const { default: Summary } = await componente('Summary');
   const antigo = texto(vite.html(Summary, { total: 180, devices: 2, billingDay: 20, number: '', quote: ANTIGA, quoting: false }));
-  assert.match(antigo, /Cobrado hoje R\$ 180,00 Depois, todo mês dia 20 Próximo vencimento 20\/02\/2027 Instalação \(uma vez, à parte\) a partir de R\$ 550,00/);
-  assert.doesNotMatch(antigo, /grátis|Pix|anual/i);
+  assert.match(antigo, /Hoje R\$ 180,00 Depois, a partir de 20\/02\/2027 R\$ 180,00 por mês Vencimento todo dia 20/);
+  assert.ok(antigo.includes(INSTALL_NOTE_SEPARATE));
+  assert.doesNotMatch(antigo, /Pix|anual/i);
 });
 
-test('resumo: hoje, depois e em que data, com adicionais e a instalação à parte', async () => {
+test('resumo: hoje com a instalação, depois a mensalidade e a data, com adicionais', async () => {
   const { default: Summary } = await componente('Summary');
   const props = { total: 229, devices: 2, billingDay: 20, number: '', addons: [ADDONS[0]], quoting: false };
-  const teste = texto(vite.html(Summary, { ...props, quote: { ...TESTE, amount: 229, firstChargeAmount: 229, monthlyAmount: 229 } }));
-  assert.match(teste, /14 dias grátis para testar/);
-  assert.match(teste, /Pedidos pelo site R\$ 49,00 Cobrado hoje R\$ 0,00 Primeira cobrança \( ?20\/01\/2027 ?\) R\$ 229,00/);
-  assert.match(teste, /Instalação \(só se continuar\) a partir de R\$ 550,00/);
-  assert.ok(teste.includes(plano(TRIAL_INSTALL_NOTE)));
-  assert.ok(!teste.includes(plano(INSTALL_NOTE)));
-  assert.ok(teste.includes(plano(CANCEL_NOTE)));
+  const tela = texto(vite.html(Summary, { ...props, quote: { ...MENSAL, amount: 229, firstChargeAmount: 779, monthlyAmount: 229 } }));
+  assert.match(tela, /Pedidos pelo site R\$ 49,00 Hoje R\$ 779,00 Mensalidade R\$ 229,00 Instalação \(uma vez\) R\$ 550,00 Depois, a partir de 20\/02\/2027 R\$ 229,00 por mês/);
+  assert.ok(tela.includes(plano(INSTALL_NOTE)));
+  assert.ok(tela.includes(plano(CANCEL_NOTE)));
   const anual = texto(vite.html(Summary, { ...props, addons: [], total: 180, quote: ANUAL }));
-  assert.match(anual, /R\$ 1\.800,00 por ano Economia de R\$ 360,00 por ano/);
-  assert.ok(anual.includes(plano(INSTALL_NOTE)));
+  assert.match(anual, /R\$ 1\.500,00 por ano Economia de R\$ 300,00 por ano/);
+  assert.match(anual, /Hoje R\$ 2\.050,00 Primeiro ano R\$ 1\.500,00 Instalação \(uma vez\) R\$ 550,00/);
+  const combinada = texto(vite.html(Summary, {
+    ...props, total: 150, devices: 1, addons: [], quote: { ...MENSAL, installAmount: 400, installNegotiated: true, firstChargeAmount: 550 },
+  }));
+  assert.match(combinada, /Hoje R\$ 550,00 Mensalidade R\$ 150,00 Instalação com valor combinado \(uma vez\) R\$ 400,00/);
+  assert.doesNotMatch(combinada, /R\$ 550\b(?!,00)/);
 });
 
 test('resumo: preço do servidor diferente da tabela local não vira conta que não fecha', async () => {
   const { default: Summary } = await componente('Summary');
-  const html = texto(vite.html(Summary, { total: 200, devices: 2, billingDay: 20, number: '', quote: { ...PIX, monthlyAmount: 200 }, quoting: false }));
+  const html = texto(vite.html(Summary, { total: 200, devices: 2, billingDay: 20, number: '', quote: { ...PIX, amount: 200, monthlyAmount: 200, firstChargeAmount: 750 }, quoting: false }));
   assert.match(html, /Plano com 2 computadores R\$ 200,00/);
   assert.doesNotMatch(html, /R\$ 150,00/);
 });
 
 test('valor não confirmado: nenhuma cobrança é mostrada como certa', async () => {
   const { default: Summary } = await componente('Summary');
-  const html = texto(vite.html(Summary, { total: 180, devices: 2, billingDay: 20, number: '', quote: TESTE, quoting: false, unknown: true }));
-  assert.match(html, /Cobrado hoje a confirmar/);
-  assert.doesNotMatch(html, /Primeira cobrança|grátis/);
+  const html = texto(vite.html(Summary, { total: 180, devices: 2, billingDay: 20, number: '', quote: MENSAL, quoting: false, unknown: true }));
+  assert.match(html, /Hoje a confirmar/);
+  assert.doesNotMatch(html, /R\$ 700|Depois, a partir/);
 });
 
 test('opções de plano: só o que o servidor liga', async () => {
   const { default: PlanOptions } = await componente('PlanOptions');
-  const props = { quote: TESTE, ready: true, monthly: 180, cycle: 'monthly', method: 'card', onCycle() {}, onMethod() {} };
+  const props = { quote: MENSAL, ready: true, monthly: 180, cycle: 'monthly', method: 'card', onCycle() {}, onMethod() {} };
   const tudo = texto(vite.html(PlanOptions, { ...props, offer: { options: OPTIONS } }));
   assert.match(tudo, /Anual Economize R\$ 360 R\$ 1\.800,00 por ano: paga 10 meses, usa 12/);
-  assert.match(tudo, /14 dias grátis.*Pix Sem teste grátis: você paga hoje/);
+  assert.match(tudo, /Pix Você paga hoje/);
   const semPix = texto(vite.html(PlanOptions, { ...props, offer: { options: { ...OPTIONS, pixMonthly: false } } }));
   assert.doesNotMatch(semPix, /Pix/);
   const semAnual = texto(vite.html(PlanOptions, { ...props, offer: { options: { ...OPTIONS, yearly: false } } }));
   assert.doesNotMatch(semAnual, /Anual/);
 });
 
-test('confirmação: teste, Pix pago, anual e a de sempre', async () => {
+test('etapas do cartão e do Pix dizem o total de hoje e do que ele é feito', async () => {
+  const { default: StepCard } = await componente('StepCard');
+  const card = { number: '', holderName: '', expiry: '', ccv: '', postalCode: '', addressNumber: '' };
+  const cartao = texto(vite.html(StepCard, { card, setCard() {}, serverErrors: {}, quote: MENSAL, billingDay: 20 }));
+  assert.match(cartao, /Hoje: R\$ 700,00 = mensalidade R\$ 150,00 \+ instalação \(uma vez\) R\$ 550,00 ?\. Depois: R\$ 150,00 por mês a partir de 20\/02\/2027\./);
+  const { default: StepPix } = await componente('StepPix');
+  const pix = texto(vite.html(StepPix, { quote: PIX, billingDay: 20 }));
+  assert.match(pix, /Você paga hoje, no Pix R\$ 700,00 = mensalidade R\$ 150,00 \+ instalação \(uma vez\) R\$ 550,00/);
+  assert.match(pix, /Depois: R\$ 150,00 por mês a partir de 20\/02\/2027\./);
+});
+
+test('confirmação: Pix pago, cartão e pendente mostram hoje, instalação e o que vem depois', async () => {
   const { successContent } = await componente('Success');
-  const base = { cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 180 };
+  const base = { cardBrand: 'VISA', cardLast4: '1111', billingDay: 20, nextDueDate: '2027-01-20', amount: 150, installAmount: 550, firstChargeAmount: 700 };
   const linhas = (r) => plano(successContent(r).rows.filter(Boolean).map((l) => `${l.label}: ${l.value}`).join('; '));
-  assert.match(successContent({ ...base, status: 'trial', trialEndsOn: '2027-01-20' }).lead, /Nada foi cobrado hoje. A primeira cobrança é em 20\/01\/2027/);
-  assert.match(linhas({ ...base, status: 'trial' }), /Cobrado hoje: R\$ 0,00; Teste grátis até: 20\/01\/2027/);
-  assert.match(linhas({ status: 'paid', pixAmount: 1800, amount: 1800, billingDay: 20, cycle: 'yearly' }), /Pago hoje, no Pix: R\$ 1\.800,00; Renovação: uma vez por ano; Valor anual/);
+  assert.equal(
+    linhas({ ...base, status: 'active', chargedToday: true }),
+    'Cartão: VISA ****1111; Hoje: R$ 700,00; Mensalidade: R$ 150,00; Instalação (uma vez): R$ 550,00; Depois, a partir de 20/01/2027: R$ 150,00 por mês; Vencimento: todo dia 20',
+  );
+  assert.match(successContent({ ...base, status: 'active', chargedToday: true }).lead, /a primeira mensalidade e a instalação/);
   assert.equal(successContent({ ...base, status: 'active', chargedToday: true }).title, 'Assinatura ativa.');
-  assert.match(linhas({ ...base, status: 'active', chargedToday: true }), /Vencimento seguinte: todo dia 20/);
+  assert.match(linhas({ ...base, status: 'pending' }), /Hoje: R\$ 700,00/);
   assert.equal(successContent({ ...base, status: 'pending' }).title, 'Assinatura recebida.');
+  assert.match(
+    linhas({ status: 'paid', pixAmount: 2050, amount: 1500, installAmount: 550, billingDay: 20, cycle: 'yearly', nextDueDate: '2027-12-20' }),
+    /^Pago hoje, no Pix: R\$ 2\.050,00; Primeiro ano: R\$ 1\.500,00; Instalação \(uma vez\): R\$ 550,00; Depois, a partir de 20\/12\/2027: R\$ 1\.500,00 por ano; Renovação: uma vez por ano$/,
+  );
+  assert.doesNotMatch(linhas({ ...base, status: 'active', chargedToday: true, installAmount: undefined, firstChargeAmount: 150 }), /Instalação/);
+});
+
+/* A página inteira, com a cotação trocada por uma fixa (o `renderToStaticMarkup` não busca nada). */
+async function pagina(quotation, rota = '/assinar') {
+  const falsa = await abrirVite([{
+    name: 'cotacao-fixa',
+    enforce: 'pre',
+    load: (id) => (id.endsWith('/components/subscribe/useQuote.js') ? 'export default () => globalThis.__cotacao;' : null),
+  }]);
+  globalThis.__cotacao = { loading: false, ready: true, failed: false, offer: { options: OPTIONS, addons: [] }, first: false, retry() {}, ...quotation };
+  try {
+    const { default: Assinar } = await falsa.carregar('/src/pages/Assinar.jsx');
+    return falsa.html(Assinar, {}, rota);
+  } finally {
+    delete globalThis.__cotacao;
+    await falsa.fechar();
+  }
+}
+
+test('assinatura desligada no servidor: nenhum formulário, só o WhatsApp e /comprar', async () => {
+  const html = await pagina({ quote: { ...MENSAL, options: { ...OPTIONS, available: false } } });
+  assert.doesNotMatch(html, /<form|<input|sub-empresa|sub-cc-/);
+  assert.match(texto(html), /quase pronta.*WhatsApp/);
+  assert.match(html, /href="\/comprar"/);
+  assert.doesNotMatch(texto(html), /7 dias para testar/);
+});
+
+test('assinatura ligada: formulário e a devolução em 7 dias; link vencido avisa', async () => {
+  const html = await pagina({ quote: MENSAL });
+  assert.match(html, /<form/);
+  assert.match(texto(html), /7 dias para testar: se não gostar, devolvemos tudo/);
+  assert.doesNotMatch(texto(html), /venceu/);
+  const vencida = await pagina({ quote: { ...MENSAL, offerExpired: true } }, '/assinar?oferta=velho');
+  assert.match(texto(vencida), /O link com o valor combinado venceu.*Pedir um link novo no WhatsApp/);
+  assert.match(vencida, /<form/);
+  /* Antes da primeira resposta não se sabe se está ligada: nada de formulário ainda. */
+  assert.doesNotMatch(await pagina({ quote: MENSAL, first: true }), /<form/);
 });
 
 test('Pix: a tela mostra código, valor, prazo e a espera; vencido oferece novo pedido', async () => {

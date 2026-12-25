@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Field from '../panel/Field.jsx';
 import { formatBRL } from '../../../shared/plan.js';
 import CardPreview from './CardPreview.jsx';
-import { trialOf } from './offer.js';
+import { chargesOf, laterPrice, todayParts } from './offer.js';
 import {
   BRAND_LABEL, cardBrand, cardNumberProblem, ccvProblem, expiryProblem, formatCardNumber,
   formatDueDate, formatExpiry, formatPostalCode, parseExpiry, postalCodeProblem,
@@ -22,7 +22,19 @@ export function cardErrors(card) {
   };
 }
 
-export default function StepCard({ card, setCard, serverErrors, submitted, quote, quoting }) {
+/** "Hoje: total = mensalidade + instalação" e quanto vem depois. */
+function ChargeToday({ quote, billingDay }) {
+  const charges = chargesOf(quote, billingDay);
+  return (
+    <>
+      Hoje: <strong>{formatBRL(charges.today)}</strong>
+      {charges.install > 0 ? ` = ${todayParts(charges)}` : ''}.
+      {charges.next.date ? ` Depois: ${laterPrice(charges.next.amount, charges.yearly)} a partir de ${formatDueDate(charges.next.date)}.` : ''}
+    </>
+  );
+}
+
+export default function StepCard({ card, setCard, serverErrors, submitted, quote, quoting, billingDay }) {
   const [touched, setTouched] = useState({});
   const [flipped, setFlipped] = useState(false);
   const brand = cardBrand(card.number);
@@ -123,14 +135,7 @@ export default function StepCard({ card, setCard, serverErrors, submitted, quote
         </div>
         {quote ? (
           <p className={`sub-charge${quoting ? ' is-loading' : ''}`} aria-busy={quoting}>
-            {trialOf(quote) ? (
-              <>
-                Nada é cobrado hoje. A primeira cobrança, de <strong>{formatBRL(quote.firstChargeAmount)}</strong>, é em{' '}
-                <strong>{formatDueDate(quote.firstChargeDate)}</strong>.
-              </>
-            ) : (
-              <>Você será cobrado hoje: <strong>{formatBRL(quote.firstChargeAmount)}</strong></>
-            )}
+            <ChargeToday quote={quote} billingDay={billingDay} />
             <span className="sub-est">{!quoting && quote.estimated ? 'valor estimado' : ''}</span>
           </p>
         ) : null}

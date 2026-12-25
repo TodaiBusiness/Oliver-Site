@@ -10,6 +10,9 @@ export const METHODS = Object.freeze(['card', 'pix']);
 /** Mais adicionais do que existem, com folga: só um teto para pedido malfeito. */
 export const MAX_ADDONS = 12;
 
+/** Código do link com a instalação negociada (`/assinar?oferta=...`). */
+export const isInstallOffer = (value) => typeof value === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(value);
+
 /** Adicional que só funciona junto com outro (a mesma regra da API e do Panel). */
 export const ADDON_REQUIRES = Object.freeze({ agendamento_ia: 'pedidos_site' });
 

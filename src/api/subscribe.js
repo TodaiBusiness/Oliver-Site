@@ -1,14 +1,14 @@
 import { api, withQuery } from './client.js';
 
 /** Cotação da assinatura: cobrado hoje, próximo vencimento e o que está à venda (pode vir estimada). */
-export const fetchSubscriptionQuote = ({ devices, billingDay, cycle, method, addons, noTrial }) =>
+export const fetchSubscriptionQuote = ({ devices, billingDay, cycle, method, addons, installOffer }) =>
   api.get(withQuery('/subscribe/quote', {
     devices,
     billingDay,
     cycle: cycle === 'monthly' ? '' : cycle,
     method: method === 'card' ? '' : method,
     addons,
-    trial: method === 'card' && !noTrial ? 'true' : '',
+    installOffer,
   }));
 
 /** Troca do cartão: o código do link vai no corpo, nunca no endereço. */

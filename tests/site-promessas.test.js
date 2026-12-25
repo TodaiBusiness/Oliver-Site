@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { INSTALL_NOTE, PLAN } from '../shared/plan.js';
+import { CANCEL_NOTE, INSTALL_DONE_NOTE, INSTALL_NOTE, INSTALL_NOTE_SEPARATE, PLAN, REFUND_PITCH } from '../shared/plan.js';
 import { seoFor, sitemapXml, robotsTxt } from '../shared/seo.js';
 import { activeTheme } from '../src/app/useActiveTheme.js';
 
@@ -35,14 +35,32 @@ test('NFC-e e 99Food só aparecem com a situação escrita junto', () => {
 
 test('todo botão de compra leva a /assinar; /comprar fica só como link secundário nos preços', () => {
   const comLink = arquivos('src').filter((f) => /to(=|: )["']\/comprar["']/.test(ler(f)));
-  assert.deepEqual(comLink, ['src/sections/Pricing.jsx']);
+  /* Com a assinatura desligada no servidor, o cartão de aviso também oferece /comprar, como link secundário. */
+  assert.deepEqual(comLink, ['src/components/subscribe/Unavailable.jsx', 'src/sections/Pricing.jsx']);
 });
 
 test('as telas de compra avisam da instalação obrigatória, com o valor do plano', () => {
-  assert.match(INSTALL_NOTE, new RegExp(`obrigatória.*R\\$ ${PLAN.installPrice}`));
-  for (const tela of ['src/components/subscribe/Summary.jsx', 'src/pages/Buy.jsx', 'src/components/subscribe/Success.jsx', 'src/pages/ThankYou.jsx']) {
-    assert.match(ler(tela), /[{ ]INSTALL_NOTE\}/, tela);
+  assert.match(INSTALL_NOTE, new RegExp(`obrigatória.*R\\$ ${PLAN.installPrice}.*junto com a primeira cobrança.*negociável.*antes de assinar`));
+  assert.match(INSTALL_NOTE_SEPARATE, new RegExp(`obrigatória.*R\\$ ${PLAN.installPrice}.*negociável.*à parte`));
+  assert.match(INSTALL_DONE_NOTE, /nesta primeira cobrança/);
+  for (const [tela, textos] of [
+    ['src/components/subscribe/Summary.jsx', ['INSTALL_NOTE', 'INSTALL_NOTE_SEPARATE']],
+    ['src/components/subscribe/Success.jsx', ['INSTALL_DONE_NOTE', 'INSTALL_NOTE_SEPARATE']],
+    ['src/pages/Buy.jsx', ['INSTALL_NOTE_SEPARATE']],
+    ['src/pages/ThankYou.jsx', ['INSTALL_NOTE_SEPARATE']],
+    ['src/pages/Ramo.jsx', ['INSTALL_NOTE']],
+  ]) {
+    /* Na tela ou na escolha do aviso (`{X}`, `? X`, `: X`), não só na linha do import. */
+    for (const texto of textos) assert.match(ler(tela), new RegExp(`(\\{|[?:] )${texto}\\b`), `${tela}: ${texto}`);
   }
+});
+
+test('nenhum texto do site promete teste de graça nem devolução só no mesmo dia', () => {
+  /* licensePayment.js ainda entende `trialUntil` de uma licença antiga (Minha licença). */
+  const textos = [...arquivos('src'), ...arquivos('shared'), ...arquivos('server'), 'index.html'].filter((f) => f !== 'src/utils/licensePayment.js');
+  for (const arquivo of textos) assert.doesNotMatch(ler(arquivo), /teste gr[aá]tis|dias? gr[aá]tis|23h59/i, arquivo);
+  assert.equal(REFUND_PITCH, '7 dias para testar: se não gostar, devolvemos tudo');
+  assert.match(CANCEL_NOTE, /até 7 dias.*devolvemos tudo.*inclusive a instalação.*WhatsApp.*sem devolução/);
 });
 
 test('o prazo sem internet vem de um lugar só', () => {

@@ -370,7 +370,7 @@ export function createApp(
   /* Cotação antes de confirmar: cobrado hoje e próximo vencimento. Nunca
      falha por causa da API central: cai na estimativa local ({estimated:true}). */
   router.get('/api/subscribe/quote', async ({ query, headers, remoteAddress }) => {
-    const input = pick(query, ['devices', 'billingDay', 'cycle', 'method', 'addons', 'trial']);
+    const input = pick(query, ['devices', 'billingDay', 'cycle', 'method', 'addons', 'installOffer']);
     const result = await subscribeQuote.quote(input, {
       clientKey: clientAddress(headers, remoteAddress),
     });
@@ -392,15 +392,22 @@ export function createApp(
       'cycle',
       'method',
       'addons',
-      'trial',
+      'installPrice',
+      'installOffer',
       'acceptTerms',
       'card',
       'holder',
     ]);
-    const result = await subscribe.create(input, {
-      clientKey: clientAddress(headers, remoteAddress),
-    });
-    return { status: 200, body: result };
+    try {
+      const result = await subscribe.create(input, {
+        clientKey: clientAddress(headers, remoteAddress),
+      });
+      return { status: 200, body: result };
+    } catch (error) {
+      /* A tela vai cotar de novo: não pode receber o preço guardado. */
+      if (['INSTALACAO_MUDOU', 'OFERTA_VENCIDA'].includes(error.code)) subscribeQuote.clear();
+      throw error;
+    }
   });
 
   /* A tela do Pix pergunta aqui se o pagamento caiu. */

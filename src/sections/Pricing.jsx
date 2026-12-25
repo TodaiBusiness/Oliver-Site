@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
-import { PLAN } from '../../shared/plan.js';
+import { PLAN, REFUND_PITCH } from '../../shared/plan.js';
 import { reais } from '../utils/money.js';
 import { ADDON_NAMES, ADDON_TEXT, PRODUCT } from '../data/product.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
@@ -19,9 +19,8 @@ const PADRAO = Object.entries(ADDON_NAMES).map(([kind, name]) => ({ kind, name, 
 /** Condições de contratação que o servidor diz que estão valendo. Nenhuma é afirmada sem ele. */
 export function conditions(offer) {
   if (!offer) return [];
-  const { trialDays, yearly, pix, pixYearlyOnly } = offer;
+  const { yearly, pix, pixYearlyOnly } = offer;
   return [
-    trialDays > 0 ? `${trialDays} dias de teste grátis da assinatura, com cartão cadastrado` : null,
     yearly ? `No plano anual você paga ${yearly.paid} meses e usa 12: economia de ${reais(yearly.savings)} por ano` : null,
     pix ? (pixYearlyOnly ? 'Pagamento no cartão, ou no Pix no plano anual' : 'Pagamento no cartão ou no Pix') : null,
   ].filter(Boolean);
@@ -29,8 +28,8 @@ export function conditions(offer) {
 
 /**
  * Preço do TODAI (home, /sistema e /precos): mensalidade por computador,
- * instalação a partir de um valor, pacotes, conversa para conhecer o sistema
- * e os adicionais. Mensalidade, teste, anual, Pix e adicionais vêm da cotação
+ * instalação, devolução em 7 dias, pacotes, conversa para conhecer o sistema
+ * e os adicionais. Mensalidade, anual, Pix e adicionais vêm da cotação
  * da API; sem ela, a mensalidade é a da tabela (shared/plan.js) e o resto fica
  * em texto neutro.
  */
@@ -50,8 +49,7 @@ export function PricingView({ offer }) {
             Preço simples, sem surpresa.
           </h2>
           <p className="section-head__text">
-            Você vê a mensalidade antes de assinar. A instalação a gente combina conforme o número de computadores
-            da loja.
+            Você vê a mensalidade antes de assinar. A instalação é paga uma vez só, junto com a primeira cobrança.
           </p>
         </div>
 
@@ -66,6 +64,10 @@ export function PricingView({ offer }) {
             <p className="plan__note">
               Com {PLAN.includedDevices} computador incluído. Roda no {PRODUCT.platform}.
             </p>
+            <p className="plan__refund">
+              <Icon name="check" size={16} />
+              {REFUND_PITCH}
+            </p>
 
             <dl className="pricing__rows">
               <div className="pricing__row">
@@ -78,8 +80,8 @@ export function PricingView({ offer }) {
               <div className="pricing__row">
                 <dt>Instalação</dt>
                 <dd>
-                  <strong>a partir de {reais(PLAN.installPrice)}</strong>
-                  <span>uma vez, varia com o número de computadores</span>
+                  <strong>{reais(PLAN.installPrice)}</strong>
+                  <span>uma vez só, preço negociável</span>
                 </dd>
               </div>
             </dl>
@@ -113,8 +115,7 @@ export function PricingView({ offer }) {
               </a>
             </div>
             <p className="buy__legal">
-              {offer?.trialDays > 0 ? 'No teste grátis a instalação não é cobrada; ela só é paga por quem continua. ' : ''}
-              Prefere pagar pelo Mercado Pago? <Link to="/comprar">Compre pelo site</Link>.
+              Prefere pagar pelo Mercado Pago? <Link to="/comprar">Compre pelo site</Link>; lá a instalação é paga à parte.
             </p>
           </div>
 

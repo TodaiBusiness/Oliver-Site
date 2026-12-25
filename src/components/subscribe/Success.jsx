@@ -1,45 +1,40 @@
 import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { INSTALL_NOTE, TRIAL_INSTALL_NOTE, formatBRL } from '../../../shared/plan.js';
+import { INSTALL_DONE_NOTE, INSTALL_NOTE_SEPARATE, formatBRL } from '../../../shared/plan.js';
 import { formatDueDate } from '../../../shared/billing.js';
+import { createWhatsAppLink, whatsappLinkProps } from '../../utils/contact.js';
+import { WHATSAPP_MESSAGES } from '../../data/company.js';
+import { laterPrice } from './offer.js';
 
 /** Título, texto e linhas da confirmação, conforme o que aconteceu. */
 export function successContent(result) {
-  const { status, billingDay } = result;
+  const { status, billingDay, nextDueDate } = result;
   const yearly = result.cycle === 'yearly';
   const every = yearly ? 'uma vez por ano' : `todo dia ${billingDay}`;
-  const later = yearly ? 'Renovação' : 'Depois';
+  const install = result.installAmount ?? 0;
   const card = result.cardLast4 ? { label: 'Cartão', value: `${result.cardBrand ?? ''} ****${result.cardLast4}`.trim() } : null;
-  const price = { label: yearly ? 'Valor anual' : 'Valor mensal', value: formatBRL(result.amount) };
-
-  if (status === 'trial') {
-    const firstCharge = result.firstChargeDate ?? result.nextDueDate;
-    return {
-      title: 'Seu teste grátis começou.',
-      lead: `Nada foi cobrado hoje. A primeira cobrança é em ${formatDueDate(firstCharge)}, no cartão que você cadastrou. O código de ativação e o link do instalador seguem para o seu e-mail.`,
-      rows: [
-        card,
-        { label: 'Cobrado hoje', value: formatBRL(0) },
-        { label: 'Teste grátis até', value: formatDueDate(result.trialEndsOn ?? firstCharge) },
-        { label: 'Primeira cobrança', value: formatDueDate(firstCharge) },
-        { label: later, value: every },
-        price,
-      ],
-      note: 'Se não quiser continuar, cancele antes da primeira cobrança pelo WhatsApp e você não paga a assinatura.',
-    };
-  }
+  /* O total de hoje e, quando há instalação, do que ele é feito. */
+  const today = (label, total) => [
+    { label, value: formatBRL(total) },
+    ...(install > 0
+      ? [
+          { label: yearly ? 'Primeiro ano' : 'Mensalidade', value: formatBRL(total - install), sub: true },
+          { label: 'Instalação (uma vez)', value: formatBRL(install), sub: true },
+        ]
+      : []),
+  ];
+  const later = {
+    label: nextDueDate ? `Depois, a partir de ${formatDueDate(nextDueDate)}` : 'Depois',
+    value: laterPrice(result.amount, yearly),
+  };
+  const due = { label: yearly ? 'Renovação' : 'Vencimento', value: every };
 
   if (status === 'paid') {
     return {
       title: 'Pagamento confirmado.',
       lead: 'Recebemos o seu Pix e a assinatura está ativa. O código de ativação e o link do instalador seguem para o seu e-mail.',
-      rows: [
-        { label: 'Pago hoje, no Pix', value: formatBRL(result.pixAmount) },
-        result.nextDueDate ? { label: 'Próximo vencimento', value: formatDueDate(result.nextDueDate) } : null,
-        { label: later, value: every },
-        price,
-      ],
+      rows: [...today('Pago hoje, no Pix', result.pixAmount), later, due],
       note: null,
     };
   }
@@ -51,14 +46,13 @@ export function successContent(result) {
     lead: pending
       ? 'Estamos aguardando a confirmação do cartão. Assim que confirmar, enviamos o código de ativação por e-mail.'
       : result.chargedToday
-        ? `Cobramos hoje ${period} e depois ${every}. O código de ativação e o link do instalador seguem para o seu e-mail.`
+        ? `Cobramos hoje ${period}${install > 0 ? ' e a instalação' : ''}, e depois ${every}. O código de ativação e o link do instalador seguem para o seu e-mail.`
         : 'Tudo certo. O código de ativação e o link do instalador seguem para o seu e-mail.',
     rows: [
       card,
-      result.chargedToday ? { label: 'Cobrado hoje', value: formatBRL(result.firstChargeAmount ?? result.amount) } : null,
-      { label: yearly ? later : 'Vencimento seguinte', value: every },
-      { label: 'Próximo vencimento', value: formatDueDate(result.nextDueDate) },
-      price,
+      ...(result.chargedToday || pending ? today('Hoje', result.firstChargeAmount ?? result.amount + install) : []),
+      later,
+      due,
     ],
     note: yearly ? null : 'Em meses curtos, cobramos no último dia do mês.',
   };
@@ -98,13 +92,20 @@ const Success = forwardRef(function Success({ result }, headingRef) {
 
         <dl className="sub-done__list">
           {rows.filter(Boolean).map((row) => (
-            <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+            <div key={row.label} className={row.sub ? 'is-sub' : undefined}><dt>{row.label}</dt><dd>{row.value}</dd></div>
           ))}
         </dl>
 
         {note ? <p className="sub-done__note">{note}</p> : null}
 
-        <p className="sub-done__note">{result.status === 'trial' ? TRIAL_INSTALL_NOTE : INSTALL_NOTE}</p>
+        {result.installAmount > 0 ? (
+          <p className="sub-done__note">
+            {INSTALL_DONE_NOTE}{' '}
+            <a className="inline-link" href={createWhatsAppLink(WHATSAPP_MESSAGES.contact)} {...whatsappLinkProps}>Abrir o WhatsApp</a>
+          </p>
+        ) : (
+          <p className="sub-done__note">{INSTALL_NOTE_SEPARATE}</p>
+        )}
 
         <div className="sub-done__actions">
           <Link className="btn btn--primary" to="/baixar">Baixar o instalador</Link>
