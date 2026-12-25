@@ -5,72 +5,22 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 
 ## Abertas
 
-### Fase Hostinger
-
-- **P-012** · 2026-10-27 · **Publicar o site na Hostinger.** Hoje ele roda no Render (`oliver-imports-site.onrender.com`); o dono vai
-  hospedá-lo na Hostinger (VPS KVM 1 e plano de sites, decisão de 27/10/2026), junto da API de licenças e do painel. O ramo
-  `claude/site-visitantes` (registro de visitas, P-011) já está na `main` desde 30/10/2026 (`1ad94ba`). Na hospedagem: gerar a `ANALYTICS_READ_KEY` (mínimo 32 caracteres),
-  preencher as variáveis de `docs/VISITANTES.md` e conferir que o painel mostra as visitas (P-074 do Panel-Desktop).
-  **02/11/2026:** domínio decidido pelo dono: **`todai.com.br`** (site; `www` redireciona). O fluxo `publicar-imagem-site` está em
-  `.github/workflows/` e, fora do Render, o servidor aceita `https://todai.com.br` e `https://www.todai.com.br` sem variável. Falta o dono
-  definir `VITE_SITE_URL`, `VITE_COMPANY_EMAIL` e `VITE_INSTALLER_URL` nas variáveis do repositório e subir a VPS (passo a passo de hoje em
-  `Documentos\Claude-HTML\Panel-Desktop\hostinger-hoje-todai.html`).
-  **01/12/2026:** o dono decidiu não usar mais o Neon. `render.yaml`, `netlify.toml` e `netlify/functions/api.js` saíram do
-  repositório, junto do fallback `RENDER_EXTERNAL_URL` em `server/http/origins.js` (produção só na VPS; em produção valem
-  `ALLOWED_ORIGINS` + os domínios oficiais). Menções a Netlify/Render em documentos antigos ficam como histórico. Falta o dono
-  apagar o serviço do Render (P-149 do Panel-Desktop).
-
-- **P-017** · 2026-11-05 · **Tirar a tag dupla `oliver-site` do fluxo de imagem.** Desde a P-016 o
-  `publicar-imagem-site` publica a mesma imagem como `todai-site` e `oliver-site`, porque o `docker-compose` da VPS
-  (`Panel-Desktop/deploy/hostinger`) ainda baixa `oliver-site`. Quando o Panel-Desktop passar a usar `todai-site` e isso
-  estiver na VPS, apagar a segunda linha de `tags:` e, depois, o pacote `oliver-site` do GHCR.
-
-### Panel e administração
-
-- **P-090** · 2026-11-16 · **Etapa 2 do Panel: 2FA e telas de clientes/projetos/auditoria.** As conversas com clientes já são
-  respondidas pelo Panel (`/api/service/*`, etapa 1). Faltam no Panel o 2FA dos administradores (hoje só existe no /admin do site) e as
-  telas de clientes, projetos do site e auditoria. O `/admin` do site está **desligado por flag** (`SITE_ADMIN_ENABLED=false`, padrão):
-  só ligar de novo como reserva/rollback. Também: usuário de sistema "TODAI Atendimento" é criado pela migração; definir a mesma
-  `SITE_SERVICE_API_KEY` no site e na API do Panel.
-
-- **P-091** · 2026-11-17 · **Projetos do site no Panel: upload de imagem e ordenação manual.** A tela "Site" do Panel
-  gerencia projetos por `/api/service/projects`, mas `image` é só uma URL de texto (sem upload/armazenamento de imagem de projeto) e a
-  ordem é fixa (destaque, depois mais recente). Falta: upload de imagem validado por conteúdo (como o do chat) e ordem manual.
-  Detalhe: link inválido vira `null` sem erro (regra antiga mantida); `image` e `link` vazios vêm como `null` na resposta.
-
-- **P-092** · 2026-11-17 · **Caixa de conversas do Panel: busca, arquivar, feed de mudanças e modelos (`site-svc`).** Implementado em
-  `/api/service/*` (ver `docs/SEGURANCA.md`). Limites conhecidos: (a) a busca de texto é `LIKE '%termo%'` (varre as mensagens; ok para
-  dezenas de milhares, depois pedir índice trigram/full-text) e no SQLite de desenvolvimento `LIKE` só ignora caixa de letras ASCII,
-  enquanto no Postgres (`ILIKE`) também ignora caixa de acentuadas; nenhum dos dois ignora acento (`acao` não acha `ação`); (b) o feed
-  `changes` usa cursor de tempo (ms) com sobreposição de 2 s, então o mesmo id pode repetir (o Panel deve tratar como idempotente), e com
-  200+ mudanças no mesmo milissegundo (só em carga sintética) o excedente é perdido; (c) o limite de 50 modelos é conferido na própria
-  instrução `INSERT`, mas no Postgres duas criações simultâneas no limite podem passar de 50 em 1; (d) variáveis `{nome}`/`{assunto}` dos
-  modelos são só texto para o site (o Panel as substitui). A mensagem nova do cliente desarquiva sozinha (`messages.create`).
-
 ### Segurança da conta
 
-- **P-019** · 2026-11-16 · **Fechar as pontas da segurança de contas (2FA, recuperação de senha, sessões).** O servidor já tem tudo
-  (ver `docs/SEGURANCA.md`); falta, por ordem:
-  **Conferido no código em 21/12/2026:** os itens 1, 2 e 3 estão feitos (rotas e link "Segurança" nos dois menus em
-  `src/App.jsx`, `ClientLayout.jsx` e `AdminLayout.jsx`; o Netlify saiu do repositório em 01/12/2026; os três caminhos estão em
-  `PRIVATE_PREFIXES`). Falta só o que depende do dono: itens 4 e 5 (e o 6, opcional).
-  1. **Ligar as telas** no `src/App.jsx`: `/esqueci-senha` (`ForgotPassword`), `/redefinir-senha` (`ResetPassword`) e
-     `seguranca` dentro de `/cliente` e `/admin` (`SecuritySettings`), mais o link "Segurança" nos dois menus laterais.
-  2. **Netlify:** `netlify/functions/api.js` ignora `result.headers` da API em respostas JSON (só repassa `Set-Cookie`), então lá
-     faltam `Cache-Control: no-store`, `Retry-After` e CORP. No `server.js` (Render/VPS) já saem. Copiar todos os cabeçalhos do resultado.
-  3. **Analytics:** acrescentar `/redefinir-senha`, `/esqueci-senha` e `/login` a `PRIVATE_PREFIXES` em `src/app/PageTracker.jsx`.
-     (O token do link vai no fragmento `#token=`, que nunca sai do navegador; o caminho em si não é segredo, só ruído.)
-  4. **Provedor de e-mail:** criar a conta no Resend, verificar o domínio e definir `RESEND_API_KEY` e `MAIL_FROM` (sem isso, em
-     produção `POST /api/auth/forgot` responde 503). `SESSION_SECRET` (32+ caracteres) também precisa existir em produção
-     para o 2FA do administrador ser ativado; no `render.yaml` ele ainda está documentado como "reservado".
-  5. **Ativar o 2FA do administrador** em Segurança e remover `ADMIN_INITIAL_PASSWORD` do ambiente.
-  6. **Opcional:** QR code na ativação do 2FA (hoje o painel mostra a chave para digitar e um link `otpauth://`; um gerador de QR
-     próprio ou uma biblioteca nova exigiria decisão); tornar o 2FA obrigatório para ADMIN depois que todos o tiverem ativado;
-     testar o SQL novo em um Postgres real (os testes rodam em SQLite).
+- **P-019** · 2026-11-16 · **Ligar o e-mail do site e o 2FA do administrador.** O código está todo pronto (`docs/SEGURANCA.md`; telas, cabeçalhos e
+  estatística conferidos em 21/12/2026). Sem o e-mail, "Esqueci minha senha" responde 503 em produção.
+  **Passo do dono:** (1) no Resend, criar a conta, verificar o domínio e pôr `RESEND_API_KEY` e `MAIL_FROM` no `.env` da VPS; (2) conferir que
+  `SESSION_SECRET` (32 caracteres ou mais) está lá; (3) só se for usar o `/admin` do site, hoje desligado: ativar o 2FA em Segurança e tirar
+  `ADMIN_INITIAL_PASSWORD` do `.env`.
 
 ### Depende do dono
 
-- **P-092** · 2026-11-17 · **Prazos de guarda e revisão jurídica da política de privacidade.** A página `/privacidade` (versão de
+- **P-095** · 2026-12-23 · **(Só em 2027, quando o CNPJ existir) CNPJ e endereço da empresa no site.** Decisão do dono em 24/12/2026: a empresa será
+  aberta no ano que vem; até lá nada é feito aqui, e o nome nos termos saiu sem "Ltda". Risco a saber: o Decreto 7.962/2013 pede, em venda pela
+  internet, nome, CPF ou CNPJ e endereço de quem vende (confirmar com o contador ou advogado antes de abrir a venda). **Passo do dono:** com o CNPJ
+  em mãos, passar razão social, número e endereço a uma IA, que põe no rodapé e na seção 1 dos termos (`src/data/company.js`).
+
+- **P-093** · 2026-11-17 (estava com o número P-092, repetido; renumerada em 23/12/2026) · **Prazos de guarda e revisão jurídica da política de privacidade.** A página `/privacidade` (versão de
   17/11/2026) passou a listar com exatidão cookies, armazenamento do navegador e dados de segurança. Valores reais do código:
   estatísticas 400 dias; sessão até 8 h (ociosidade 30 min cliente / 15 min admin); tentativas de login 15 min; auditoria com IP e user
   agent 365 dias (`AUDIT_RETENTION_DAYS`). **A definir pelo dono, com assessoria jurídica:** prazo de guarda do cadastro, pedidos de
@@ -83,7 +33,56 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   Repository name**) e só o dono pode decidir e fazer: o GitHub redireciona o endereço antigo, mas o guia da Hostinger, o
   `git clone` da VPS e os clones locais precisam do nome novo depois.
 
-- **P-001** · 2026-10-19 · **O site não vende o produto.** A home é um portfólio de agência. Faltam:
+## Testes sugeridos ao usuário
+
+- **P-096** · 2026-12-23 · **Uma assinatura real de ponta a ponta em `/assinar`.** Com `Asaas__Enabled=true` na API, assinar com um cartão
+  de verdade, 1 computador. Conferir: R$ 700,00 hoje (mensalidade de R$ 150 e instalação de R$ 550) e R$ 150,00 na próxima, e-mail com o código, "Minha licença" ativa e o pagamento no Panel.
+  Depois cancelar pelo Panel no mesmo dia e ver os R$ 700,00 voltarem para o cartão. Defeito: qualquer passo que não aconteça em até 10 minutos.
+
+- **P-098** · 2026-12-24 · **Compra nova no Asaas de teste (sandbox), antes de vender.** Em `/assinar`, uma de cada: mensal no cartão,
+  mensal no Pix, anual, uma com adicional e uma pelo link de instalação negociada. Depois, em "Minha licença", trocar o cartão. Conferir no painel do Asaas o valor, a data da
+  próxima cobrança e que a próxima não tem a instalação. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
+
+## Resolvidas
+
+- **P-094** · aberta em 2026-12-23 · resolvida em 2026-12-25 · **O site no ar aponta para `todai.com.br`, que é de outra empresa.** → A imagem montada no
+  GitHub usava a variável antiga do repositório, e o `Publicar.cmd` aproveitava essa imagem. O `publicar-imagem-site` ganhou a mesma trava do
+  `Publicar.cmd`: endereço e e-mail desse domínio viram os de `todaibusiness.com`. Vale na próxima publicação; não é preciso mexer nas variáveis.
+  O e-mail do domínio novo continua na P-275 do Panel-Desktop.
+
+- **P-100** · aberta e resolvida em 2026-12-25 · **Compra com a cobrança desligada pedia o cartão e dava erro no fim.** → A API diz se a cobrança está
+  ligada; desligada (ou site sem a chave dela), a tela oferece WhatsApp e Mercado Pago. O site novo pode ir ao ar antes do Asaas.
+
+- **P-091** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Projetos do site no Panel: imagem e ordem.** → No editor do projeto, "Enviar imagem do
+  computador…" (conferida pelo conteúdo, guardada no banco, servida só se o projeto é público) e "Posição no site". Testes no site, na API e no
+  Panel. O projeto em destaque continua no bloco grande; a posição ordena a lista.
+- **P-020** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Cliente que perdeu o celular e os códigos do 2FA.** → Botão "Desligar verificação em duas
+  etapas" na ficha da conta, no Panel: pede para conferir a identidade, encerra as sessões, avisa o cliente por e-mail e registra quem fez.
+
+- **P-017** · aberta em 2026-11-05 · resolvida em 2026-12-24 · **Tag dupla `oliver-site` no fluxo de imagem.** → A VPS já usa só `todai-site`
+  (compose, `deploy.sh` e `rollback.sh` do Panel-Desktop, desde 09/12/2026). A segunda tag saiu do `publicar-imagem-site`. O pacote antigo
+  `oliver-site` pode ficar no GHCR sem efeito nenhum.
+- **P-090** · aberta em 2026-11-16 · resolvida em 2026-12-24 · **2FA e telas de clientes, projetos e auditoria no Panel.** → Conferido no código: o
+  2FA dos administradores (`docs/2FA_NO_PANEL.md` do Panel-Desktop) e as três telas (`SiteAccountsView`, `SiteProjectsView`, `SiteAuditView`)
+  existem, e o `docker-compose` entrega a mesma `SITE_SERVICE_API_KEY` ao site e à API. O `/admin` do site segue desligado.
+- **P-092** · aberta em 2026-11-17 · resolvida em 2026-12-24 · **Limites da caixa de conversas do Panel.** → Não havia nada a fazer: eram limites
+  conhecidos e aceitos no tamanho atual. Passaram para `docs/SEGURANCA.md` ("Limites conhecidos da caixa de conversas").
+
+- **P-099** · aberta e resolvida em 2026-12-24 · **O teste grátis podia abrir sem a pessoa ver.** O site antigo não avisa a API que não conhece
+  o teste, e a API nova o abriria assim mesmo: o cliente via erro e o cartão ficava cadastrado. → O teste só existe com `trial=true`, que o
+  site manda apenas quando a tela mostrou o teste. Conferido nos testes e com o site ligado à API.
+- **P-097** · aberta e resolvida em 2026-12-23 · **Análise final do site.** → (1) Termos e privacidade citam o Asaas e dizem que o cartão
+  digitado em `/assinar` passa pelo servidor sem ser gravado; antes negavam. (2) NFC-e aparece como "em fase de testes" e 99Food como "em
+  breve". (3) Instalação obrigatória, a partir de R$ 550, avisada em `/assinar`, `/comprar`, na confirmação e nos termos (decisão do
+  dono). (4) Todo botão de compra leva a `/assinar`; `/comprar` (Mercado Pago) fica só como link secundário nos preços (decisão do dono).
+  (5) "Minha licença" com limite de 10 aberturas por minuto por visitante. (6) `/assinar`: 8 tentativas em 10 minutos (eram 3), e o 429
+  da API deixou de parecer site fora do ar. (7) `/esqueci-senha` e `/redefinir-senha` não respondem mais 404. (8) `ETag` com 304 e um dia
+  de guarda para imagens; só a imagem do tema em uso é baixada. (9) 7 dias sem internet (o site dizia 72 horas), valor único em
+  `shared/plan.js`. (10) `sitemap.xml` e `robots.txt` gerados no build. (11) Painel, área do cliente, `/assinar` e `/sistema/pdv` saem do
+  pacote principal (683 → 544 KB). Conferido: `npm test` 622/622 (`tests/site-promessas.test.js` é novo), build, servidor local e
+  capturas nos dois temas, no celular e no computador.
+
+- **P-001** · aberta em 2026-10-19 · resolvida em 2026-12-23 · **O site não vende o produto.** A home é um portfólio de agência. Faltam:
   - preço e planos;
   - checkout;
   - download do instalador;
@@ -100,11 +99,22 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   `/obrigado`, `/baixar`, `/termos` e `/privacidade` (ver `docs/LOJA_E_COMPRA.md`). A área do comprador também existe
   (`/minha-licenca`, P-009). Falta a prova da compra de ponta a ponta com o Mercado Pago (P-005 e `docs/COMPRA_AUTOMATICA.md`).
 
-- **P-020** · aberta em 17/11/2026 · Cliente que perdeu o celular e os códigos de recuperação do 2FA não tem autoatendimento (não há
-  e-mail de reset, de propósito). Hoje a equipe roda `scripts/admin-2fa-reset.mjs <e-mail>`; falta um botão de reset no Panel
-  (com identificação do cliente e auditoria).
+  → Conferido no ar em 23/12/2026: preço, `/assinar`, `/comprar`, `/baixar`, `/minha-licenca` e cotação real da API. A prova de uma
+  compra real virou a P-096.
 
-## Resolvidas
+- **P-012** · aberta em 2026-10-27 · resolvida em 2026-12-23 · **Publicar o site na Hostinger.** Hoje ele roda no Render (`oliver-imports-site.onrender.com`); o dono vai
+  hospedá-lo na Hostinger (VPS KVM 1 e plano de sites, decisão de 27/10/2026), junto da API de licenças e do painel. O ramo
+  `claude/site-visitantes` (registro de visitas, P-011) já está na `main` desde 30/10/2026 (`1ad94ba`). Na hospedagem: gerar a `ANALYTICS_READ_KEY` (mínimo 32 caracteres),
+  preencher as variáveis de `docs/VISITANTES.md` e conferir que o painel mostra as visitas (P-074 do Panel-Desktop).
+  **02/11/2026:** domínio decidido pelo dono: **`todai.com.br`** (site; `www` redireciona). O fluxo `publicar-imagem-site` está em
+  `.github/workflows/` e, fora do Render, o servidor aceita `https://todai.com.br` e `https://www.todai.com.br` sem variável. Falta o dono
+  definir `VITE_SITE_URL`, `VITE_COMPANY_EMAIL` e `VITE_INSTALLER_URL` nas variáveis do repositório e subir a VPS (passo a passo de hoje em
+  `Documentos\Claude-HTML\Panel-Desktop\hostinger-hoje-todai.html`).
+  **01/12/2026:** o dono decidiu não usar mais o Neon. `render.yaml`, `netlify.toml` e `netlify/functions/api.js` saíram do
+  repositório, junto do fallback `RENDER_EXTERNAL_URL` em `server/http/origins.js` (produção só na VPS; em produção valem
+  `ALLOWED_ORIGINS` + os domínios oficiais). Menções a Netlify/Render em documentos antigos ficam como histórico. Falta o dono
+  apagar o serviço do Render (P-149 do Panel-Desktop).
+  → Publicado: `https://todaibusiness.com` responde 200 pela VPS da Hostinger (conferido em 23/12/2026). O que sobrou virou a P-094.
 
 - **P-016** · aberta em 2026-11-05 · resolvida em 2026-11-05 · **Oliver vira TODAI também por dentro, e a paleta passa a ser
   azul.** Pedido do dono: trocar Oliver, OliverImports e OliverImportsBusiness por Todai em todo o sistema, inclusive nos nomes

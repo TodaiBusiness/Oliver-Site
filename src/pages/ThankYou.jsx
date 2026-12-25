@@ -4,6 +4,7 @@ import Icon from '../components/Icon.jsx';
 import { createWhatsAppLink, whatsappLinkProps } from '../utils/contact.js';
 import { WHATSAPP_MESSAGES } from '../data/company.js';
 import { PRODUCT } from '../data/product.js';
+import { INSTALL_NOTE_SEPARATE } from '../../shared/plan.js';
 
 /**
  * Para onde o Mercado Pago devolve o cliente depois de pagar. A página não
@@ -32,9 +33,9 @@ export default function ThankYou() {
             </p>
           </li>
           <li className="steps__item">
-            <p className="steps__title">Instale no computador da loja</p>
+            <p className="steps__title">Combine a instalação</p>
             <p className="steps__text">
-              Use o link do e-mail ou a página de download.
+              {INSTALL_NOTE_SEPARATE}
             </p>
           </li>
           <li className="steps__item">

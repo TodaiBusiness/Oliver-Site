@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { resolve } from 'node:path';
-import { caminhoEstatico, lerCorpo, statusDaSpa } from '../../server/http/static.js';
+import { cacheDoArquivo, caminhoEstatico, etagDe, lerCorpo, naoMudou, statusDaSpa } from '../../server/http/static.js';
 import { applySeo } from '../../shared/seo.js';
 
 const DIST = resolve('/tmp/dist-teste');
@@ -38,6 +38,24 @@ test('caminhoEstatico bloqueia travessia e aceita caminho normal', () => {
   const preso = caminhoEstatico(DIST, '/..%2f..%2fetc/passwd');
   assert.ok(preso === null || preso.startsWith(DIST));
   assert.equal(caminhoEstatico(DIST, '/assets/a.js'), resolve(DIST, 'assets/a.js'));
+});
+
+/* ---- cache ---- */
+
+test('imagem fica guardada um dia; /assets para sempre; o resto confere sempre', () => {
+  assert.match(cacheDoArquivo('/assets/index-abc.js'), /immutable/);
+  assert.match(cacheDoArquivo('/sistema/painel-claro.webp'), /max-age=86400/);
+  assert.match(cacheDoArquivo('/celular/mesas-claro.webp'), /max-age=86400/);
+  assert.equal(cacheDoArquivo('/theme-init.js'), 'no-cache');
+});
+
+test('naoMudou reconhece o ETag do mesmo conteúdo e recusa o de outro', () => {
+  const etag = etagDe(Buffer.from('a'));
+  assert.equal(naoMudou(etag, etag), true);
+  assert.equal(naoMudou(`"x", W/${etag}`, etag), true);
+  assert.equal(naoMudou('*', etag), true);
+  assert.equal(naoMudou(etagDe(Buffer.from('b')), etag), false);
+  assert.equal(naoMudou(undefined, etag), false);
 });
 
 /* ---- 11. lerCorpo ---- */

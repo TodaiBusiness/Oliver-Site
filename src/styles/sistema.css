@@ -292,3 +292,117 @@
     transition: none;
   }
 }
+
+/* ---------- Página por ramo (/sistema/<slug>) ---------- */
+.ticks--dor svg {
+  color: var(--muted-dim);
+}
+
+.ramo__tela {
+  animation: none;
+}
+
+.ramo__celulares {
+  margin: 0;
+}
+
+.ramo__celulares .bento__phones {
+  justify-content: center;
+  gap: 1rem;
+}
+
+.ramo__celulares .bento__phone {
+  width: min(46%, 218px);
+  border-color: #050a16;
+}
+
+.ramo__celulares .delivery__caption {
+  text-align: center;
+}
+
+.ramo__uso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: clamp(1.75rem, 5vw, 4rem);
+  align-items: center;
+}
+
+.ramo__uso--tela {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.ramo__funcoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ramo__funcoes li {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-strong);
+}
+
+/* ---------- Depoimentos ---------- */
+.depoimentos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  margin: var(--head-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.depoimento {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  height: 100%;
+  max-width: 38rem;
+  margin: 0;
+  padding: 1.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-elev);
+}
+
+.depoimento__texto {
+  margin: 0;
+  color: var(--text);
+}
+
+.depoimento__autor {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: auto;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.depoimento__autor img {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.depoimento__autor strong {
+  display: block;
+  color: var(--white);
+}
+
+@media (max-width: 920px) {
+  .ramo__uso,
+  .ramo__uso--tela {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .ramo__funcoes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+  }
+}

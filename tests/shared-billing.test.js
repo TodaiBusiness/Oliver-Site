@@ -11,22 +11,32 @@ test('dias de vencimento permitidos', () => {
   assert.deepEqual([...BILLING_DAYS], [15, 20, 30]);
 });
 
-test('próximo vencimento: sempre depois de hoje', () => {
-  assert.equal(nextDueDate(20, '2026-11-10'), '2026-11-20');
-  assert.equal(nextDueDate(20, '2026-11-20'), '2026-12-20', 'hoje não conta: já cobramos na hora');
-  assert.equal(nextDueDate(30, '2027-02-28'), '2027-03-30');
-  assert.equal(nextDueDate(30, '2026-11-30'), '2026-12-30');
-  assert.equal(nextDueDate(15, '2026-11-19'), '2026-12-15');
-  assert.equal(nextDueDate(15, '2026-12-19'), '2027-01-15', 'vira o ano');
-  assert.equal(nextDueDate(20, new Date(2026, 10, 19)), '2026-11-20', 'aceita Date');
+test('segunda cobrança: o primeiro dia escolhido depois de 1 mês completo', () => {
+  assert.equal(nextDueDate(20, '2026-12-19'), '2027-01-20', 'véspera do vencimento: não cobra de novo no dia seguinte');
+  assert.equal(nextDueDate(20, '2026-11-20'), '2026-12-20', 'no próprio dia: 1 mês certo');
+  assert.equal(nextDueDate(20, '2026-12-21'), '2027-02-20', '20/01 ainda não completa 1 mês');
+  assert.equal(nextDueDate(15, '2026-11-19'), '2027-01-15', 'vira o ano');
+  assert.equal(nextDueDate(20, '2026-11-10'), '2026-12-20');
+  assert.equal(nextDueDate(20, new Date(2026, 10, 19)), '2026-12-20', 'aceita Date');
+});
+
+test('nunca cobra antes de 1 mês nem depois de 2', () => {
+  for (let i = 0; i < 800; i += 1) {
+    const hoje = new Date(2026, 11, 1 + i);
+    for (const dia of BILLING_DAYS) {
+      const [y, m, d] = nextDueDate(dia, hoje).split('-').map(Number);
+      const dias = Math.round((new Date(y, m - 1, d) - hoje) / 86_400_000);
+      assert.ok(dias >= 28 && dias <= 62, `${hoje.toDateString()} dia ${dia}: ${dias} dias`);
+    }
+  }
 });
 
 test('dia 30 em mês curto cai no último dia', () => {
-  assert.equal(nextDueDate(30, '2027-02-10'), '2027-02-28');
-  assert.equal(nextDueDate(30, '2028-02-10'), '2028-02-29', 'ano bissexto');
-  assert.equal(nextDueDate(30, '2026-04-10'), '2026-04-30');
-  assert.equal(nextDueDate(30, '2027-01-31'), '2027-02-28', 'passou o 30 de janeiro');
-  assert.equal(nextDueDate(30, '2026-12-31'), '2027-01-30');
+  assert.equal(nextDueDate(30, '2027-01-10'), '2027-02-28');
+  assert.equal(nextDueDate(30, '2028-01-10'), '2028-02-29', 'ano bissexto');
+  assert.equal(nextDueDate(30, '2027-01-31'), '2027-02-28');
+  assert.equal(nextDueDate(30, '2027-02-28'), '2027-03-30');
+  assert.equal(nextDueDate(30, '2026-12-31'), '2027-02-28', '30/01 ainda não completa 1 mês');
   assert.equal(isShortMonthDue(30, '2027-02-28'), true);
   assert.equal(isShortMonthDue(30, '2026-11-30'), false);
 });

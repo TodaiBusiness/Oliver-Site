@@ -57,6 +57,21 @@ CREATE TABLE IF NOT EXISTS projects (
 
 CREATE INDEX IF NOT EXISTS ix_projects_public ON projects (is_public, featured);
 
+-- Ordem manual dos projetos (nulo = automática).
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS sort_order INTEGER NULL;
+
+-- Imagem do projeto enviada pelo Panel (uma por projeto); `version` entra no endereço.
+CREATE TABLE IF NOT EXISTS project_images (
+  project_id BIGINT      NOT NULL,
+  version    VARCHAR(16) NOT NULL,
+  mime       VARCHAR(40) NOT NULL,
+  size       INTEGER     NOT NULL,
+  content    BYTEA       NOT NULL,
+  created_at BIGINT      NOT NULL,
+  CONSTRAINT pk_project_images PRIMARY KEY (project_id),
+  CONSTRAINT fk_project_images_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
 -- Vínculo cliente ↔ projeto (um projeto pode atender mais de um contato).
 CREATE TABLE IF NOT EXISTS client_projects (
   user_id    BIGINT NOT NULL,

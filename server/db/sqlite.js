@@ -40,6 +40,8 @@ const COLUNAS_NOVAS = [
   /* Portal v2: endereços salvos e sessão "continuar conectado". */
   ['portal_accounts', 'addresses', "TEXT NOT NULL DEFAULT '[]'"],
   ['portal_sessions', 'remember', 'INTEGER NOT NULL DEFAULT 0'],
+  /* Ordem manual dos projetos (nulo = automática). */
+  ['projects', 'sort_order', 'INTEGER'],
 ];
 
 export function aplicarMigracoesSqlite(db) {

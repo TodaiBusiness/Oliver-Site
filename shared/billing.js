@@ -23,24 +23,21 @@ function parts(value) {
 }
 
 /**
- * Próximo vencimento para o dia escolhido, como 'YYYY-MM-DD', SEMPRE depois de
- * hoje (a primeira mensalidade é cobrada na hora; o dia vale para os ciclos seguintes).
+ * Segunda cobrança, como 'YYYY-MM-DD': o primeiro dia escolhido depois de completar
+ * pelo menos 1 mês da assinatura (decisão do dono, 23/12/2026). A primeira mensalidade
+ * é cobrada cheia na hora; sem esta regra, quem assinasse na véspera do vencimento
+ * pagaria duas vezes em dois dias. A API calcula igual (BillingDayRules).
  * Mês curto: o dia 30 cai no último dia do mês (28/29 em fevereiro).
  */
 export function nextDueDate(billingDay, today = new Date()) {
   const { year, month, day } = parts(today);
-  const effective = (y, m) => Math.min(billingDay, daysInMonth(y, m));
+  const effective = (index) => Math.min(billingDay, daysInMonth(Math.floor(index / 12), index % 12));
 
-  let y = year;
-  let m = month;
-  if (effective(y, m) <= day) {
-    m += 1;
-    if (m > 11) {
-      m = 0;
-      y += 1;
-    }
-  }
-  return `${y}-${pad(m + 1)}-${pad(effective(y, m))}`;
+  /* Mês contado de corrido (ano × 12 + mês): a virada do ano sai de graça. */
+  let index = year * 12 + month + 1;
+  const umMesDepois = Math.min(day, daysInMonth(Math.floor(index / 12), index % 12));
+  if (effective(index) < umMesDepois) index += 1;
+  return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}-${pad(effective(index))}`;
 }
 
 /** True quando o dia escolhido não existe no mês do vencimento (cai no último dia). */

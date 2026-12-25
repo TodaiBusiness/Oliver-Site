@@ -418,6 +418,9 @@
   color: var(--muted);
 }
 
+.plan__refund { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0.75rem 0 0; color: var(--accent-300); font-size: var(--fs-sm); font-weight: 600; }
+.plan__refund svg { flex: none; margin-top: 0.2em; }
+
 .plan__card .pricing__rows {
   margin: 1.1rem 0 0;
 }
@@ -530,6 +533,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.custom__grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .custom__card {
@@ -672,6 +679,10 @@
   .custom__steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .custom__grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 860px) {
@@ -680,7 +691,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .custom__grid {
+  .custom__grid:not(.custom__grid--4) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -721,6 +732,7 @@
   }
 
   .addons__list,
+  .custom__grid--4,
   .custom__steps {
     grid-template-columns: minmax(0, 1fr);
   }

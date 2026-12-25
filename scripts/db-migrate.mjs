@@ -36,6 +36,7 @@ async function main() {
   const tables = [
     'users',
     'projects',
+    'project_images',
     'client_projects',
     'project_requests',
     'messages',

@@ -23,7 +23,7 @@ export const projects = [
     tagline: 'O mesmo PDV TODAI, no seu bolso.',
     category: 'App',
     status: 'Entregue',
-    technologies: ['React', 'PWA', 'Offline', 'NFC-e'],
+    technologies: ['React', 'PWA', 'Offline'],
     image: '/celular/mesas',
     imageAlt: 'App TODAI no celular com o mapa de mesas do salão.',
     featured: true,
@@ -71,7 +71,7 @@ export const projects = [
           shot: '/celular/nfce',
           group: 'NFC-e',
           label: 'NFC-e',
-          caption: 'Nota autorizada na hora, com DANFE para compartilhar ou imprimir.',
+          caption: 'Em fase de testes: a nota sai pelo celular, com DANFE para compartilhar ou imprimir.',
           tap: null,
         },
         {
@@ -79,7 +79,7 @@ export const projects = [
           shot: '/celular/delivery',
           group: 'Delivery',
           label: 'Delivery',
-          caption: 'Pedidos do iFood, da 99Food e do WhatsApp chegam no mesmo lugar.',
+          caption: 'Pedidos do iFood e do WhatsApp chegam no mesmo lugar. 99Food em breve.',
           tap: [82, 48],
         },
         {
@@ -122,9 +122,9 @@ export const projects = [
     features: [
       'Mesas e comandas com envio à cozinha',
       'Caixa no celular: Pix, cartão e dinheiro com troco',
-      'NFC-e com DANFE para compartilhar ou imprimir',
+      'NFC-e com DANFE para compartilhar ou imprimir (em fase de testes)',
       'Cozinha no tablet ou no computador, com alerta de atraso',
-      'Delivery do iFood, da 99Food e do WhatsApp',
+      'Delivery do iFood e do WhatsApp (99Food em breve)',
       'Painel de faturamento ao vivo',
       'Estoque com leitor de código pela câmera',
       'Ponto e equipe pelo celular',

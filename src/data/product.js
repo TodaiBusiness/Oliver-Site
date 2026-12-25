@@ -124,34 +124,33 @@ export const MORE_MODULES = [
   },
 ];
 
-/* Adicionais que a loja contrata além da mensalidade, em reais por mês.
-   `from: true` mostra "a partir de". Valores informativos: não entram na
-   cobrança online. */
-export const ADDONS = [
-  {
-    id: 'pedidos',
-    name: 'Página de pedidos',
-    price: 49.9,
-    text: 'O cliente faz o pedido pelo site da loja e ele chega direto no PDV.',
-  },
-  {
-    id: 'ia',
-    name: 'IA no WhatsApp',
-    price: 100,
-    from: true,
-    text: 'Atende e manda mensagens para os seus clientes pelo WhatsApp.',
-  },
-];
+/** O que cada adicional faz, por tipo. Nome e preço vêm da cotação do servidor (sem ela, a vitrine não mostra preço). */
+export const ADDON_TEXT = {
+  pedidos_site: 'O cliente faz o pedido pelo site da loja e ele chega direto no PDV.',
+  pedidos_ia: 'A IA lê os pedidos que chegam pelo WhatsApp e deixa prontos para você aprovar.',
+  agendamento_ia: 'A IA marca horários pelo WhatsApp, na agenda da loja. Precisa do Pedidos pelo site.',
+  cardapio_digital: 'O cliente lê o QR Code da mesa e vê os pratos no celular, com foto e preço.',
+};
+
+/** Nomes para a vitrine quando a cotação não chega. */
+export const ADDON_NAMES = {
+  pedidos_site: 'Pedidos pelo site',
+  pedidos_ia: 'Pedidos com IA',
+  agendamento_ia: 'Agendamento com IA',
+  cardapio_digital: 'Cardápio digital',
+};
 
 export const STEPS = [
-  { title: 'Compre pelo site', text: 'Preencha os dados da empresa e pague pelo Mercado Pago.' },
+  { title: 'Assine pelo site', text: 'Preencha os dados da empresa, o plano e o dia do vencimento. Você vê o valor e as datas antes de confirmar.' },
   { title: 'Receba por e-mail', text: 'Em poucos minutos chegam o código de ativação e o link do instalador.' },
-  { title: 'Instale e ative', text: 'Instale no computador da loja, digite o código e comece a vender.' },
+  {
+    title: 'Instale e ative',
+    text: `Combinamos com você o dia da instalação (R$ ${PLAN.installPrice}, negociável, paga uma vez). Com o código digitado, é só vender.`,
+  },
 ];
 
 /** Aviso sobre a conexão, mostrado depois dos passos. */
-export const OFFLINE_NOTE =
-  'Sem internet? O sistema confere a licença a cada 12 horas e continua funcionando por até 72 horas sem conexão.';
+export const OFFLINE_NOTE = `Sem internet? O sistema continua funcionando por até ${PLAN.offlineDays} dias sem conexão, com a licença em dia.`;
 
 /** Link do instalador. Vem do build; sem ele a página de download avisa. */
 export const INSTALLER_URL = import.meta.env?.VITE_INSTALLER_URL || '';

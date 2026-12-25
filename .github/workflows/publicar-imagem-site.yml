@@ -33,6 +33,18 @@ jobs:
           echo "curta=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
           echo "dono=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
+      # todai.com.br é de outra empresa: o site nunca sai apontando para lá, mesmo com a variável antiga (a mesma trava do Publicar.cmd).
+      - name: Endereço e e-mail do site
+        id: site
+        env:
+          URL: ${{ vars.VITE_SITE_URL }}
+          EMAIL: ${{ vars.VITE_COMPANY_EMAIL }}
+        run: |
+          de_outra() { printf '%s' "$1" | grep -qiE '(^|[@./])todai\.com\.br($|[/:?#])'; }
+          if [ -z "$URL" ] || de_outra "$URL"; then URL=https://todaibusiness.com; fi
+          if de_outra "$EMAIL"; then EMAIL=vendas@todaibusiness.com; fi
+          { echo "url=$URL"; echo "email=$EMAIL"; } >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -47,15 +59,10 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          # Nome novo (todai-site) e o antigo (oliver-site), a mesma imagem nos dois: o docker-compose da
-          # VPS ainda baixa "oliver-site" até o Panel-Desktop passar a usar "todai-site". Quando isso
-          # chegar à VPS, a segunda linha pode sair.
-          tags: |
-            ghcr.io/${{ steps.tag.outputs.dono }}/todai-site:${{ steps.tag.outputs.curta }}
-            ghcr.io/${{ steps.tag.outputs.dono }}/oliver-site:${{ steps.tag.outputs.curta }}
+          tags: ghcr.io/${{ steps.tag.outputs.dono }}/todai-site:${{ steps.tag.outputs.curta }}
           build-args: |
-            VITE_SITE_URL=${{ vars.VITE_SITE_URL || 'https://todaibusiness.com' }}
-            VITE_COMPANY_EMAIL=${{ vars.VITE_COMPANY_EMAIL }}
+            VITE_SITE_URL=${{ steps.site.outputs.url }}
+            VITE_COMPANY_EMAIL=${{ steps.site.outputs.email }}
             VITE_INSTALLER_URL=${{ vars.VITE_INSTALLER_URL }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

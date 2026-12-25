@@ -4,6 +4,7 @@
    da SPA e leitura do corpo da requisição.
    ========================================================================= */
 
+import { createHash } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { seoFor } from '../../shared/seo.js';
 
@@ -23,6 +24,33 @@ export function caminhoEstatico(dist, pathname) {
 
   if (alvo !== dist && !alvo.startsWith(dist + sep)) return null;
   return alvo;
+}
+
+/** Pastas de imagem e vídeo do site: mudam pouco e o nome não traz hash. */
+const MIDIA = /^\/(sistema|celular|projects)\//;
+
+/**
+ * Quanto tempo o navegador guarda o arquivo.
+ * · /assets traz hash no nome: para sempre.
+ * · imagens e vídeos: um dia sem perguntar, depois confere pelo ETag.
+ * · o resto (theme-init.js, robots.txt): pergunta sempre, e recebe 304 se não mudou.
+ */
+export function cacheDoArquivo(pathname) {
+  if (pathname.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  if (MIDIA.test(pathname)) return 'public, max-age=86400, stale-while-revalidate=604800';
+  return 'no-cache';
+}
+
+/** Impressão digital do conteúdo: não depende da data do arquivo, que muda a cada imagem Docker. */
+export const etagDe = (conteudo) => `"${createHash('sha1').update(conteudo).digest('base64url')}"`;
+
+/** O navegador já tem esta versão? (`If-None-Match`, com lista, `*` e prefixo `W/`.) */
+export function naoMudou(ifNoneMatch, etag) {
+  if (typeof ifNoneMatch !== 'string') return false;
+  return ifNoneMatch.split(',').some((parte) => {
+    const valor = parte.trim().replace(/^W\//, '');
+    return valor === '*' || valor === etag;
+  });
 }
 
 /**

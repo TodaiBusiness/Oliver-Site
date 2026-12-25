@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../../server/db/index.js';
 import { createApp } from '../../server/app.js';
 import { subscribeService } from '../../server/services/subscribe.js';
-import { request } from './helpers.js';
+import { capturandoConsole, request } from './helpers.js';
 
 const LICENSING = { baseUrl: 'https://licenciamento.exemplo', serviceKey: 'chave-de-servico-de-teste', timeoutMs: 5000 };
 const NUMERO = '4111111111111111';
@@ -44,22 +44,6 @@ async function setup({ status = 200, body = OK, fail = null, licensing = LICENSI
 const post = (app, body, headers) => request(app, 'POST', '/api/subscribe', { body, headers });
 const comCartao = (override) => ({ ...PEDIDO, card: { ...PEDIDO.card, ...override } });
 
-/** Captura tudo que o servidor escreve no console durante `fn`. */
-async function capturandoConsole(fn) {
-  const saved = {};
-  const linhas = [];
-  for (const nivel of ['log', 'info', 'warn', 'error', 'debug']) {
-    saved[nivel] = console[nivel];
-    console[nivel] = (...args) => linhas.push(args.map((a) => (a instanceof Error ? `${a.message}\n${a.stack}` : String(a))).join(' '));
-  }
-  try {
-    await fn();
-  } finally {
-    Object.assign(console, saved);
-  }
-  return linhas.join('\n');
-}
-
 test('encaminha a assinatura com o cartão só em dígitos e devolve apenas o resumo', async () => {
   const { app, calls, close } = await setup();
   try {
@@ -77,6 +61,7 @@ test('encaminha a assinatura com o cartão só em dígitos e devolve apenas o re
     assert.equal(sent.card.ccv, CCV);
     assert.equal(sent.holder.postalCode, '12220000');
     assert.equal(sent.remoteIp, '203.0.113.5', 'repassa o IP do visitante');
+    assert.equal(sent.installPrice, 0, 'a instalação vai sempre');
     assert.equal('acceptTerms' in sent, false);
   } finally {
     await close();
@@ -156,17 +141,28 @@ test('billingDay e devices vindos como texto são aceitos', async () => {
   }
 });
 
-test('limite estrito: 3 pedidos válidos por 10 minutos por visitante; inválido não conta', async () => {
+test('limite: 8 pedidos válidos por 10 minutos por visitante; inválido não conta', async () => {
   const { app, close } = await setup();
   try {
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       assert.equal((await post(app, { ...PEDIDO, billingDay: 1 }, { 'x-forwarded-for': '203.0.113.7' })).status, 400);
     }
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '203.0.113.7' })).status, 200);
     }
     assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '203.0.113.7' })).status, 429);
     assert.equal((await post(app, PEDIDO, { 'x-forwarded-for': '198.51.100.9' })).status, 200);
+  } finally {
+    await close();
+  }
+});
+
+test('429 da API chega como excesso de tentativas, não como site fora do ar', async () => {
+  const { app, close } = await setup({ status: 429 });
+  try {
+    const res = await post(app, PEDIDO);
+    assert.equal(res.status, 429);
+    assert.match(res.body.message, /várias vezes/);
   } finally {
     await close();
   }
@@ -262,5 +258,17 @@ test('nenhum log do servidor, auditoria ou analytics recebe o cartão', async ()
     }
   } finally {
     for (const c of [sucesso, recusado, invalido, erro500]) await c.close();
+  }
+});
+
+test('compra feita sem a bandeira do cartão conhecida continua sendo sucesso', async () => {
+  const { app, close } = await setup({ body: { ...OK, cardBrand: null } });
+  try {
+    const response = await post(app, PEDIDO);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.cardBrand, null);
+    assert.equal(response.body.cardLast4, '1111');
+  } finally {
+    await close();
   }
 });

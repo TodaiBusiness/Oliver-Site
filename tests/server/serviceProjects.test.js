@@ -102,7 +102,7 @@ test('CRUD completo: formato do contrato, slug, ordem e clientCount', async () =
     assert.deepEqual(
       Object.keys(p).sort(),
       ['id', 'slug', 'title', 'tagline', 'description', 'problem', 'solution', 'features', 'technologies',
-        'category', 'image', 'link', 'status', 'featured', 'isMockup', 'isPublic', 'clientCount',
+        'category', 'image', 'link', 'status', 'featured', 'isMockup', 'isPublic', 'sortOrder', 'clientCount',
         'createdAt', 'updatedAt'].sort()
     );
 
@@ -350,6 +350,80 @@ test('/api/projects (público): projeto público aparece; rascunho/oculto não; 
     r = await request(app, 'GET', '/api/projects');
     assert.deepEqual(r.body.projects.map((p) => p.title), ['Escondido']);
     assert.ok(rasc);
+  } finally {
+    close();
+  }
+});
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').toString('base64');
+const upload = (app, id, dataBase64 = PNG) =>
+  svc(app, 'POST', `/api/service/projects/${id}/image`, { body: { ...ACTOR, name: 'a.png', dataBase64 } });
+
+test('posição manual: ordena público e Panel, ausente não mexe, vazio volta ao automático', async () => {
+  const { app, close } = await setup();
+  try {
+    const a = (await create(app, { title: 'A', featured: true })).body.project;
+    const b = (await create(app, { title: 'B', sortOrder: 2 })).body.project;
+    await create(app, { title: 'C', sortOrder: 1 });
+    const titles = async (path) =>
+      (await svc(app, 'GET', path)).body.projects.map((p) => p.title);
+    assert.deepEqual(await titles('/api/service/projects'), ['C', 'B', 'A']);
+    assert.deepEqual(await titles('/api/projects'), ['C', 'B', 'A']);
+    assert.equal(a.sortOrder, null);
+
+    const put = (over) => svc(app, 'PUT', `/api/service/projects/${b.id}`, { body: full({ title: 'B', ...over }) });
+    assert.equal((await put({})).body.project.sortOrder, 2);
+    for (const bad of [-1, 1000, 1.5, 'x']) {
+      const r = await put({ sortOrder: bad });
+      assert.equal(r.status, 400, String(bad));
+      assert.ok(r.body.details.sortOrder);
+    }
+    for (const empty of [0, null]) {
+      await put({ sortOrder: 5 });
+      assert.equal((await put({ sortOrder: empty })).body.project.sortOrder, null);
+    }
+  } finally {
+    close();
+  }
+});
+
+test('imagem: conteúdo validado, rota pública versionada, sem órfã', async () => {
+  const { app, ctx, close } = await setup();
+  try {
+    const p = (await create(app)).body.project;
+    const bad = await upload(app, p.id, Buffer.from('<html></html>').toString('base64'));
+    assert.equal(bad.status, 400);
+    assert.match(bad.body.details.image, /Formato não aceito/);
+    assert.equal((await upload(app, 9999)).status, 404);
+    assert.equal((await svc(app, 'POST', `/api/service/projects/${p.id}/image`, { key: null })).status, 401);
+
+    const first = (await upload(app, p.id)).body.project.image;
+    assert.match(first, new RegExp(`^/api/projects/${p.id}/image/[0-9a-f]{16}$`));
+    const got = await request(app, 'GET', first);
+    assert.equal(got.status, 200);
+    assert.equal(got.headers['Content-Type'], 'image/png');
+    assert.equal(got.headers['X-Content-Type-Options'], 'nosniff');
+    assert.match(got.headers['Cache-Control'], /immutable/);
+    assert.deepEqual(got.buffer, Buffer.from(PNG, 'base64'));
+
+    const second = (await upload(app, p.id, Buffer.from('ffd8ffe000104a46', 'hex').toString('base64'))).body.project.image;
+    assert.notEqual(second, first);
+    assert.equal((await request(app, 'GET', first)).status, 404);
+
+    const put = (over) => svc(app, 'PUT', `/api/service/projects/${p.id}`, { body: full(over) });
+    /* Endereço velho vindo do editor não derruba a imagem atual. */
+    assert.equal((await put({ image: first })).body.project.image, second);
+    assert.equal((await put({ image: second, isPublic: false })).body.project.image, second);
+    assert.equal((await request(app, 'GET', second)).status, 404, 'projeto oculto');
+
+    const rows = async () => Number((await ctx.db.queryOne('SELECT COUNT(*) AS t FROM project_images')).t);
+    await put({ image: 'https://exemplo.com/b.png' });
+    assert.equal(await rows(), 0);
+
+    await upload(app, p.id);
+    assert.equal(await rows(), 1);
+    await svc(app, 'DELETE', `/api/service/projects/${p.id}`, { query: ACTOR });
+    assert.equal(await rows(), 0);
   } finally {
     close();
   }

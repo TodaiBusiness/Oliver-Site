@@ -49,6 +49,8 @@ DROP TABLE IF EXISTS messages CASCADE;
 
 DROP TABLE IF EXISTS project_requests CASCADE;
 
+DROP TABLE IF EXISTS project_images CASCADE;
+
 DROP TABLE IF EXISTS projects CASCADE;
 
 DROP TABLE IF EXISTS users CASCADE;
@@ -90,6 +92,8 @@ DROP TABLE IF EXISTS users CASCADE;
 SELECT * FROM users;
 
 SELECT * FROM projects;
+
+SELECT * FROM project_images;
 
 SELECT * FROM client_projects;
 

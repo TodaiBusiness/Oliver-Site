@@ -15,7 +15,7 @@ export default function Terms() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Termos de uso do {PLAN.name}</h1>
-        <p className="legal__updated">Versão de 16/12/2026</p>
+        <p className="legal__updated">Versão de 25/12/2026</p>
 
         <h2>1. Quem oferece o serviço</h2>
         <p>
@@ -27,7 +27,7 @@ export default function Terms() {
 
         <h2>2. O que você contrata</h2>
         <p>
-          Você contrata uma licença de uso, por assinatura mensal, do sistema
+          Você contrata uma licença de uso, por assinatura mensal ou, quando oferecida, anual, do sistema
           de estoque e ponto de venda para Windows. O software continua sendo
           nosso: a assinatura dá o direito de usá-lo, não de copiá-lo,
           revendê-lo ou desmontá-lo.
@@ -36,8 +36,9 @@ export default function Terms() {
         <h2>3. Preço e computadores</h2>
         <ul>
           <li>
-            Instalação a partir de {formatBRL(PLAN.installPrice)}, paga uma vez. O valor varia com o número de
-            computadores e é combinado antes da instalação.
+            Instalação obrigatória: {formatBRL(PLAN.installPrice)}, preço negociável antes da assinatura, paga uma única
+            vez. Quem assina pela página Assinar paga a instalação junto com a primeira cobrança; na página Comprar ou
+            combinando direto conosco, ela é paga à parte. O valor não muda com o número de computadores.
           </li>
           <li>
             Mensalidade a partir de {formatBRL(PLAN.basePrice)} com {PLAN.includedDevices} computador incluído. O valor
@@ -45,26 +46,50 @@ export default function Terms() {
           </li>
           <li>{formatBRL(PLAN.extraDevicePrice)} por mês para cada computador adicional, até {PLAN.maxDevices}.</li>
           <li>Acima de {PLAN.maxDevices} computadores o valor é combinado diretamente.</li>
+          <li>
+            Plano anual, quando oferecido: você paga de uma vez o valor mostrado na tela e usa por 12 meses. A renovação é
+            anual, no dia de cobrança escolhido.
+          </li>
+          <li>
+            Adicionais (como pedidos pelo site ou cardápio digital) são opcionais e somam o valor mostrado na tela à
+            mensalidade.
+          </li>
           <li>O valor cobrado é o calculado no momento da compra, mostrado antes do pagamento.</li>
         </ul>
 
         <h2>4. Pagamento</h2>
         <p>
-          Comprando pelo site, a cobrança é recorrente, mensal, no cartão, e é
-          processada pelo Mercado Pago. Nós não recebemos nem guardamos os
-          dados do seu cartão. Também é possível combinar o pagamento
+          Comprando pelo site, a cobrança é recorrente, mensal ou anual, no
+          cartão ou, quando oferecido, no Pix, e é
+          processada por uma empresa de pagamentos: o Asaas, quando você
+          assina na página Assinar, ou o Mercado Pago, quando compra na página
+          Comprar. No Asaas, você digita o cartão no nosso site: os dados passam
+          pelos nossos servidores só para chegar ao Asaas e não são gravados por
+          nós. No Mercado Pago, o cartão é digitado na página deles e não passa
+          por nós. Também é possível combinar o pagamento
           diretamente conosco pelo WhatsApp; nesse caso registramos cada
           pagamento recebido e a licença vale pelo período pago.
         </p>
+        <ul>
+          <li>
+            <strong>Pix:</strong> a assinatura começa quando o pagamento é confirmado. Um código não pago dentro do prazo
+            mostrado na tela perde a validade e o pedido é encerrado, sem cobrança.
+          </li>
+          <li>
+            <strong>Troca do cartão:</strong> é feita por um link pessoal, com prazo de validade e que serve para uma troca.
+            Não repasse esse link. Se houver uma cobrança vencida, ela é feita no cartão novo no momento da troca, uma única
+            vez, com o valor mostrado antes de você confirmar.
+          </li>
+        </ul>
 
         <h2>5. Ativação e uso</h2>
         <p>
-          Depois da confirmação do pagamento enviamos por e-mail um código de
+          Depois da confirmação do pagamento, enviamos por e-mail um código de
           ativação e o link do instalador. O código tem prazo para ser usado,
           informado no e-mail, e vale para a sua empresa: não o compartilhe.
           Cada computador ativado ocupa uma das vagas contratadas. O sistema
-          confere a licença pela internet a cada 12 horas e funciona por até 72
-          horas sem conexão.
+          confere a licença pela internet a cada 12 horas e funciona por até{' '}
+          {PLAN.offlineDays} dias sem conexão, com a licença em dia.
         </p>
 
         <h2>6. Se o pagamento não for confirmado</h2>
@@ -77,21 +102,29 @@ export default function Terms() {
           uso.
         </p>
 
-        <h2>7. Cancelamento</h2>
+        <h2>7. Cancelamento e devolução</h2>
         <p>
-          Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp, ou
-          pelo próprio Mercado Pago no caso da cobrança recorrente. O
-          cancelamento interrompe as próximas cobranças. Para compras feitas
-          fora de loja física, quando a lei do consumidor se aplica ao seu
-          caso, você também tem o direito de desistir em até 7 dias
-          corridos da contratação, com devolução do valor pago.
+          Você pode cancelar quando quiser, pedindo por e-mail ou WhatsApp. Se
+          a cobrança for pelo Mercado Pago, também pode cancelar direto na sua
+          conta de lá.
         </p>
+        <p>
+          Você pode desistir em até 7 dias corridos da assinatura: devolvemos
+          todo o valor pago, a mensalidade ou anuidade e a instalação. Depois
+          dos 7 dias, o cancelamento interrompe as próximas cobranças e o
+          sistema continua liberado até o fim do período já pago, no plano
+          mensal e no anual, sem devolução. Se um pagamento for devolvido ou
+          contestado no cartão, o período correspondente deixa de contar como
+          pago.
+        </p>
+        <p>Essa regra não tira direitos garantidos por lei.</p>
 
         <h2>8. Os dados da sua loja</h2>
         <p>
           As vendas, o estoque e os cadastros que você registra são seus. Eles
-          ficam num banco de dados reservado à sua loja, em servidores que nós
-          mantemos, e fazemos cópias de segurança periódicas. Usamos esses dados
+          ficam num banco de dados reservado à sua loja, que pode rodar num
+          computador da própria loja ou em servidores que nós mantemos, com
+          cópias de segurança periódicas. Usamos esses dados
           apenas para o sistema funcionar e para dar suporte quando você pedir.
           A forma como tratamos dados pessoais está na{' '}
           <Link to="/privacidade">Política de privacidade</Link>.

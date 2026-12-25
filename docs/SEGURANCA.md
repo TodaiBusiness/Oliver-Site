@@ -44,8 +44,8 @@ bugs que achou e corrigiu os itens marcados com a data, e de novo em 16/11/2026 
   (e `isAdmin` na tela); o login em dois passos nunca olhou o papel. Agora só ADMIN e CLIENT passam, e conta com login desligado
   (usuário de sistema "TODAI Atendimento") é recusada com 403. Todas as proteções acima valem igual para o cliente.
 - **Limitação (sem e-mail de reset de 2FA)**: quem perde o celular **e** os códigos de recuperação não consegue se recuperar sozinho;
-  precisa falar com a equipe, que remove o 2FA direto no banco (`scripts/admin-2fa-reset.mjs <e-mail>`; reset pelo Panel fica para depois).
-  Pendência registrada em `docs/PENDENCIAS.md` (P-020).
+  fala com a equipe, que confere a identidade e desliga o 2FA na ficha da conta, no Panel (`POST /api/service/clients/:id/reset-2fa`: só cliente, encerra
+  as sessões, audita com o autor e avisa por e-mail). `scripts/admin-2fa-reset.mjs` é só para administrador.
 
 ### Senha, sessões e inatividade
 
@@ -214,7 +214,10 @@ subdomínios; `src/utils/checkoutUrl.js`).
     Nenhuma resposta traz o e-mail do usuário de sistema nem colunas internas.
   - **Exclusão**: `DELETE ... WHERE NOT EXISTS (client_projects)` num único comando (sem corrida com um vínculo novo). Com vínculo: 409 `{ error/code: "PROJETO_VINCULADO", message, clientCount }`
     e nada é apagado (o `ON DELETE CASCADE` do banco nunca é acionado por aqui). O Panel oferece "Ocultar do site" (`isPublic=false`).
-  - Projeto `isPublic=false` (ou rascunho oculto) não sai em `/api/projects`; confirmado por teste. Rotas e front públicos não mudaram.
+  - Projeto `isPublic=false` (ou rascunho oculto) não sai em `/api/projects`; confirmado por teste.
+  - **Posição** (`sortOrder`, 1 a 999): ausente não mexe; `0` ou nulo volta ao automático (destaque e mais novo). Quem tem posição vem primeiro.
+  - **Imagem** (`POST /api/service/projects/:id/image`, `{ actorId, actorName, name, dataBase64 }`): conferida pelo conteúdo como a do chat, uma por projeto
+    em `project_images`. Sai em `GET /api/projects/:id/image/:versao`, só de projeto público e só a versão atual; o endereço muda com o conteúdo.
 
 - **Aprovação de cliente novo** (`GET /api/service/clients?status=`, `GET /api/service/clients/pending-count`, `POST /api/service/clients/:id/approve|reject`):
   ver `docs/APROVACAO_CLIENTES.md`. Auditoria `CLIENTE_AUTORIZADO`/`CLIENTE_RECUSADO`/`CADASTRO_AVISO_ADMIN_FALHOU`, nunca com o e-mail do cliente.
@@ -253,6 +256,13 @@ subdomínios; `src/utils/checkoutUrl.js`).
   - **Modelos** (`reply_templates`): título 1..60 (sem controle), texto 1..2000 (só tab/quebra de linha entre os controles), máx. 50 (409 `LIMITE_DE_MODELOS`, checado dentro do `INSERT`), PUT exige objeto completo
     (400 com todos os campos ruins de uma vez, inclusive `actorId/actorName`). Texto puro: guardado e devolvido sem interpretação (HTML fica como caracteres; o site nunca o renderiza, o Panel mostra como texto).
     Auditoria `MODELO_RESPOSTA_CRIADO/EDITADO/EXCLUIDO` com `{title, actorId, actorName}`, nunca o texto do modelo. Modelos são compartilhados por toda a equipe (sem dono).
+
+### Limites conhecidos da caixa de conversas
+
+- A busca varre as mensagens (`LIKE '%termo%'`): boa até dezenas de milhares; depois disso, criar índice trigram. Não ignora acento (`acao` não acha `ação`).
+- `conversations/changes` usa cursor de tempo com 2 s de sobreposição: o mesmo id pode repetir, e o Panel já trata como repetição.
+- O teto de 50 modelos pode passar em 1 se dois forem criados no mesmo instante no PostgreSQL.
+- `{nome}` e `{assunto}` dos modelos são texto para o site; quem troca é o Panel.
 
 ## Visitas do site
 

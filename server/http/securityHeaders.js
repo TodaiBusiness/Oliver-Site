@@ -13,6 +13,8 @@
    · img-src data: cobre a textura de ruído do CSS e a prévia das imagens.
    ========================================================================= */
 
+import { isSecretPath } from '../../shared/seo.js';
+
 export const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; " +
@@ -30,3 +32,12 @@ export const SECURITY_HEADERS = Object.freeze({
      (e as imagens do chat) usam `same-origin`, definido em app.js. */
   'Cross-Origin-Resource-Policy': 'same-site',
 });
+
+/**
+ * Cabeçalhos do HTML de cada rota. Onde o endereço leva um código secreto
+ * (/trocar-cartao/<código>), a página não o manda no Referer nem fica em cache.
+ */
+export function pageHeaders(pathname) {
+  if (!isSecretPath(pathname)) return { ...SECURITY_HEADERS, 'Cache-Control': 'no-cache' };
+  return { ...SECURITY_HEADERS, 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+}

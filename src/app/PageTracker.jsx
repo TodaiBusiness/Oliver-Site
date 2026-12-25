@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { isSecretPath } from '../../shared/seo.js';
 import { useConsent } from '../hooks/useConsent.js';
 
 /** Áreas logadas: não são o site público e não entram na medição. */
@@ -33,6 +34,7 @@ export default function PageTracker() {
 
     if (!allowed) return;
     if (trackingRefused()) return;
+    if (isSecretPath(pathname)) return; // o endereço leva o código de troca do cartão
     if (PRIVATE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return;
 
     const payload = { path: pathname, entry };

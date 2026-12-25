@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import ThemedShot from '../components/ThemedShot.jsx';
 import { MORE_MODULES, OFFLINE_NOTE, PRODUCT, STEPS, TOUR } from '../data/product.js';
 
 /** Tamanho das capturas em public/sistema (evita o salto de layout). */
@@ -74,18 +75,7 @@ export default function Product() {
             {/* A chave refaz o quadro a cada aba: é o que dispara a troca suave. */}
             {/* No celular o quadro rola de lado: tabIndex deixa rolar pelo teclado (setas). */}
             <figure className="tour__frame" key={current.id} tabIndex={0} aria-label={`${current.tab}: captura de tela`}>
-              {['escuro', 'claro'].map((theme) => (
-                <img
-                  key={theme}
-                  className={`tour__shot shot-${theme}`}
-                  src={`/sistema/${current.id}-${theme}.webp`}
-                  alt={current.alt}
-                  width={SHOT_W}
-                  height={SHOT_H}
-                  loading="lazy"
-                  decoding="async"
-                />
-              ))}
+              <ThemedShot base={`/sistema/${current.id}`} className="tour__shot" alt={current.alt} width={SHOT_W} height={SHOT_H} />
             </figure>
 
             <div className="tour__facts">

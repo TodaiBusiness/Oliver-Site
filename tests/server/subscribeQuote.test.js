@@ -55,8 +55,10 @@ test('API fora, com erro, resposta estranha ou desligada: estimativa local, nunc
       const r = await get(app, { devices: '2', billingDay: '20' });
       assert.equal(r.status, 200);
       assert.deepEqual(r.body, {
-        estimated: true, amount: 180, firstChargeAmount: 180,
+        estimated: true, amount: 180, firstChargeAmount: 730, installAmount: 550,
         firstChargeDate: '2026-11-20', nextDueDate: '2026-12-20', billingDay: 20,
+        /* Sem a API configurada não há como cobrar: a tela não pede o cartão. */
+        ...(app === casos.at(-1).app ? { options: { available: false } } : {}),
       });
     }
   } finally {
@@ -104,6 +106,86 @@ test('limite folgado por visitante: 60 por minuto, depois 429', async () => {
     }
     assert.equal((await get(app, { devices: '1', billingDay: '15' }, h)).status, 429);
     assert.equal((await get(app, { devices: '1', billingDay: '15' }, { 'x-forwarded-for': '198.51.100.1' })).status, 200);
+  } finally {
+    await close();
+  }
+});
+
+const COM_OPCOES = {
+  ...API, firstChargeAmount: 700, installAmount: 550, installNegotiated: false,
+  cycle: 'monthly', method: 'card', monthlyAmount: 150, yearlySavings: 0, addons: [],
+  options: { yearly: false, yearlyPaidMonths: 0, pixMonthly: false, pixYearly: false, installPrice: 550, available: false },
+};
+
+test('cotação: repassa a instalação, o que está disponível e o código do link', async () => {
+  const { app, calls, close } = await setup({ body: { ...COM_OPCOES, firstChargeAmount: 550, installAmount: 400, installNegotiated: true } });
+  try {
+    const { body } = await get(app, { devices: '1', billingDay: '20', installOffer: 'abc.DEF_1-2' });
+    assert.match(calls[0].url, /&installOffer=abc\.DEF_1-2$/);
+    assert.equal(body.installAmount, 400);
+    assert.equal(body.installNegotiated, true);
+    assert.equal(body.firstChargeAmount, 550);
+    assert.equal(body.amount, 150);
+    assert.equal(body.options.installPrice, 550);
+    assert.equal(body.options.available, false);
+    assert.equal('offerExpired' in body, false);
+    /* O código entra na chave do cache: sem ele, é outra cotação. */
+    await get(app, { devices: '1', billingDay: '20' });
+    await get(app, { devices: '1', billingDay: '20', installOffer: 'outro' });
+    await get(app, { devices: '1', billingDay: '20', installOffer: 'outro' });
+    assert.equal(calls.length, 3);
+  } finally {
+    await close();
+  }
+});
+
+test('cotação: API antiga, sem `available` nem instalação, continua disponível', async () => {
+  const antiga = { ...COM_OPCOES, firstChargeAmount: 150, options: { yearly: false, pixMonthly: false, pixYearly: false } };
+  delete antiga.installAmount;
+  delete antiga.installNegotiated;
+  const { app, close } = await setup({ body: antiga });
+  try {
+    const { body } = await get(app, { devices: '1', billingDay: '20' });
+    assert.equal(body.options.available, true);
+    assert.equal('installAmount' in body, false);
+  } finally {
+    await close();
+  }
+});
+
+test('cotação: código vencido volta o preço normal com `offerExpired`', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    const vencida = String(url).includes('installOffer');
+    const body = vencida ? { errors: { InstallOffer: ['vencida'] } } : COM_OPCOES;
+    return { ok: !vencida, status: vencida ? 400 : 200, text: async () => JSON.stringify(body) };
+  };
+  const db = await createTestDb();
+  await db.init();
+  const app = createApp(db, { subscribeQuote: subscribeQuoteService({ fetchImpl, licensing: LICENSING }) });
+  try {
+    const { status, body } = await get(app, { devices: '1', billingDay: '20', installOffer: 'velho' });
+    assert.equal(status, 200);
+    assert.equal(body.offerExpired, true);
+    assert.equal(body.installAmount, 550);
+    assert.equal(body.estimated, false);
+    assert.equal(calls.length, 2);
+  } finally {
+    await db.close();
+  }
+});
+
+test('cotação: código malfeito não vai à API e conta como vencido, mesmo com a normal em cache', async () => {
+  const { app, calls, close } = await setup({ body: COM_OPCOES });
+  try {
+    assert.equal('offerExpired' in (await get(app, { devices: '1', billingDay: '20' })).body, false);
+    for (const installOffer of ['a b', '<x>', 'a'.repeat(201)]) {
+      const { body } = await get(app, { devices: '1', billingDay: '20', installOffer });
+      assert.equal(body.offerExpired, true, installOffer);
+    }
+    assert.equal(calls.length, 1);
+    assert.doesNotMatch(calls[0].url, /installOffer/);
   } finally {
     await close();
   }

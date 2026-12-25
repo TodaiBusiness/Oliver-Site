@@ -24,7 +24,7 @@ const STORAGE_ITEMS = [
     where: 'Cookie',
     purpose:
       'Mantém você conectado no portal de pedidos de UMA loja (/l/nome-da-loja). Existe um por loja, só vale naquela loja e só depois do login.',
-    life: 'Até 30 dias; expira antes se a conta ficar parada por 7 dias ou se você sair.',
+    life: 'Com “Continuar conectado” marcado, até 60 dias, renovados enquanto você usa. Sem marcar, até 30 dias, e expira antes se a conta ficar parada por 7 dias. Sair apaga nos dois casos.',
     category: 'Necessário',
   },
   {
@@ -62,6 +62,20 @@ const STORAGE_ITEMS = [
     life: 'Até fechar a aba.',
     category: 'Necessário',
   },
+  {
+    name: 'todai-pix',
+    where: 'Armazenamento da aba (sessionStorage)',
+    purpose: 'Guarda o Pix que você gerou ao assinar (código, valor e prazo), para recarregar a página sem fazer outro pedido. Não contém dado pessoal.',
+    life: 'Até sair da página depois de pagar, ou até fechar a aba.',
+    category: 'Necessário',
+  },
+  {
+    name: 'todai-troca-cartao',
+    where: 'Armazenamento da aba (sessionStorage)',
+    purpose: 'Guarda o código do seu link de troca de cartão, para ele não ficar no endereço da página.',
+    life: 'Até terminar a troca ou fechar a aba.',
+    category: 'Necessário',
+  },
 ];
 
 export default function Privacy() {
@@ -69,7 +83,7 @@ export default function Privacy() {
     <SiteShell>
       <article className="legal">
         <h1 className="legal__title">Política de privacidade</h1>
-        <p className="legal__updated">Versão de 22/12/2026</p>
+        <p className="legal__updated">Versão de 24/12/2026</p>
         <p className="legal__note">
           Texto a ser revisado por profissional jurídico. Ele descreve o que o site e o sistema
           fazem hoje.
@@ -106,9 +120,15 @@ export default function Privacy() {
             com os dados do cadastro para poder decidir.
           </li>
           <li>
-            <strong>Pagamento:</strong> quem processa é o Mercado Pago. Não
-            recebemos nem guardamos número de cartão; recebemos a confirmação
-            do pagamento e o estado da assinatura.
+            <strong>Pagamento:</strong> quem processa é o Asaas (página Assinar)
+            ou o Mercado Pago (página Comprar). Na página Assinar, os dados do
+            cartão passam pelos nossos servidores só para chegar ao Asaas e não
+            são gravados; guardamos apenas a bandeira e os quatro últimos
+            números. Na troca do cartão é igual. No Pix, geramos o código com o
+            Asaas e guardamos o pedido e se ele foi pago; não recebemos os
+            dados da sua conta no banco. Na página Comprar, o cartão é digitado no Mercado Pago e
+            não passa por nós. Dos dois recebemos a confirmação do pagamento e
+            o estado da assinatura.
           </li>
         </ul>
 
@@ -208,8 +228,8 @@ export default function Privacy() {
 
         <h2>3. Com quem compartilhamos</h2>
         <p>
-          Apenas com quem é necessário para o serviço funcionar: o Mercado Pago
-          (pagamentos) e os provedores de hospedagem e de e-mail que usamos.
+          Apenas com quem é necessário para o serviço funcionar: o Asaas e o
+          Mercado Pago (pagamentos) e os provedores de hospedagem e de e-mail que usamos.
           Não vendemos dados pessoais.
         </p>
 

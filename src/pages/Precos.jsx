@@ -5,10 +5,11 @@ import Pricing from '../sections/Pricing.jsx';
 import FinalCta from '../sections/FinalCta.jsx';
 import Faq from '../components/Faq.jsx';
 import { SERVICES } from '../data/services.js';
-import { PLAN } from '../../shared/plan.js';
+import { CANCEL_NOTE, PLAN, REFUND_PITCH } from '../../shared/plan.js';
+import useOffer from '../hooks/useOffer.js';
 import { reais } from '../utils/money.js';
 
-const FAQ = [
+const SERVICES_FAQ = [
   {
     q: 'Por que landing page, site e sistema não têm preço na tela?',
     a: 'Porque o valor depende do que você precisa: quantidade de telas, textos, integrações e regras. Preferimos entender o projeto e mandar uma proposta por escrito a chutar um número.',
@@ -17,14 +18,38 @@ const FAQ = [
     q: 'A proposta tem custo?',
     a: 'Não. Você conta a ideia, recebe a proposta e só segue se aprovar.',
   },
-  {
-    q: 'O TODAI também é sob orçamento?',
-    a: `Não. A mensalidade parte de ${reais(PLAN.basePrice)} com ${PLAN.includedDevices} computador, mais ${reais(PLAN.extraDevicePrice)} por computador a mais, e dá para ver o total na hora da compra. A instalação parte de ${reais(PLAN.installPrice)} e varia com o número de computadores; para pacotes grandes fazemos preço especial.`,
-  },
 ];
+
+/** Dúvidas sobre o TODAI. Anual e Pix só entram quando o servidor diz que estão valendo. */
+export function systemFaq(offer) {
+  return [
+    {
+      q: 'O TODAI também é sob orçamento?',
+      a: `Não. A mensalidade parte de ${reais(offer?.monthly ?? PLAN.basePrice)} com ${PLAN.includedDevices} computador, mais ${reais(PLAN.extraDevicePrice)} por computador a mais, e dá para ver o total na hora da compra. A instalação custa ${reais(PLAN.installPrice)} (preço negociável), é paga uma vez só, junto com a primeira cobrança, e não muda com o número de computadores; para pacotes grandes fazemos preço especial.`,
+    },
+    {
+      q: 'Posso testar antes de decidir?',
+      a: `${REFUND_PITCH}. Você assina e paga na hora; se pedir o cancelamento em até 7 dias da assinatura, recebe de volta a mensalidade e a instalação.`,
+    },
+    offer?.yearly && {
+      q: 'Vale a pena o plano anual?',
+      a: `Você paga ${offer.yearly.paid} meses de uma vez e usa 12. Com 1 computador, são ${reais(offer.yearly.savings)} de economia por ano. A tela de assinatura mostra a conta com os computadores e os adicionais da sua loja.`,
+    },
+    offer?.pix && {
+      q: 'Posso pagar com Pix?',
+      a: `Sim${offer.pixYearlyOnly ? ', no plano anual' : ''}. A tela mostra o QR Code e o código copia e cola, e a loja é liberada quando o pagamento cai.`,
+    },
+    { q: 'Posso cancelar quando quiser?', a: `${CANCEL_NOTE}${offer?.yearly ? ' Vale para o plano mensal e para o anual.' : ''}` },
+    {
+      q: 'Meu cartão venceu. Como eu troco?',
+      a: 'Peça o link de troca pelo WhatsApp. Você digita o cartão novo na página do link e as próximas cobranças passam para ele. Se houver uma cobrança em aberto, ela é paga na troca, uma única vez, e o valor aparece antes de confirmar.',
+    },
+  ].filter(Boolean);
+}
 
 /** Preços: o TODAI tem valor público; os serviços são sob orçamento. */
 export default function Precos() {
+  const offer = useOffer();
   return (
     <>
       <PageHero
@@ -74,7 +99,7 @@ export default function Precos() {
           <h2 className="section-head__title" id="preco-faq">
             Dúvidas sobre preço
           </h2>
-          <Faq items={FAQ} />
+          <Faq items={[...systemFaq(offer), ...SERVICES_FAQ]} />
         </div>
       </section>
 

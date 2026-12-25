@@ -6,14 +6,16 @@
    viraria XSS armazenado no site público.
    ========================================================================= */
 
+import { createHash } from 'node:crypto';
 import {
   AUDIT_ACTIONS,
   LIMITS,
   PROJECT_STATUS,
   PROJECT_STATUS_VALUES,
 } from '../config.js';
-import { conflict, notFound } from '../http/errors.js';
+import { badRequest, conflict, notFound } from '../http/errors.js';
 import { cleanText, createValidator, pick } from '../http/validation.js';
+import { validarImagemBase64 } from '../security/imageValidation.js';
 
 /** Campos que o admin pode enviar. Qualquer outro é ignorado. */
 const EDITABLE_FIELDS = [
@@ -31,7 +33,13 @@ const EDITABLE_FIELDS = [
   'featured',
   'isMockup',
   'isPublic',
+  'sortOrder',
 ];
+
+const SORT_ORDER_MAX = 999;
+
+/** Começo do endereço da imagem guardada no banco (o resto é a versão do conteúdo). */
+const imagePath = (id) => `/api/projects/${Number(id)}/image/`;
 
 const ALLOWED_LINK_PROTOCOLS = ['http:', 'https:'];
 
@@ -122,6 +130,15 @@ export function projectsService(ctx) {
     if (data.status !== undefined) {
       validator.oneOf('status', data.status, PROJECT_STATUS_VALUES, 'O status');
     }
+    /* Ausente = não mexe; vazio ou 0 = volta ao automático. */
+    let sortOrder;
+    if (data.sortOrder !== undefined) {
+      sortOrder = Number(data.sortOrder) || null;
+      const empty = [null, '', 0, '0'].includes(data.sortOrder);
+      if (!empty && !(Number.isInteger(sortOrder) && sortOrder >= 1 && sortOrder <= SORT_ORDER_MAX)) {
+        validator.fail('sortOrder', `A posição vai de 1 a ${SORT_ORDER_MAX}.`);
+      }
+    }
     validator.assert();
 
     const toList = (value) =>
@@ -152,6 +169,7 @@ export function projectsService(ctx) {
       featured: data.featured ? 1 : 0,
       isMockup: data.isMockup === false ? 0 : 1,
       isPublic: data.isPublic === false ? 0 : 1,
+      sortOrder,
     };
   };
 
@@ -192,6 +210,15 @@ export function projectsService(ctx) {
       if (!existing) throw notFound('Projeto não encontrado.');
 
       const data = await normalize(input, { id });
+
+      /* Editor aberto antes da última troca manda o endereço velho: vale o atual.
+         Endereço de fora (ou vazio) apaga a imagem guardada, para não ficar órfã. */
+      const version = await ctx.projects.imageVersion(id);
+      if (data.image?.startsWith(imagePath(id))) {
+        data.image = version ? imagePath(id) + version : null;
+      } else if (version) {
+        await ctx.projects.deleteImage(id);
+      }
       await ctx.projects.update(id, data);
 
       await ctx.audit.log({
@@ -203,6 +230,43 @@ export function projectsService(ctx) {
       });
 
       return this.getById(id);
+    },
+
+    async setImage(admin, id, input, auditExtra = {}) {
+      const existing = await ctx.projects.findById(id);
+      if (!existing) throw notFound('Projeto não encontrado.');
+
+      let image;
+      try {
+        image = validarImagemBase64({ dataBase64: input?.dataBase64, filename: input?.name });
+      } catch (problem) {
+        throw badRequest(problem.message, { image: problem.message });
+      }
+      const version = createHash('sha256').update(image.buffer).digest('hex').slice(0, 16);
+      await ctx.projects.saveImage(
+        existing.id,
+        { version, mime: image.mime, size: image.size, content: image.buffer },
+        imagePath(existing.id) + version
+      );
+
+      await ctx.audit.log({
+        userId: admin.id,
+        action: AUDIT_ACTIONS.PROJECT_UPDATED,
+        resourceType: 'project',
+        resourceId: id,
+        details: { title: existing.title, imagem: 'enviada', ...auditExtra },
+      });
+    },
+
+    /** Só projeto público e só a versão atual; o resto é 404. */
+    async publicImage(id, version) {
+      const row = await ctx.projects.findPublicImage(id, version);
+      if (!row) throw notFound('Imagem não encontrada.');
+      return {
+        buffer: Buffer.from(row.content),
+        contentType: row.mime,
+        filename: `projeto-${id}.${row.mime.split('/')[1]}`,
+      };
     },
 
     async remove(admin, id) {

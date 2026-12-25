@@ -7,9 +7,10 @@
    ========================================================================= */
 
 import { PLAN } from './plan.js';
+import { RAMOS_NAV } from './ramos.js';
 
 const COMPANY = 'TODAI';
-const PRICE = `instalação a partir de R$ ${PLAN.installPrice} e mensalidade a partir de R$ ${PLAN.basePrice}`;
+const PRICE = `instalação de R$ ${PLAN.installPrice} (negociável) e mensalidade a partir de R$ ${PLAN.basePrice}`;
 
 /** Rotas públicas: aparecem no Google. */
 const PUBLIC = {
@@ -25,9 +26,10 @@ const PUBLIC = {
     title: `Conheça o PDV do ${PLAN.name} tela a tela | ${COMPANY}`,
     description: `Teste o caixa, o pagamento, o fechamento, o estoque e a busca Ctrl+K do ${PLAN.name} direto no navegador. Veja o que cada tela faz.`,
   },
+  ...Object.fromEntries(RAMOS_NAV.map((ramo) => [ramo.to, ramo.seo])),
   '/assinar': {
     title: `Assinar o ${PLAN.name} | ${COMPANY}`,
-    description: `Assine o ${PLAN.name} com cartão e escolha o dia da cobrança: 15, 20 ou 30.`,
+    description: `Assine o ${PLAN.name} pelo site: ${PRICE}. Você vê o valor e as datas antes de confirmar e escolhe o dia da cobrança.`,
   },
   '/precos': {
     title: `Preços | ${PLAN.name} e serviços sob orçamento | ${COMPANY}`,
@@ -83,8 +85,11 @@ const PUBLIC = {
 const PRIVATE = [
   ['/obrigado', `Compra recebida | ${PLAN.name}`],
   ['/minha-licenca', `Minha licença | ${PLAN.name}`],
+  ['/trocar-cartao', `Trocar o cartão | ${PLAN.name}`],
   ['/login', `Entrar | ${COMPANY}`],
   ['/cadastro', `Criar conta | ${COMPANY}`],
+  ['/esqueci-senha', `Recuperar a senha | ${COMPANY}`],
+  ['/redefinir-senha', `Criar nova senha | ${COMPANY}`],
   ['/area-do-cliente', `Área do cliente | ${COMPANY}`],
   ['/cliente', `Área do cliente | ${COMPANY}`],
   ['/admin', `Painel | ${COMPANY}`],
@@ -93,6 +98,16 @@ const PRIVATE = [
 ];
 
 const NOT_FOUND = { title: `Página não encontrada | ${COMPANY}`, description: PUBLIC['/'].description, noindex: true, notFound: true };
+
+/** Mapa do site para buscadores: todas as rotas públicas, e só elas. `/comprar` fica de fora: a compra principal é `/assinar`. */
+export function sitemapXml(baseUrl) {
+  const urls = Object.keys(PUBLIC)
+    .filter((path) => path !== '/comprar')
+    .map((path) => `  <url><loc>${escapeHtml(`${baseUrl}${path}`)}</loc></url>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+export const robotsTxt = (baseUrl) => `User-agent: *\nAllow: /\n\nSitemap: ${baseUrl}/sitemap.xml\n`;
 
 /** Caminho normalizado como o React Router: sem barra final e sem diferenciar maiúsculas. */
 export function normalizeSeoPath(pathname) {
@@ -108,6 +123,21 @@ export function seoFor(pathname) {
   return NOT_FOUND;
 }
 
+/** Rotas em que o resto do caminho é um código secreto: ele nunca vai para canonical, Open Graph ou medição. */
+const SECRET_PATHS = ['/trocar-cartao'];
+
+/** A rota leva um código secreto no caminho? */
+export const isSecretPath = (pathname) => {
+  const path = normalizeSeoPath(pathname);
+  return SECRET_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+};
+
+/** Caminho que pode ser escrito no HTML: normalizado e sem o código secreto. */
+const shownPath = (pathname) => {
+  const path = normalizeSeoPath(pathname);
+  return isSecretPath(path) ? `/${path.split('/')[1]}` : path;
+};
+
 const escapeHtml = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -118,7 +148,7 @@ const escapeHtml = (text) =>
  */
 export function applySeo(html, pathname) {
   const seo = seoFor(pathname);
-  const path = normalizeSeoPath(pathname);
+  const path = shownPath(pathname);
   const title = escapeHtml(seo.title);
   const description = escapeHtml(seo.description);
   const pathAttr = escapeHtml(path === '/' ? '/' : path);
@@ -142,6 +172,6 @@ export function seoHeadFor(pathname, baseUrl) {
     title: seo.title,
     description: seo.description,
     robots: seo.noindex ? 'noindex' : 'index, follow',
-    url: `${baseUrl}${normalizeSeoPath(pathname)}`,
+    url: `${baseUrl}${shownPath(pathname)}`,
   };
 }

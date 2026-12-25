@@ -68,6 +68,20 @@ test('sem cookie de consentimento, ou com analytics=false ou malformado: 204 e n
   }
 });
 
+test('página de troca do cartão não é medida: o caminho leva um código secreto', async () => {
+  const { app, close } = await setup();
+  try {
+    for (const path of ['/trocar-cartao', '/trocar-cartao/Zm9vYmFyLWNvZGlnby1kby1saW5r', '//Trocar-Cartao/abc?x=1']) {
+      await visita(app, { path });
+    }
+    const rel = await relatorio(app);
+    assert.equal(rel.body.totals.visits, 0);
+    assert.equal(JSON.stringify(rel.body).includes('trocar-cartao'), false);
+  } finally {
+    await close();
+  }
+});
+
 /* ---- coleta e agregação ---- */
 
 test('corpo grande demais na coleta é recusado com 413; o normal passa', async () => {

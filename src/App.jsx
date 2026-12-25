@@ -6,11 +6,10 @@ import MessageNotifier from './components/MessageNotifier.jsx';
 import RouteSeo from './app/RouteSeo.jsx';
 import PageTracker from './app/PageTracker.jsx';
 
+import { RAMOS_NAV } from '../shared/ramos.js';
 import SiteLayout from './components/SiteLayout.jsx';
 import Home from './pages/Home.jsx';
 import Sistema from './pages/Sistema.jsx';
-import Pdv from './pages/Pdv.jsx';
-import Assinar from './pages/Assinar.jsx';
 import Precos from './pages/Precos.jsx';
 import Servicos from './pages/Servicos.jsx';
 import ServicoLandingPages from './pages/ServicoLandingPages.jsx';
@@ -23,19 +22,6 @@ import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
-import SecuritySettings from './pages/SecuritySettings.jsx';
-import ClientLayout from './pages/client/ClientLayout.jsx';
-import ClientDashboard from './pages/client/Dashboard.jsx';
-import ClientRequests from './pages/client/Requests.jsx';
-import ClientRequestDetail from './pages/client/RequestDetail.jsx';
-import AdminLayout from './pages/admin/AdminLayout.jsx';
-import AdminDashboard from './pages/admin/Dashboard.jsx';
-import AdminProjects from './pages/admin/Projects.jsx';
-import AdminClients from './pages/admin/Clients.jsx';
-import AdminClientDetail from './pages/admin/ClientDetail.jsx';
-import AdminRequests from './pages/admin/Requests.jsx';
-import AdminAudit from './pages/admin/Audit.jsx';
-import Messages from './pages/Messages.jsx';
 import ClientAreaInfo from './pages/ClientAreaInfo.jsx';
 import Buy from './pages/Buy.jsx';
 import ThankYou from './pages/ThankYou.jsx';
@@ -44,7 +30,30 @@ import Terms from './pages/Terms.jsx';
 import Privacy from './pages/Privacy.jsx';
 import MyLicense from './pages/MyLicense.jsx';
 import NotFound from './pages/NotFound.jsx';
+
+/* Telas que a maioria dos visitantes não abre: ficam fora do pacote principal. */
+const Pdv = lazy(() => import('./pages/Pdv.jsx'));
+const Ramo = lazy(() => import('./pages/Ramo.jsx'));
+const TrocarCartao = lazy(() => import('./pages/TrocarCartao.jsx'));
+const Assinar = lazy(() => import('./pages/Assinar.jsx'));
+const ClientArea = lazy(() => import('./pages/client/ClientArea.jsx'));
+const AdminArea = lazy(() => import('./pages/admin/AdminArea.jsx'));
 const PortalApp = lazy(() => import('./pages/portal/PortalApp.jsx'));
+
+function sobDemanda(Page) {
+  return (
+    <Suspense
+      fallback={
+        <div className="panel-loading" role="status" aria-live="polite">
+          <span className="panel-loading__dot" />
+          Carregando…
+        </div>
+      }
+    >
+      <Page />
+    </Suspense>
+  );
+}
 
 export default function App() {
   return (
@@ -60,8 +69,11 @@ export default function App() {
           <Route element={<SiteLayout />}>
             <Route path="/" element={<Home />} />
             <Route path="/sistema" element={<Sistema />} />
-            <Route path="/sistema/pdv" element={<Pdv />} />
-            <Route path="/assinar" element={<Assinar />} />
+            <Route path="/sistema/pdv" element={sobDemanda(Pdv)} />
+            {RAMOS_NAV.map((ramo) => (
+              <Route key={ramo.to} path={ramo.to} element={sobDemanda(Ramo)} />
+            ))}
+            <Route path="/assinar" element={sobDemanda(Assinar)} />
             <Route path="/precos" element={<Precos />} />
             <Route path="/servicos" element={<Servicos />} />
             <Route path="/servicos/landing-pages" element={<ServicoLandingPages />} />
@@ -76,6 +88,7 @@ export default function App() {
             <Route path="/termos" element={<Terms />} />
             <Route path="/privacidade" element={<Privacy />} />
             <Route path="/minha-licenca" element={<MyLicense />} />
+            <Route path="/trocar-cartao/:token?" element={<TrocarCartao />} />
             <Route path="/area-do-cliente" element={<ClientAreaInfo />} />
           </Route>
           <Route path="/login" element={<Login />} />
@@ -84,55 +97,11 @@ export default function App() {
           <Route path="/redefinir-senha" element={<ResetPassword />} />
 
           {/* ---- Portal de pedidos da loja: layout próprio, fora do SiteLayout, carregado só quando alguém abre /l/... ---- */}
-          <Route
-            path="/l/:slug/*"
-            element={
-              <Suspense fallback={<p role="status">Carregando…</p>}>
-                <PortalApp />
-              </Suspense>
-            }
-          />
+          <Route path="/l/:slug/*" element={sobDemanda(PortalApp)} />
 
-          {/* ---- Área do cliente ---- */}
-          <Route
-            path="/cliente"
-            element={
-              <ProtectedRoute>
-                <ClientLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<ClientDashboard />} />
-            <Route path="solicitacoes" element={<ClientRequests />} />
-            <Route path="mensagens" element={<Messages basePath="/cliente/mensagens" />} />
-            <Route path="mensagens/:id" element={<Messages basePath="/cliente/mensagens" />} />
-            <Route path="solicitacoes/:id" element={<ClientRequestDetail />} />
-            <Route path="seguranca" element={<SecuritySettings />} />
-          </Route>
-
-          {/* ---- Painel administrativo ---- */}
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute requireAdmin>
-                <AdminLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<AdminDashboard />} />
-            <Route path="projetos" element={<AdminProjects />} />
-            <Route path="clientes" element={<AdminClients />} />
-            <Route path="clientes/:id" element={<AdminClientDetail />} />
-            <Route path="solicitacoes" element={<AdminRequests />} />
-            <Route path="auditoria" element={<AdminAudit />} />
-            <Route path="seguranca" element={<SecuritySettings />} />
-            <Route path="mensagens" element={<Messages basePath="/admin/mensagens" />} />
-            <Route path="mensagens/:id" element={<Messages basePath="/admin/mensagens" />} />
-            <Route
-              path="solicitacoes/:id"
-              element={<ClientRequestDetail basePath="/admin/solicitacoes" />}
-            />
-          </Route>
+          {/* ---- Área do cliente e painel: cada um baixa só quando alguém abre ---- */}
+          <Route path="/cliente/*" element={<ProtectedRoute>{sobDemanda(ClientArea)}</ProtectedRoute>} />
+          <Route path="/admin/*" element={<ProtectedRoute requireAdmin>{sobDemanda(AdminArea)}</ProtectedRoute>} />
 
           {/* ---- Rotas antigas / desconhecidas ---- */}
           <Route path="/dashboard" element={<Navigate to="/cliente" replace />} />

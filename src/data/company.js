@@ -29,10 +29,10 @@ export const COMPANY_NAME = 'TODAI';
 
 /**
  * Razão social que aparece nos Termos de uso e na Política de privacidade
- * (informada pelo dono em 20/10/2026). CNPJ e endereço ainda não existem:
- * quando existirem, entram aqui (LEGAL_TAX_ID, LEGAL_ADDRESS) e nos textos.
+ * (nome informado pelo dono em 20/10/2026). A empresa ainda não foi aberta: o CNPJ sai em 2027 (decisão de
+ * 24/12/2026), por isso o nome vai sem "Ltda". Quando existirem, razão social, CNPJ e endereço entram aqui (LEGAL_TAX_ID, LEGAL_ADDRESS) e nos textos.
  */
-export const LEGAL_NAME = 'Nexus Soluções Tecnológicas Ltda';
+export const LEGAL_NAME = 'Nexus Soluções Tecnológicas';
 
 export const company = {
   name: COMPANY_NAME,
@@ -57,6 +57,10 @@ export const WHATSAPP_MESSAGES = {
   contact: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de entrar em contato.`,
   floating: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de conhecer os serviços.`,
   clientArea: `Olá! Vim pelo site da ${COMPANY_NAME} e gostaria de solicitar acesso à área do cliente.`,
+  subscribe: `Olá! Quero assinar o TODAI e vi que a assinatura on-line ainda não está ligada no site.`,
+  offerExpired: `Olá! O meu link com o valor combinado da instalação do TODAI venceu. Podem me mandar um novo?`,
+  pixExpired: `Olá! Paguei o Pix da assinatura do TODAI, mas no site ele aparece como vencido.`,
+  cardUpdate: `Olá! Preciso trocar o cartão da minha assinatura do TODAI. Podem me mandar um link novo?`,
   /* Completado com o nome do projeto no modal de detalhe. */
   projectPrefix: `Olá! Vi o site da ${COMPANY_NAME} e me interessei pelo projeto`,
 };
