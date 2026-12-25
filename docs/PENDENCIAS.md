@@ -5,15 +5,6 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
 
 ## Abertas
 
-### Fase Hostinger
-
-- **P-094** · 2026-12-23 · **O site no ar ainda aponta para o domínio antigo.** Em `https://todaibusiness.com/`, o `canonical`, o `og:url`,
-  a imagem de prévia e o e-mail de contato saem com `todai.com.br`: o Google é orientado a indexar outro endereço e o cliente escreve
-  para o e-mail antigo. O código já usa o domínio novo; quem manda o valor velho são as variáveis do repositório no GitHub, que a IA não
-  consegue ler nem mudar (403). **Falta o dono:** (1) garantir que `vendas@todaibusiness.com` recebe e-mail (P-275 do Panel-Desktop: o
-  domínio está sem MX); (2) em Settings → Secrets and variables → Actions → Variables, pôr `VITE_SITE_URL=https://todaibusiness.com` e
-  `VITE_COMPANY_EMAIL=vendas@todaibusiness.com`; (3) rodar `publicar-imagem-site` e publicar com o `Publicar.cmd`.
-
 ### Segurança da conta
 
 - **P-019** · 2026-11-16 · **Ligar o e-mail do site e o 2FA do administrador.** O código está todo pronto (`docs/SEGURANCA.md`; telas, cabeçalhos e
@@ -53,6 +44,11 @@ Registro único de tudo o que ficou para depois neste projeto. Uma pendência re
   próxima cobrança e que a próxima não tem a instalação. É defeito: cobrança a mais, data diferente da tela, Pix pago que não libera.
 
 ## Resolvidas
+
+- **P-094** · aberta em 2026-12-23 · resolvida em 2026-12-25 · **O site no ar aponta para `todai.com.br`, que é de outra empresa.** → A imagem montada no
+  GitHub usava a variável antiga do repositório, e o `Publicar.cmd` aproveitava essa imagem. O `publicar-imagem-site` ganhou a mesma trava do
+  `Publicar.cmd`: endereço e e-mail desse domínio viram os de `todaibusiness.com`. Vale na próxima publicação; não é preciso mexer nas variáveis.
+  O e-mail do domínio novo continua na P-275 do Panel-Desktop.
 
 - **P-100** · aberta e resolvida em 2026-12-25 · **Compra com a cobrança desligada pedia o cartão e dava erro no fim.** → A API diz se a cobrança está
   ligada; desligada (ou site sem a chave dela), a tela oferece WhatsApp e Mercado Pago. O site novo pode ir ao ar antes do Asaas.
