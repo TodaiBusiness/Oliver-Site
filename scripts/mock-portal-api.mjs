@@ -20,7 +20,7 @@
    Agenda (Parte 5, B1 a B4): lojas `barbearia-demo` (preset Barbearia) e `petshop-demo` (preset Pet shop,
    serviços por porte); as demais dão 404 portal_agenda_inactive. Horários em Brasília (-03:00).
    Lojas prontas: `pizzaria-demo` (v2: taxa por km, pedido sem cadastro, Pix/cartão/dinheiro), `loja-demo` (fiado ligado, atacado), `so-retirada` (sem entrega,
-   sem fiado), `loja-inativa` (404 portal_inactive) e `cor-ruim` (cores com
+   sem fiado), `moda-demo` (produto com cor e tamanho), `loja-inativa` (404 portal_inactive) e `cor-ruim` (cores com
    contraste insuficiente, para testar o recálculo) e `loja-fechada` (fechada agora, abre amanhã às 08:00; prazo de cancelar 0).
    ========================================================================= */
 
@@ -98,6 +98,22 @@ const PRODUTOS = [
 ].map(([id, nome, categoria, unidade, descricao, v, a, rv, disponivel, multiplo, caixaQtd, cor]) => ({
   id, nome, categoria, unidade, descricao, v, a, rv, disponivel, multiplo, caixaQtd, cor,
 }));
+
+/* `moda-demo`: uma grade de cor e tamanho (com esgotados, um preço diferente e um tamanho que só existe numa cor) e um produto simples. */
+const CORES = [['Preto', [40, 40, 44]], ['Branco', [225, 225, 220]], ['Verde musgo', [90, 110, 70]]];
+const TAMANHOS = ['P', 'M', 'G', 'GG'];
+const PRODUTOS_MODA = [
+  ...CORES.flatMap(([cor, rgb], c) =>
+    TAMANHOS.filter((t) => t !== 'GG' || cor === 'Preto').map((tamanho) => ({
+      id: `m-${c}-${tamanho}`, nome: `Camiseta oversized ${cor} ${tamanho}`, categoria: 'Camisetas', unidade: 'un', descricao: 'Algodão pesado, modelagem solta.',
+      v: tamanho === 'GG' ? 99.9 : 89.9, a: null, rv: null, disponivel: !(cor === 'Branco' && tamanho === 'M') && cor !== 'Verde musgo' || tamanho === 'G', multiplo: 1, caixaQtd: null, cor: rgb,
+      semFoto: tamanho !== 'M',
+      variacao: { grupoId: '7', grupo: 'Camiseta oversized', valores: [{ atributo: 'Cor', valor: cor, ordem: c }, { atributo: 'Tamanho', valor: tamanho, ordem: TAMANHOS.indexOf(tamanho) }] },
+    }))
+  ),
+  { id: 'm-bone', nome: 'Boné aba curva', categoria: 'Acessórios', unidade: 'un', descricao: null, v: 59.9, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [120, 90, 70] },
+];
+const produtosDa = (slug) => (slug === 'moda-demo' ? PRODUTOS_MODA : PRODUTOS);
 
 
 /* --------------------------------------------------------------- agenda */
@@ -237,6 +253,16 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       logo: null,
       entregaModo: 'km',
       entregaKm: { base: 5, porKm: 1.2, maxKm: 8, lat: -23.55, lon: -46.63 },
+      aceitaSemCadastro: true,
+      formasPagamento: ['pix', 'cartao', 'dinheiro'],
+    },
+    'moda-demo': {
+      ...BASE_LOJA,
+      nomePublico: 'Ateliê Norte',
+      cores: { primaria: '#3f3f46', secundaria: '#e4e4e7', fundo: '#ffffff' },
+      pedidoMinimo: 0,
+      mensagemAviso: null,
+      logo: null,
       aceitaSemCadastro: true,
       formasPagamento: ['pix', 'cartao', 'dinheiro'],
     },
@@ -606,13 +632,13 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       if (!c && !(query.contaId === undefined && loja.aceitaSemCadastro)) return problem(404, 'account_not_found');
       const ativa = c?.estado === 'ativa';
       const tabela = ativa ? c.tabela : 'varejo';
-      if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: PRODUTOS.map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: `h-${p.id}` })) });
+      if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: produtosDa(slug).map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: p.semFoto ? null : `h-${p.id}`, ...(p.variacao ? { variacao: p.variacao } : {}) })) });
       /* "Atacado e revenda pedem mesmo sem estoque" (loja.revendaSemEstoque): o zerado vem disponível e "sob encomenda", só para essas contas. */
       const sobEncomenda = (p) => Boolean(loja.revendaSemEstoque) && tabela !== 'varejo' && !p.disponivel;
       return json(200, {
         versao: '7',
         atualizadoEm: loja.catalogoAtualizadoEm,
-        produtos: PRODUTOS.map((p) => ({
+        produtos: produtosDa(slug).map((p) => ({
           produtoId: p.id,
           nome: p.nome,
           categoria: p.categoria,
@@ -623,7 +649,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
           ...(sobEncomenda(p) ? { sobEncomenda: true } : {}),
           multiplo: p.multiplo,
           caixaQtd: p.caixaQtd,
-          imagemHash: `h-${p.id}`,
+          imagemHash: p.semFoto ? null : `h-${p.id}`,
+          ...(p.variacao ? { variacao: p.variacao } : {}),
           /* "Vazamento" proposital (só com leaky): o site precisa descartar. */
           ...(leaky ? { precoVarejo: p.v, precoAtacado: p.a, precoRevenda: p.rv } : {}),
         })),
@@ -632,7 +659,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
 
     /* 13. imagem */
     if (method === 'GET' && parts[0] === 'produtos' && parts[2] === 'imagem') {
-      const p = PRODUTOS.find((x) => x.id === parts[1]);
+      const p = produtosDa(slug).find((x) => x.id === parts[1]);
       return p ? { status: 200, binary: makePng(96, p.cor), contentType: 'image/png' } : problem(404, 'not_found');
     }
 
@@ -687,7 +714,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     const tabela = c.estado === 'ativa' ? c.tabela : 'varejo';
     const itens = [];
     for (const it of body.itens ?? []) {
-      const p = PRODUTOS.find((x) => x.id === it.produtoId);
+      const p = produtosDa(slug).find((x) => x.id === it.produtoId);
       const sobEncomenda = Boolean(loja.revendaSemEstoque) && tabela !== 'varejo';
       if (!p || (!p.disponivel && !sobEncomenda)) return problem(409, 'item_unavailable', `${p?.nome ?? 'Produto'} indisponível.`);
       const resto = Math.abs(it.quantidade / p.multiplo - Math.round(it.quantidade / p.multiplo));

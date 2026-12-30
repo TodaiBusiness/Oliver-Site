@@ -255,8 +255,18 @@ export function portalApiClient({
     };
   }
 
+  /** A grade do produto (cor, tamanho...). Torta ou pela metade = produto comum. */
+  function pickVariacao(v) {
+    if (!v || typeof v !== 'object' || !Array.isArray(v.valores)) return null;
+    const grupoId = clip(String(v.grupoId ?? ''), 64);
+    const grupo = clip(v.grupo, 100);
+    const valores = v.valores.slice(0, 3).map((x) => ({ atributo: clip(x?.atributo, 30), valor: clip(x?.valor, 30), ordem: num(x?.ordem) ?? 0 }));
+    return grupoId && grupo && valores.length && valores.every((x) => x.atributo && x.valor) ? { grupoId, grupo, valores } : null;
+  }
+
   function pickProduto(item) {
     const id = item.produtoId ?? item.id;
+    const variacao = pickVariacao(item.variacao);
     return {
       id: clip(String(id ?? ''), 64),
       nome: clip(item.nome, 160) ?? '',
@@ -274,6 +284,7 @@ export function portalApiClient({
       economia: num(item.economia) > 0 ? num(item.economia) : null,
       // Sem estoque, mas atacado e revenda podem pedir (opção do PDV "pedem mesmo sem estoque"; a API só manda para essas contas).
       sobEncomenda: item.sobEncomenda === true,
+      ...(variacao ? { variacao } : {}),
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }
