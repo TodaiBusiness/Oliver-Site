@@ -19,6 +19,9 @@ import {
   snapQty,
 } from './format.js';
 
+import { novaChave } from './cartStorage.js';
+import { escolhasDoPedido, textoDoPedido } from './montagem.js';
+
 const POLL_MS = 20_000;
 
 /** Repete um pedido: junta no carrinho o que ainda está à venda e leva para o carrinho, avisando o que ficou de fora. */
@@ -39,7 +42,8 @@ export function useRepeat() {
       const produto = catalogo.produtos.find((p) => p.id === item.produtoId);
       /* A loja pode ter mudado o múltiplo de venda desde o pedido: a quantidade segue o passo de agora. */
       const qtd = produto?.disponivel ? snapQty(Number(item.quantidade) || 0, produto.multiplo || 1) : 0;
-      if (qtd > 0) items.push({ id: produto.id, qty: qtd });
+      /* Montável volta com as mesmas escolhas; se alguma saiu do cadastro, o carrinho pede para escolher de novo. */
+      if (qtd > 0) items.push({ id: produto.id, qty: qtd, ...(produto.montagem ? { k: novaChave(), escolhas: escolhasDoPedido(item), ...(item.observacao ? { obs: item.observacao } : {}) } : {}) });
       else skipped.push(item.nome);
     }
     if (!items.length) return setError('Nenhum item deste pedido está disponível agora.');
@@ -366,11 +370,13 @@ export function PortalOrder() {
           Itens
         </h2>
         <ul className="pv-lines pv-lines--plain">
-          {pedido.itens.map((i) => (
-            <li key={`${i.produtoId}-${i.nome}`} className="pv-line pv-line--plain">
+          {pedido.itens.map((i, n) => (
+            <li key={`${i.produtoId}-${n}`} className="pv-line pv-line--plain">
               <span className="pv-line__qty">{quantidadeTexto(i.quantidade, i.unidade)}</span>
               <div className="pv-line__body">
                 <p className="pv-line__name">{i.nome}</p>
+                {i.escolhas?.length ? <p className="p-small">{textoDoPedido(i)}</p> : null}
+                {i.observacao ? <p className="p-note__text p-small">“{i.observacao}”</p> : null}
                 <p className="p-muted p-small">
                   {brl(i.precoUnitario)}
                   {i.unidade && i.unidade !== 'un' ? ` / ${i.unidade}` : ''}

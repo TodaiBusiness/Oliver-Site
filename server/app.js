@@ -504,6 +504,14 @@ export function createApp(
     };
   });
 
+  router.get('/api/portal/:slug/produtos/:id/fotos/:hash', async ({ params, headers, remoteAddress }) => {
+    const image = await portal.productPhoto(params.slug, params.id, params.hash, portalIp(headers, remoteAddress));
+    return {
+      status: 200,
+      raw: { buffer: image.buffer, contentType: image.mime, filename: 'produto', cacheControl: 'public, max-age=3600' },
+    };
+  });
+
   router.post('/api/portal/:slug/register', async ({ params, body, headers, remoteAddress }) => {
     const input = pick(body, ['name', 'email', 'phone', 'password', 'type', 'business', 'document', 'address', 'acceptPrivacy']);
     await portal.register(params.slug, input, { ip: portalIp(headers, remoteAddress), headers });
@@ -630,7 +638,7 @@ export function createApp(
         input.entrega.enderecoPartes = pick(input.entrega.enderecoPartes, ADDRESS_FIELDS);
       }
     }
-    if (Array.isArray(input.itens)) input.itens = input.itens.map((item) => pick(item, ['produtoId', 'quantidade']));
+    if (Array.isArray(input.itens)) input.itens = input.itens.map((item) => pick(item, ['produtoId', 'quantidade', 'escolhas', 'observacao']));
     const pedido = await portal.createOrder(request.params.slug, account, input, { headers: request.headers });
     return { status: 201, body: { pedido } };
   }));

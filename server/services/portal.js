@@ -35,6 +35,10 @@ const HOUR = 60 * MIN;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 /* O que a API aceita (PortalRules.ProductIdPattern: letras, números, . _ ~ -) e ":" de ids antigos. */
 const PRODUCT_ID = /^[A-Za-z0-9_.:~-]{1,64}$/;
+const PHOTO_HASH = /^[A-Za-z0-9]{8,64}$/;
+/* Observação de um item montado e quantas opções ele aceita (os limites da API). */
+const ITEM_NOTE_MAX = 140;
+const CHOICES_MAX = 300;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,64}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /* Início do atendimento como a API informou nos horários (com ou sem fuso). */
@@ -653,6 +657,14 @@ export function portalService(
     return api.imagem(slug, productId);
   }
 
+  /** Uma foto extra da galeria. O hash muda quando a foto muda. */
+  async function productPhoto(slug, productId, hash, ip) {
+    assertSlug(slug);
+    hit('read', ip);
+    if (!PRODUCT_ID.test(productId) || !PHOTO_HASH.test(hash)) throw notFound();
+    return api.imagem(slug, productId, hash);
+  }
+
   /* ------------------------------------------------- conta, catálogo, pedido */
 
   async function me(slug, account) {
@@ -698,11 +710,12 @@ export function portalService(
       versao: result.versao,
       atualizadoEm: result.atualizadoEm,
       pedidoMinimo: result.pedidoMinimo ?? null,
-      produtos: result.produtos.map(({ imagemHash, ...p }) => ({
+      produtos: result.produtos.map(({ imagemHash, fotos, ...p }) => ({
         ...p,
         imagemUrl: imagemHash
           ? `/api/portal/${slug}/produtos/${encodeURIComponent(p.id)}/imagem?v=${encodeURIComponent(imagemHash)}`
           : null,
+        ...(fotos ? { fotosUrls: fotos.map((hash) => `/api/portal/${slug}/produtos/${encodeURIComponent(p.id)}/fotos/${hash}`) } : {}),
       })),
     };
   }
@@ -713,6 +726,8 @@ export function portalService(
     const v = createValidator();
 
     const items = new Map();
+    /* Cada montagem é um item próprio: dois açaís com adicionais diferentes não se somam. */
+    const montados = [];
     if (!Array.isArray(input.itens) || input.itens.length === 0) v.fail('itens', 'Adicione ao menos um item ao carrinho.');
     else if (input.itens.length > PORTAL.ITEMS_MAX) v.fail('itens', `O pedido aceita até ${PORTAL.ITEMS_MAX} itens.`);
     else {
@@ -724,6 +739,16 @@ export function portalService(
           break;
         }
         const rounded = Math.round(quantity * 1000) / 1000;
+        if (Array.isArray(item.escolhas)) {
+          const escolhas = item.escolhas.map((e) => ({ opcaoId: e?.opcaoId, quantidade: Number(e?.quantidade) }));
+          if (escolhas.length > CHOICES_MAX || escolhas.some((e) => typeof e.opcaoId !== 'string' || !PRODUCT_ID.test(e.opcaoId) || !Number.isInteger(e.quantidade) || e.quantidade < 1 || e.quantidade > 999)) {
+            v.fail('itens', 'Há uma opção inválida em um dos itens. Escolha de novo.');
+            break;
+          }
+          const obs = line(item.observacao, ITEM_NOTE_MAX);
+          montados.push({ produtoId: productId, quantidade: rounded, escolhas, ...(obs ? { observacao: obs } : {}) });
+          continue;
+        }
         items.set(productId, Math.round(((items.get(productId) ?? 0) + rounded) * 1000) / 1000);
       }
     }
@@ -776,7 +801,7 @@ export function portalService(
 
     return {
       order: {
-        itens: [...items].map(([produtoId, quantidade]) => ({ produtoId, quantidade })),
+        itens: [...[...items].map(([produtoId, quantidade]) => ({ produtoId, quantidade })), ...montados],
         entrega: {
           tipo: delivery.tipo,
           ...(address ? { endereco: addressLine(address), enderecoPartes: address } : {}),
@@ -1310,6 +1335,7 @@ export function portalService(
     vitrine,
     logo,
     productImage,
+    productPhoto,
     me,
     catalogo,
     createOrder,

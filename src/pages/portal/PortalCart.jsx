@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
 import { Stepper, ProductImage } from './PortalCatalog.jsx';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, describedBy } from './ui.jsx';
-import { OBS_ITEM_MAX, OBS_PEDIDO_MAX, juntarObservacao } from './cartStorage.js';
+import { OBS_ITEM_MAX, OBS_PEDIDO_MAX, chaveDoItem, juntarObservacao } from './cartStorage.js';
+import MontagemSheet from './MontagemSheet.jsx';
+import { conferirLinha, textoDasEscolhas } from './montagem.js';
 import EnderecoCampos, { ENDERECO_VAZIO, errosEndereco, partesDe } from './EnderecoCampos.jsx';
 import { comporEndereco, enderecoInteiro } from '../../../shared/endereco.js';
 import { partesDoEndereco } from '../../api/portal.js';
@@ -126,7 +128,7 @@ function useFrete(api, ativo, endereco) {
 }
 
 export default function PortalCart() {
-  const { loja, session, catalog, loadCatalog, cart, setQty, setNote, removeItem, signedIn, isGuest, aceitaConvidado, startGuest, api, clearCart, path } = usePortal();
+  const { loja, session, catalog, loadCatalog, cart, setQty, saveMontagem, setNote, removeItem, signedIn, isGuest, aceitaConvidado, startGuest, api, clearCart, path } = usePortal();
   const navigate = useNavigate();
   const location = useLocation();
   const d = loja.data;
@@ -175,6 +177,7 @@ export default function PortalCart() {
   const endereco = escolhido === 'novo' ? novo : completarSalvo ? ajuste : (salvo ?? ENDERECO_VAZIO);
   const editandoEndereco = escolhido === 'novo' || completarSalvo;
 
+  const [mudando, setMudando] = useState(null); // a linha montada aberta para mudar
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [fields, setFields] = useState({});
@@ -199,13 +202,15 @@ export default function PortalCart() {
 
   const lines = cart.map((item) => {
     const produto = catalog.data?.produtos.find((p) => p.id === item.id) ?? null;
-    return { ...item, produto, ok: Boolean(produto?.disponivel) };
+    return { ...item, produto, chave: chaveDoItem(item), ...conferirLinha(produto, item) };
   });
-  const obsItens = juntarObservacao(lines.map((l) => ({ nome: l.produto?.nome, obs: l.obs })), '');
+  /* A observação do produto montado vai no próprio item; a dos outros entra na do pedido. */
+  const comObs = lines.filter((l) => !l.escolhas).map((l) => ({ nome: l.produto?.nome, obs: l.obs }));
+  const obsItens = juntarObservacao(comObs, '');
   const obsMax = Math.max(0, OBS_PEDIDO_MAX - obsItens.length - (obsItens ? 2 : 0));
   const carregando = (catalog.status === 'loading' || catalog.status === 'idle') && !catalog.data;
   const semCatalogo = (catalog.status === 'error' || catalog.status === 'locked') && !catalog.data;
-  const subtotal = lines.reduce((s, l) => s + (l.ok ? l.produto.preco * l.qty : 0), 0);
+  const subtotal = lines.reduce((s, l) => s + (l.ok ? l.preco * l.qty : 0), 0);
   const taxa = tipo !== 'entrega' ? 0 : porKm ? (quote.status === 'ok' && !quote.foraDaArea ? quote.taxa : null) : d.taxaEntrega;
   const total = subtotal + (taxa ?? 0);
   const minimo = Number.isFinite(catalog.data?.pedidoMinimo) ? catalog.data.pedidoMinimo : d.pedidoMinimo;
@@ -230,7 +235,7 @@ export default function PortalCart() {
     setFields({});
     if (!d.aceitaPedidos) return fail({ message: 'A loja não está recebendo pedidos agora.' });
     if (semCatalogo) return fail({ message: 'Não foi possível conferir os produtos agora. Toque em "Tentar de novo".' });
-    if (temProblema) return fail({ message: 'Remova os itens indisponíveis do carrinho para continuar.' });
+    if (temProblema) return fail({ message: 'Ajuste ou remova os itens marcados no carrinho para continuar.' });
     if (falta > 0) return fail({ message: `Faltam ${brl(falta)} para o pedido mínimo de ${brl(minimo)}.` });
     if (tipo === 'entrega') {
       const erros = editandoEndereco ? errosEndereco(endereco) : enderecoCompleto(endereco) ? {} : { 'endereco.rua': 'Confira o endereço.' };
@@ -260,13 +265,17 @@ export default function PortalCart() {
       const partes = partesDoEndereco(endereco);
       if (pedeDados) await startGuest({ nome: guestNome.trim(), telefone: guestTel, ...(tipo === 'entrega' ? { endereco: partes } : {}) });
       const { pedido } = await api.criarPedido({
-        itens: lines.map((l) => ({ produtoId: l.id, quantidade: l.qty })),
+        itens: lines.map((l) => ({
+          produtoId: l.id,
+          quantidade: l.qty,
+          ...(l.escolhas ? { escolhas: l.escolhas.map((e) => ({ opcaoId: e.id, quantidade: e.n })), ...(l.obs ? { observacao: l.obs } : {}) } : {}),
+        })),
         /* Texto como a loja lê + as partes (a API antiga ignora `enderecoPartes`). */
         entrega: { tipo, data, faixa, ...(tipo === 'entrega' ? { endereco: comporEndereco(partes), enderecoPartes: partes } : {}) },
         pagamento: forma === 'fiado' ? 'fiado' : pagamentoPadrao(tipo),
         ...(forma && forma !== 'fiado' ? { formaPagamento: forma } : {}),
         ...(forma === 'dinheiro' && Number.isFinite(trocoValor) && trocoValor > 0 ? { trocoPara: trocoValor } : {}),
-        observacao: juntarObservacao(lines.map((l) => ({ nome: l.produto?.nome, obs: l.obs })), observacao),
+        observacao: juntarObservacao(comObs, observacao),
         idempotencyKey: keyRef.current,
       });
       clearCart();
@@ -380,31 +389,46 @@ export default function PortalCart() {
             ) : null}
             <ul className="pv-lines" aria-label="Itens do carrinho">
               {lines.map((l) => (
-                <li key={l.id} className={`pv-line${l.produto?.imagemUrl ? ' pv-line--foto' : ''}${l.ok ? '' : ' pv-line--off'}`}>
+                <li key={l.chave} className={`pv-line${l.produto?.imagemUrl ? ' pv-line--foto' : ''}${l.ok ? '' : ' pv-line--off'}`}>
                   {l.produto ? <ProductImage produto={l.produto} /> : null}
                   <div className="pv-line__body">
                     <p className="pv-line__name">{l.produto?.nome ?? 'Produto que saiu do cardápio'}</p>
                     {l.ok ? (
                       <>
                           <p className="p-muted p-small">
-                            {brl(l.produto.preco)} / {l.produto.unidade}
+                            {l.escolhas ? `${textoDasEscolhas(l.produto.montagem, l.escolhas)}${l.escolhas.length ? ' · ' : ''}` : ''}
+                            {brl(l.preco)}{l.escolhas ? ' cada' : ` / ${l.produto.unidade}`}
                             {l.produto.sobEncomenda ? ' · Sob encomenda' : null}
                           </p>
-                          <NotaDoItem nome={l.produto.nome} value={l.obs} onChange={(v) => setNote(l.id, v)} />
+                          {l.escolhas ? (
+                            <>
+                              {l.obs ? <p className="p-note__text p-small">“{l.obs}”</p> : null}
+                              <button type="button" className="p-note__btn" onClick={() => setMudando(l)} aria-label={`Mudar as escolhas de ${l.produto.nome}`}>
+                                <span>Mudar escolhas</span>
+                              </button>
+                            </>
+                          ) : (
+                            <NotaDoItem nome={l.produto.nome} value={l.obs} onChange={(v) => setNote(l.chave, v)} />
+                          )}
                       </>
                     ) : (
-                      <p className="p-line__warn">{carregando || semCatalogo ? 'Conferindo…' : 'Indisponível agora. Remova para continuar.'}</p>
+                      <p className="p-line__warn">{carregando || semCatalogo ? 'Conferindo…' : l.motivo === 'escolher' ? 'A loja mudou as opções. Escolha de novo.' : 'Indisponível agora. Remova para continuar.'}</p>
                     )}
                   </div>
                   <div className="pv-line__act">
                     {l.ok ? (
                       <>
-                        <strong className="pv-line__total">{brl(l.produto.preco * l.qty)}</strong>
-                        <Stepper produto={l.produto} value={l.qty} onChange={(v) => setQty(l.id, v, l.produto.multiplo || 1)} compact />
+                        <strong className="pv-line__total">{brl(l.preco * l.qty)}</strong>
+                        <Stepper produto={l.produto} value={l.qty} onChange={(v) => setQty(l.chave, v, l.produto.multiplo || 1)} compact />
                       </>
                     ) : null}
+                    {l.motivo === 'escolher' ? (
+                      <button type="button" className="p-btn p-btn--primary p-btn--sm" onClick={() => setMudando(l)}>
+                        Escolher
+                      </button>
+                    ) : null}
                     {!l.ok && !carregando && !semCatalogo ? (
-                      <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => removeItem(l.id)}>
+                      <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => removeItem(l.chave)}>
                         <PIcon name="trash" size={16} /> Remover
                       </button>
                     ) : null}
@@ -606,6 +630,19 @@ export default function PortalCart() {
           </div>
         </aside>
       </form>
+      {mudando ? (
+        <MontagemSheet
+          key={mudando.chave}
+          produto={mudando.produto}
+          item={mudando}
+          accepting={d.aceitaPedidos}
+          onClose={() => setMudando(null)}
+          onSave={(montado) => {
+            saveMontagem(montado, mudando.chave);
+            setMudando(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
