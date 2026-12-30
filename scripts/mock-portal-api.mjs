@@ -116,7 +116,7 @@ const AGENDA_BARBEARIA = {
   preset: 'Barbearia',
   rotulos: { profissional: 'Barbeiro', profissionais: 'Barbeiros', servico: 'Serviço', agendar: 'Agendar horário' },
   servicos: [
-    { id: 's-corte', nome: 'Corte masculino', categoria: 'Cabelo', duracao: 30, folga: 5, preco: 45, exigePorte: false, ativo: true },
+    { id: 's-corte', nome: 'Corte masculino', categoria: 'Cabelo', descricao: 'Máquina ou tesoura, com lavagem e finalização.', duracao: 30, folga: 5, preco: 45, exigePorte: false, ativo: true },
     { id: 's-barba', nome: 'Barba com toalha quente', categoria: 'Barba', duracao: 20, folga: 5, preco: 30, exigePorte: false, ativo: true },
     { id: 's-combo', nome: 'Corte + barba', categoria: 'Combo', duracao: 50, folga: 10, preco: 70, exigePorte: false, ativo: true },
     { id: 's-sobrancelha', nome: 'Sobrancelha', categoria: 'Barba', duracao: 10, folga: 0, preco: 15, exigePorte: false, ativo: true },

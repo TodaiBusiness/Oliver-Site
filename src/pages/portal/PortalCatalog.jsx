@@ -4,18 +4,25 @@ import { usePortal } from './PortalContext.jsx';
 import { EmptyState, Notice, PIcon, Spinner, voarAteCarrinho } from './ui.jsx';
 import {
   brl,
+  buscarProdutos,
   formatDateTime,
   fraseDoStatus,
   kmTexto,
   mascaraTelefone,
+  observacaoPorValor,
   parseQtd,
+  pesoPorValor,
+  pesosRapidos,
+  pesoTexto,
   produtosMaisVendidos,
   produtosParaPedirDeNovo,
   qty,
   snapQty,
   statusDaLoja,
   telefoneValido,
+  vendidoPorPeso,
 } from './format.js';
+import { alternarFavorito, lerFavoritos, produtosFavoritos } from './favoritos.js';
 import { OBS_ITEM_MAX } from './cartStorage.js';
 
 const norm = (s) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -137,6 +144,8 @@ export function StoreHero({ loja, children }) {
 const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, semPreco }) {
   const step = produto.multiplo || 1;
   const off = !produto.disponivel;
+  const peso = vendidoPorPeso(produto.unidade);
+  const quanto = (n) => (peso ? pesoTexto(n) : qty(n));
   // Sem estoque, mas atacado e revenda podem pedir (opção do PDV): a API manda disponível e "sob encomenda".
   const sobEncomenda = !off && produto.sobEncomenda === true;
   const unidade = produto.unidade && produto.unidade !== 'un' ? produto.unidade : null;
@@ -147,7 +156,7 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
         type="button"
         className="pv-item__open"
         onClick={() => onOpen(produto)}
-        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${qty(inCart)} no carrinho` : ''}. Ver detalhes`}
+        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${quanto(inCart)} no carrinho` : ''}. Ver detalhes`}
       >
         <span className="pv-item__body">
           <span className="pv-item__line">
@@ -164,9 +173,9 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
             <span className="pv-item__notes">
               {off ? <span className="pv-item__off">Esgotado agora</span> : null}
               {sobEncomenda ? <span className="pv-item__encomenda">Sob encomenda</span> : null}
-              {inCart > 0 ? <span className="pv-item__in">{qty(inCart)} no carrinho</span> : null}
+              {inCart > 0 ? <span className="pv-item__in">{quanto(inCart)} no carrinho</span> : null}
               {produto.economia ? <span className="p-save">{brl(produto.economia)} a menos que no varejo</span> : null}
-              {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
+              {step !== 1 ? <span>{peso ? 'Vendido por peso' : `Vendido de ${qty(step)} em ${qty(step)}`}</span> : null}
             </span>
           ) : null}
         </span>
@@ -177,7 +186,7 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
           type="button"
           className="pv-add"
           onClick={(e) => onQuickAdd(produto, e.currentTarget)}
-          aria-label={inCart > 0 ? `Mais ${qty(step)} de ${produto.nome} (tem ${qty(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
+          aria-label={inCart > 0 ? `Mais ${quanto(step)} de ${produto.nome} (tem ${quanto(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
         >
           <PIcon name="plus" size={20} />
         </button>
@@ -186,13 +195,52 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
   );
 });
 
+/** "Quero gastar R$ 30": vira o peso que cabe no valor. */
+function PorValor({ produto, step, onPick }) {
+  const [text, setText] = useState('');
+  const valor = parseQtd(text, 0.01);
+  const peso = pesoPorValor(valor, produto.preco, step);
+  const invalido = text.trim() !== '' && peso === 0;
+  const aplicar = () => peso > 0 && onPick(peso, valor);
+  return (
+    <div className="pv-porvalor">
+      <label className="pv-porvalor__campo">
+        <span>Ou diga quanto quer gastar</span>
+        <span className="pv-porvalor__caixa">
+          <span aria-hidden="true">R$</span>
+          <input
+            inputMode="decimal"
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, '').slice(0, 9))}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), aplicar())}
+            placeholder="30,00"
+            aria-describedby="pv-porvalor-dica"
+          />
+        </span>
+      </label>
+      <button type="button" className="p-btn p-btn--ghost" onClick={aplicar} disabled={peso === 0}>
+        Usar valor
+      </button>
+      <p className="p-muted p-small" id="pv-porvalor-dica" role="status">
+        {invalido ? `O mínimo é ${pesoTexto(step)}, ${brl(produto.preco * step)}.` : peso > 0 ? `Dá cerca de ${pesoTexto(peso)}.` : ''}
+      </p>
+    </div>
+  );
+}
+
 /** Janela do produto: foto grande, descrição, quantidade e observação do item. */
-function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
+function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favorito, onFavorito }) {
   const ref = useRef(null);
   const step = produto.multiplo || 1;
   const [value, setValue] = useState(inCart > 0 ? inCart : step);
   const [obs, setObs] = useState(note ?? '');
   const off = !produto.disponivel;
+  const peso = vendidoPorPeso(produto.unidade);
+  /* Mudou a quantidade à mão: o aviso "Quero R$ 30" deixa de valer e sai da observação. */
+  const mudar = (n) => {
+    setValue(n);
+    setObs((o) => observacaoPorValor(o, null));
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -208,15 +256,26 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
 
   return (
     <dialog ref={ref} className="p-sheet" aria-labelledby="p-sheet-title" onCancel={(e) => (e.preventDefault(), onClose())} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="p-sheet__in">
+      <div className={`p-sheet__in${peso ? ' p-sheet__in--peso' : ''}`}>
         <button type="button" className="p-sheet__close" onClick={onClose} aria-label="Fechar">
           <PIcon name="x" size={22} />
         </button>
         <ProductPhoto produto={produto} big />
         <div className="p-sheet__body">
-          <h2 className="p-sheet__title" id="p-sheet-title">
-            {produto.nome}
-          </h2>
+          <div className="pv-sheet__head">
+            <h2 className="p-sheet__title" id="p-sheet-title">
+              {produto.nome}
+            </h2>
+            <button
+              type="button"
+              className={`pv-fav${favorito ? ' pv-fav--on' : ''}`}
+              onClick={() => onFavorito(produto.id)}
+              aria-pressed={favorito}
+              aria-label={favorito ? `Tirar ${produto.nome} dos favoritos` : `Guardar ${produto.nome} nos favoritos`}
+            >
+              <PIcon name="heart" size={22} />
+            </button>
+          </div>
           {produto.descricao ? <p className="p-sheet__desc">{produto.descricao}</p> : null}
           <p className="p-sheet__price">
             <strong>{brl(produto.preco)}</strong> <span className="p-muted">/ {produto.unidade}</span>
@@ -228,7 +287,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
           ) : null}
           {step !== 1 || produto.caixaQtd ? (
             <p className="p-sheet__meta p-muted">
-              {step !== 1 ? <span>Vendido de {qty(step)} em {qty(step)}</span> : null}
+              {step !== 1 ? <span>{peso ? `A partir de ${pesoTexto(step)}` : `Vendido de ${qty(step)} em ${qty(step)}`}</span> : null}
               {produto.caixaQtd ? <span>Caixa com {qty(produto.caixaQtd)}</span> : null}
             </p>
           ) : null}
@@ -238,31 +297,51 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting }) {
             <>
               {produto.sobEncomenda ? <Notice title="Sob encomenda">Está sem estoque agora, mas você pode pedir.</Notice> : null}
               <div className="p-sheet__qty">
-                <span className="p-sheet__label">Quantidade</span>
-                <Stepper produto={produto} value={value} onChange={setValue} big />
+                <span className="p-sheet__label">{peso ? 'Quanto você quer, em kg' : 'Quantidade'}</span>
+                {peso ? (
+                  <div className="pv-pesos" role="group" aria-label="Pesos mais pedidos">
+                    {pesosRapidos(step).map((kg) => (
+                      <button key={kg} type="button" className="pv-peso" aria-pressed={value === kg} onClick={() => mudar(kg)}>
+                        {pesoTexto(kg)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <Stepper produto={produto} value={value} onChange={mudar} big />
                 {produto.caixaQtd && produto.caixaQtd !== step ? (
-                  <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => setValue(snapQty(value + produto.caixaQtd, step))}>
+                  <button type="button" className="p-btn p-btn--ghost p-btn--sm" onClick={() => mudar(snapQty(value + produto.caixaQtd, step))}>
                     Mais 1 caixa ({qty(produto.caixaQtd)})
                   </button>
+                ) : null}
+                {peso ? (
+                  <PorValor
+                    produto={produto}
+                    step={step}
+                    onPick={(kg, valor) => {
+                      setValue(kg);
+                      setObs((o) => observacaoPorValor(o, valor).slice(0, OBS_ITEM_MAX));
+                    }}
+                  />
                 ) : null}
               </div>
               <label className="p-sheet__obs">
                 <span className="p-sheet__label">
                   Observação <span className="p-muted">(opcional)</span>
                 </span>
-                <textarea className="p-input p-textarea" rows={2} maxLength={OBS_ITEM_MAX} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: sem cebola, bem gelado, cortar em fatias" />
+                <textarea className="p-input p-textarea" rows={2} maxLength={OBS_ITEM_MAX} value={obs} onChange={(e) => setObs(e.target.value)} placeholder={peso ? 'Ex.: em bifes finos, moída duas vezes, sem gordura' : 'Ex.: sem cebola, bem gelado, cortar em fatias'} />
                 <span className="p-muted p-small">
                   {obs.length} de {OBS_ITEM_MAX}
                 </span>
               </label>
             </>
           )}
+          {peso && !off ? <p className="p-muted p-small">Valor estimado: a loja pesa ao separar e o total pode mudar um pouco.</p> : null}
           {!accepting && !off ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
         </div>
         <div className="p-sheet__foot">
           {!off && !remover && value > 0 ? (
             <p className="pv-sheet__total">
-              <span>Total</span>
+              <span>{peso ? 'Total estimado' : 'Total'}</span>
               <strong>{brl(total)}</strong>
             </p>
           ) : null}
@@ -369,15 +448,19 @@ export function GuestGate({ titulo = 'Veja os preços e faça o seu pedido' }) {
 
 const idDoGrupo = (name) => `g-${norm(name).replace(/\W+/g, '-')}`;
 const ID_MAIS = 'g--mais-pedidos';
+/** Cardápio menor que isto cabe na tela: o campo de busca só ocuparia lugar. */
+const PRODUTOS_PARA_BUSCAR = 8;
 
 /* ===================================================================== cardápio */
 
 export default function PortalCatalog() {
-  const { loja, session, catalog, loadCatalog, cart, setQty, setNote, path, api, signedIn } = usePortal();
+  const { loja, session, catalog, loadCatalog, cart, setQty, setNote, path, api, signedIn, slug } = usePortal();
   const d = loja.data;
   const [pedidos, setPedidos] = useState([]);
   const [search, setSearch] = useState('');
-  const [buscando, setBuscando] = useState(false);
+  const [favoritos, setFavoritos] = useState(() => lerFavoritos(slug));
+  const campoBusca = useRef(null);
+  const [buscaVisivel, setBuscaVisivel] = useState(true);
   const [open, setOpen] = useState(null);
   const [active, setActive] = useState('');
   const [anuncio, setAnuncio] = useState('');
@@ -409,10 +492,9 @@ export default function PortalCatalog() {
   const revende = maisRevenda.length > 0;
   const mais = revende ? maisRevenda : maisVarejo;
 
-  const filtered = useMemo(() => {
-    const term = norm(search.trim());
-    return produtos.filter((p) => !term || norm(p.nome).includes(term) || norm(p.descricao).includes(term) || norm(p.categoria).includes(term));
-  }, [produtos, search]);
+  const filtered = useMemo(() => buscarProdutos(produtos, search), [produtos, search]);
+  const preferidos = useMemo(() => produtosFavoritos(favoritos, produtos), [favoritos, produtos]);
+  const temBusca = produtos.length >= PRODUTOS_PARA_BUSCAR;
 
   /* Grupos por categoria; dentro de cada um, os disponíveis primeiro. */
   const groups = useMemo(() => {
@@ -483,7 +565,7 @@ export default function PortalCatalog() {
     const next = snapQty((itemOf.get(produto.id)?.qty ?? 0) + step, step);
     voarAteCarrinho(origem);
     setQty(produto.id, next, step);
-    avisar(`${produto.nome} no carrinho (${qty(next)}).`);
+    avisar(`${produto.nome} no carrinho (${vendidoPorPeso(produto.unidade) ? pesoTexto(next) : qty(next)}).`);
   };
 
   const save = (produto, value, obs, origem) => {
@@ -510,6 +592,21 @@ export default function PortalCatalog() {
     rolandoAte.current = Date.now() + (suave ? 1200 : 100);
     window.addEventListener('scrollend', () => (rolandoAte.current = 0), { once: true });
     window.scrollTo({ top: alvo, behavior: suave ? 'smooth' : 'auto' });
+  };
+
+  /* Campo de busca à vista: a lupa da barra seria a segunda na mesma tela. */
+  useEffect(() => {
+    const campo = campoBusca.current;
+    if (!campo || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(([e]) => setBuscaVisivel(e.isIntersecting), { rootMargin: '-60px 0px 0px 0px' });
+    observer.observe(campo);
+    return () => observer.disconnect();
+  }, [temBusca]);
+
+  /* A lupa da barra fixa leva de volta ao campo, no alto da página. */
+  const irParaBusca = () => {
+    campoBusca.current?.focus({ preventScroll: true });
+    campoBusca.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   const openItem = open ? itemOf.get(open.id) : null;
@@ -561,41 +658,45 @@ export default function PortalCatalog() {
 
       {catalog.data && produtos.length > 0 ? (
         <>
+          {temBusca ? (
+            <label className="pv-search pv-search--topo">
+              <span className="sr-only">Buscar no cardápio</span>
+              <PIcon name="search" size={18} />
+              <input
+                ref={campoBusca}
+                className="pv-search__input"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="O que você procura?"
+                autoComplete="off"
+                enterKeyHint="search"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setSearch('');
+                  if (e.key === 'Enter') e.currentTarget.blur(); // fecha o teclado do celular e mostra o resultado
+                }}
+              />
+              {search ? (
+                <button type="button" className="pv-search__x" onClick={() => (setSearch(''), campoBusca.current?.focus())} aria-label="Limpar a busca">
+                  <PIcon name="x" size={18} />
+                </button>
+              ) : null}
+            </label>
+          ) : null}
           <div className="pv-chipsbar">
             <div className="pv-chipsbar__in">
-              {buscando ? (
-                <label className="pv-search">
-                  <span className="sr-only">Buscar no cardápio</span>
+              {temBusca && !buscaVisivel ? (
+                <button type="button" className="pv-chip pv-chip--icon" onClick={irParaBusca} aria-label="Buscar no cardápio">
                   <PIcon name="search" size={18} />
-                  <input
-                    className="pv-search__input"
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar no cardápio"
-                    autoComplete="off"
-                    enterKeyHint="search"
-                    autoFocus
-                    onKeyDown={(e) => e.key === 'Escape' && (setSearch(''), setBuscando(false))}
-                  />
-                  <button type="button" className="pv-search__x" onClick={() => (setSearch(''), setBuscando(false))} aria-label="Fechar a busca">
-                    <PIcon name="x" size={18} />
+                </button>
+              ) : null}
+              <nav className="pv-chips" aria-label="Categorias do cardápio">
+                {chips.map((c) => (
+                  <button key={c.id} type="button" className="pv-chip" data-group={c.id} aria-current={active === c.id ? 'true' : undefined} onClick={() => irPara(c.id)}>
+                    {c.nome}
                   </button>
-                </label>
-              ) : (
-                <>
-                  <button type="button" className="pv-chip pv-chip--icon" onClick={() => setBuscando(true)} aria-label="Buscar no cardápio">
-                    <PIcon name="search" size={18} />
-                  </button>
-                  <nav className="pv-chips" aria-label="Categorias do cardápio">
-                    {chips.map((c) => (
-                      <button key={c.id} type="button" className="pv-chip" data-group={c.id} aria-current={active === c.id ? 'true' : undefined} onClick={() => irPara(c.id)}>
-                        {c.nome}
-                      </button>
-                    ))}
-                  </nav>
-                </>
-              )}
+                ))}
+              </nav>
             </div>
           </div>
 
@@ -604,6 +705,7 @@ export default function PortalCatalog() {
           </p>
 
           {!search.trim() ? <FaixaProdutos id="p-again" titulo="Pedir de novo" produtos={deNovo} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
+          {!search.trim() ? <FaixaProdutos id="p-favoritos" titulo="Seus favoritos" produtos={preferidos} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
 
           {search.trim() && filtered.length === 0 ? (
             <EmptyState
@@ -641,7 +743,7 @@ export default function PortalCatalog() {
       ) : null}
 
       {open ? (
-        <ProductSheet key={open.id} produto={open} inCart={openItem?.qty ?? 0} note={openItem?.obs ?? ''} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} />
+        <ProductSheet key={open.id} produto={open} inCart={openItem?.qty ?? 0} note={openItem?.obs ?? ''} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} favorito={favoritos.includes(open.id)} onFavorito={(id) => setFavoritos(alternarFavorito(slug, id))} />
       ) : null}
 
       <CartBar count={unidades} total={total} pulo={pulo} to={path('carrinho')} taxaKm={d.entregaModo === 'km' ? d.entregaKm : null} />

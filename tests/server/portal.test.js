@@ -584,7 +584,8 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
       Object.keys(cerveja).sort(),
       ['caixaQtd', 'categoria', 'descricao', 'disponivel', 'id', 'economia', 'imagemUrl', 'maisVendido', 'maisVendidoRevenda', 'multiplo', 'nome', 'preco', 'sobEncomenda', 'unidade'].sort()
     );
-    const texto = JSON.stringify(antes.body);
+    const semHora = (corpo) => JSON.stringify(corpo).replace(/\d{4}-\d\d-\d\dT[\d:.]+/g, ''); // "...:43.412Z" não é preço
+    const texto = semHora(antes.body);
     for (const proibido of ['precoVarejo', 'precoAtacado', 'precoRevenda', '3.8', '3.4']) {
       assert.ok(!texto.includes(proibido), `vazou ${proibido}`);
     }
@@ -596,7 +597,7 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     backend.handle({ method: 'POST', path: `/__mock/contas/${contaId}/decisao`, body: { estado: 'ativa', tabela: 'atacado' } });
     const depois = await portal(app, 'GET', 'loja-demo', '/catalogo', { token: a.token });
     assert.equal(depois.body.produtos.find((p) => p.id === 'p-cerveja').preco, 3.8);
-    assert.ok(!JSON.stringify(depois.body).includes('4.5'));
+    assert.ok(!semHora(depois.body).includes('4.5'));
     const me = await portal(app, 'GET', 'loja-demo', '/me', { token: a.token });
     assert.deepEqual(me.body.conta, { estado: 'ativa', tabela: 'atacado' });
   } finally {

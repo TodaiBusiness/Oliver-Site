@@ -147,6 +147,71 @@ export function snapQty(value, multiplo = 1) {
   return Math.round(n * step * 1000) / 1000;
 }
 
+/* ------------------------------------------------------------ venda por peso */
+
+/** Produto vendido por quilo: a balança da loja decide o peso final, então quantidade e valor são estimados. */
+export const vendidoPorPeso = (unidade) => (unidade ?? '').trim().toLowerCase() === 'kg';
+
+/** Peso como se fala no balcão: 0,5 → "500 g"; 1,5 → "1,5 kg". */
+export const pesoTexto = (kg) => (kg > 0 && kg < 1 ? `${qty(Math.round(kg * 1000))} g` : `${qty(kg)} kg`);
+
+/** Quantidade numa linha de pedido: "500 g" no que é por peso, "3×" no resto. */
+export const quantidadeTexto = (value, unidade) => (vendidoPorPeso(unidade) ? pesoTexto(value) : `${qty(value)}×`);
+
+/** Pesos de um toque (kg) que cabem no passo de venda do produto. */
+export function pesosRapidos(multiplo = 1) {
+  const step = multiplo > 0 ? multiplo : 1;
+  return [0.25, 0.3, 0.5, 1, 1.5, 2].filter((kg) => Math.abs(snapQty(kg, step) - kg) < 0.0005).slice(0, 4);
+}
+
+/** Quanto dá para levar com um valor em reais, no passo do produto e sem passar do valor; 0 = o valor não paga nem um passo. */
+export function pesoPorValor(valor, preco, multiplo = 1) {
+  if (!(valor > 0) || !(preco > 0)) return 0;
+  const step = multiplo > 0 ? multiplo : 1;
+  const passos = Math.floor(valor / (preco * step) + 1e-6);
+  return snapQty(passos * step, step);
+}
+
+const PEDIDO_POR_VALOR = /^Quero R\$\s?[\d.,]+ deste item\.\s*/;
+
+/** A observação do item com (ou sem, se `valor` for nulo) o aviso de quanto o cliente quer gastar. */
+export function observacaoPorValor(obs, valor) {
+  const resto = (obs ?? '').replace(PEDIDO_POR_VALOR, '');
+  return valor > 0 ? `Quero ${brl(valor).replace(/\u00a0/g, ' ')} deste item. ${resto}`.trimEnd() : resto;
+}
+
+/* ------------------------------------------------------------ busca no cardápio */
+
+/** Busca sem acento e em qualquer ordem: "cola 2" acha "Refrigerante cola 2 L". O que tem as palavras no nome vem primeiro. */
+export function buscarProdutos(produtos, termo) {
+  const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return produtos;
+  const noNome = [];
+  const noResto = [];
+  for (const p of produtos) {
+    const nome = semAcento(p.nome);
+    if (palavras.every((w) => nome.includes(w))) noNome.push(p);
+    else {
+      const tudo = `${nome} ${semAcento(p.descricao)} ${semAcento(p.categoria)}`;
+      if (palavras.every((w) => tudo.includes(w))) noResto.push(p);
+    }
+  }
+  return [...noNome, ...noResto];
+}
+
+/** Agrupa por categoria na ordem em que aparecem. Sem pelo menos duas categorias, devolve um grupo só, sem título. */
+export function agruparPorCategoria(itens) {
+  const grupos = new Map();
+  for (const item of itens) {
+    const nome = (item.categoria ?? '').trim();
+    if (!grupos.has(nome)) grupos.set(nome, []);
+    grupos.get(nome).push(item);
+  }
+  if ([...grupos.keys()].filter(Boolean).length < 2) return itens.length ? [['', itens]] : [];
+  const lista = [...grupos.entries()].filter(([nome]) => nome);
+  return grupos.has('') ? [...lista, ['Outros', grupos.get('')]] : lista;
+}
+
 export const isoToday = (offsetDays = 0) => {
   const d = new Date(Date.now() + offsetDays * 86400000);
   const pad = (n) => String(n).padStart(2, '0');

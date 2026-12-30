@@ -14,7 +14,7 @@ import {
   formatDateTime,
   kmTexto,
   podeCancelarPedido,
-  qty,
+  quantidadeTexto,
   rotuloEtapa,
   snapQty,
 } from './format.js';
@@ -160,7 +160,7 @@ export function PortalOrders() {
                     <strong>Pedido {p.referencia}</strong>
                     <StatusBadge estado={p.estado} nome={p.estadoNome} />
                   </span>
-                  <span className="p-muted p-small pv-order__items">{p.itens.map((i) => `${qty(i.quantidade)}× ${i.nome}`).join(', ')}</span>
+                  <span className="p-muted p-small pv-order__items">{p.itens.map((i) => `${quantidadeTexto(i.quantidade, i.unidade)} ${i.nome}`).join(', ')}</span>
                   <span className="pv-order__bottom">
                     <span className="p-muted p-small">{formatDateTime(p.criadoEm)}</span>
                     <strong>{brl(p.total)}</strong>
@@ -368,7 +368,7 @@ export function PortalOrder() {
         <ul className="pv-lines pv-lines--plain">
           {pedido.itens.map((i) => (
             <li key={`${i.produtoId}-${i.nome}`} className="pv-line pv-line--plain">
-              <span className="pv-line__qty">{qty(i.quantidade)}×</span>
+              <span className="pv-line__qty">{quantidadeTexto(i.quantidade, i.unidade)}</span>
               <div className="pv-line__body">
                 <p className="pv-line__name">{i.nome}</p>
                 <p className="p-muted p-small">
