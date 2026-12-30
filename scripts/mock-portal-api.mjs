@@ -20,7 +20,7 @@
    Agenda (Parte 5, B1 a B4): lojas `barbearia-demo` (preset Barbearia) e `petshop-demo` (preset Pet shop,
    serviços por porte); as demais dão 404 portal_agenda_inactive. Horários em Brasília (-03:00).
    Lojas prontas: `pizzaria-demo` (v2: taxa por km, pedido sem cadastro, Pix/cartão/dinheiro), `loja-demo` (fiado ligado, atacado), `so-retirada` (sem entrega,
-   sem fiado), `moda-demo` (produto com cor e tamanho), `loja-inativa` (404 portal_inactive) e `cor-ruim` (cores com
+   sem fiado), `moda-demo` (produto com cor e tamanho), `acai-demo` (produto que o cliente monta e fotos extras), `loja-inativa` (404 portal_inactive) e `cor-ruim` (cores com
    contraste insuficiente, para testar o recálculo) e `loja-fechada` (fechada agora, abre amanhã às 08:00; prazo de cancelar 0).
    ========================================================================= */
 
@@ -113,7 +113,60 @@ const PRODUTOS_MODA = [
   ),
   { id: 'm-bone', nome: 'Boné aba curva', categoria: 'Acessórios', unidade: 'un', descricao: null, v: 59.9, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [120, 90, 70] },
 ];
-const produtosDa = (slug) => (slug === 'moda-demo' ? PRODUTOS_MODA : PRODUTOS);
+
+/* `acai-demo`: produto que o cliente monta (tamanho obrigatório, frutas com 2 grátis, adicionais com preço por tamanho e um esgotado),
+   um montável simples, um comum e fotos extras. */
+const opcao = (opcaoId, produtoId, nome, preco, extra = {}) => ({ opcaoId, produtoId, nome, preco, disponivel: true, ...extra });
+const PRODUTOS_ACAI = [
+  {
+    id: 'a-copo', nome: 'Açaí no copo', categoria: 'Açaí', unidade: 'un', descricao: 'Açaí batido na hora. Monte do seu jeito.', v: 0, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [92, 40, 110],
+    fotos: ['b1c2d3e4f5a60718', 'c1d2e3f4a5b60718'],
+    montagem: {
+      grupos: [
+        { grupoId: 'g-tam', nome: 'Tamanho', minimo: 1, maximo: 1, gratis: 0, opcoes: [opcao('o-300', 't-300', '300 ml', 16), opcao('o-500', 't-500', '500 ml', 22), opcao('o-700', 't-700', '700 ml', 28)] },
+        { grupoId: 'g-fru', nome: 'Frutas', descricao: 'Cortadas no dia.', minimo: 0, maximo: 4, gratis: 2, precoExtra: 3, opcoes: [opcao('o-ban', 'f-ban', 'Banana', 0, { quantidadeMaxima: 2 }), opcao('o-mor', 'f-mor', 'Morango', 0), opcao('o-kiw', 'f-kiw', 'Kiwi', 0, { disponivel: false }), opcao('o-man', 'f-man', 'Manga', 0)] },
+        { grupoId: 'g-adi', nome: 'Adicionais', minimo: 0, gratis: 0, opcoes: [opcao('o-gra', 'd-gra', 'Granola', 2, { quantidadeMaxima: 3 }), opcao('o-lei', 'd-lei', 'Leite em pó', 3, { precoPor: { 't-500': 4, 't-700': 5 } }), opcao('o-nut', 'd-nut', 'Creme de avelã', 6)] },
+      ],
+    },
+  },
+  {
+    id: 'a-lanche', nome: 'Lanche da casa', categoria: 'Lanches', unidade: 'un', descricao: 'Pão, hambúrguer 150 g, queijo e salada.', v: 24, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [180, 110, 50],
+    montagem: { grupos: [{ grupoId: 'g-ext', nome: 'Extras', minimo: 0, maximo: 5, gratis: 0, opcoes: [opcao('o-bac', 'e-bac', 'Bacon', 5), opcao('o-ovo', 'e-ovo', 'Ovo', 3)] }] },
+  },
+  { id: 'a-agua', nome: 'Água 500 ml', categoria: 'Bebidas', unidade: 'un', descricao: null, v: 4, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [90, 160, 220], fotos: ['d1e2f3a4b5c60718'] },
+];
+const produtosDa = (slug) => (slug === 'moda-demo' ? PRODUTOS_MODA : slug === 'acai-demo' ? PRODUTOS_ACAI : PRODUTOS);
+const extrasDe = (p) => ({ ...(p.variacao ? { variacao: p.variacao } : {}), ...(p.montagem ? { montagem: p.montagem } : {}), ...(p.fotos ? { fotos: p.fotos } : {}) });
+
+/** A montagem como a API real confere e cobra (PortalMontagens.Choose), escrita à parte da conta do site. Devolve { extra, escolhas } ou { erro }. */
+function montar(p, pedidas) {
+  const todas = p.montagem.grupos.flatMap((g) => g.opcoes.map((o) => ({ g, o })));
+  const achadas = [];
+  for (const e of pedidas ?? []) {
+    const a = todas.find((x) => x.o.opcaoId === e.opcaoId);
+    if (!a || !a.o.disponivel) return { erro: 'options_changed' };
+    if (!Number.isInteger(e.quantidade) || e.quantidade < 1 || e.quantidade > (a.o.quantidadeMaxima ?? 999)) return { erro: 'invalid_options' };
+    achadas.push({ ...a, n: e.quantidade });
+  }
+  const tamanhos = achadas.map((a) => a.o.produtoId);
+  const escolhas = [];
+  for (const g of p.montagem.grupos) {
+    const doGrupo = achadas.filter((a) => a.g === g);
+    const total = doGrupo.reduce((s, a) => s + a.n, 0);
+    if (total < g.minimo || total > (g.maximo ?? Infinity)) return { erro: 'invalid_options' };
+    let sobra = g.gratis;
+    for (const { o, n } of doGrupo) {
+      const livre = Math.min(sobra, n);
+      sobra -= livre;
+      const base = { grupoId: g.grupoId, grupo: g.nome, opcaoId: o.opcaoId, produtoId: o.produtoId, nome: o.nome };
+      const porTamanho = tamanhos.find((t) => o.precoPor && t in o.precoPor);
+      const cheio = g.gratis > 0 && g.precoExtra != null ? g.precoExtra : porTamanho ? o.precoPor[porTamanho] : o.preco;
+      if (livre) escolhas.push({ ...base, quantidade: livre, precoUnitario: 0 });
+      if (n > livre) escolhas.push({ ...base, quantidade: n - livre, precoUnitario: cheio });
+    }
+  }
+  return { escolhas, extra: escolhas.reduce((s, e) => s + e.quantidade * e.precoUnitario, 0) };
+}
 
 
 /* --------------------------------------------------------------- agenda */
@@ -260,6 +313,16 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       ...BASE_LOJA,
       nomePublico: 'Ateliê Norte',
       cores: { primaria: '#3f3f46', secundaria: '#e4e4e7', fundo: '#ffffff' },
+      pedidoMinimo: 0,
+      mensagemAviso: null,
+      logo: null,
+      aceitaSemCadastro: true,
+      formasPagamento: ['pix', 'cartao', 'dinheiro'],
+    },
+    'acai-demo': {
+      ...BASE_LOJA,
+      nomePublico: 'Açaí do Porto',
+      cores: { primaria: '#6b21a8', secundaria: '#f3e8ff', fundo: '#ffffff' },
       pedidoMinimo: 0,
       mensagemAviso: null,
       logo: null,
@@ -632,7 +695,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       if (!c && !(query.contaId === undefined && loja.aceitaSemCadastro)) return problem(404, 'account_not_found');
       const ativa = c?.estado === 'ativa';
       const tabela = ativa ? c.tabela : 'varejo';
-      if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: produtosDa(slug).map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: p.semFoto ? null : `h-${p.id}`, ...(p.variacao ? { variacao: p.variacao } : {}) })) });
+      if (!c) return json(200, { versao: '7', atualizadoEm: loja.catalogoAtualizadoEm, produtos: produtosDa(slug).map((p) => ({ produtoId: p.id, nome: p.nome, categoria: p.categoria, unidade: p.unidade, descricao: p.descricao, precoAplicado: p.v, disponivel: p.disponivel, multiplo: p.multiplo, caixaQtd: p.caixaQtd, imagemHash: p.semFoto ? null : `h-${p.id}`, ...extrasDe(p) })) });
       /* "Atacado e revenda pedem mesmo sem estoque" (loja.revendaSemEstoque): o zerado vem disponível e "sob encomenda", só para essas contas. */
       const sobEncomenda = (p) => Boolean(loja.revendaSemEstoque) && tabela !== 'varejo' && !p.disponivel;
       return json(200, {
@@ -650,7 +713,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
           multiplo: p.multiplo,
           caixaQtd: p.caixaQtd,
           imagemHash: p.semFoto ? null : `h-${p.id}`,
-          ...(p.variacao ? { variacao: p.variacao } : {}),
+          ...extrasDe(p),
           /* "Vazamento" proposital (só com leaky): o site precisa descartar. */
           ...(leaky ? { precoVarejo: p.v, precoAtacado: p.a, precoRevenda: p.rv } : {}),
         })),
@@ -661,6 +724,13 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     if (method === 'GET' && parts[0] === 'produtos' && parts[2] === 'imagem') {
       const p = produtosDa(slug).find((x) => x.id === parts[1]);
       return p ? { status: 200, binary: makePng(96, p.cor), contentType: 'image/png' } : problem(404, 'not_found');
+    }
+
+    /* 13a. fotos extras: cada uma com um tom, para dar para ver a troca. */
+    if (method === 'GET' && parts[0] === 'produtos' && parts[2] === 'fotos') {
+      const p = produtosDa(slug).find((x) => x.id === parts[1]);
+      const n = p?.fotos?.indexOf(parts[3]) ?? -1;
+      return n >= 0 ? { status: 200, binary: makePng(96, p.cor.map((c) => Math.min(255, c + 60 * (n + 1)))), contentType: 'image/png' } : problem(404, 'not_found');
     }
 
     /* 14 e 15. pedidos */
@@ -719,7 +789,13 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       if (!p || (!p.disponivel && !sobEncomenda)) return problem(409, 'item_unavailable', `${p?.nome ?? 'Produto'} indisponível.`);
       const resto = Math.abs(it.quantidade / p.multiplo - Math.round(it.quantidade / p.multiplo));
       if (it.quantidade <= 0 || resto > 1e-6) return problem(400, 'invalid_multiple', 'Múltiplo inválido.');
-      itens.push({ produtoId: p.id, nome: p.nome, quantidade: it.quantidade, unidade: p.unidade, precoUnitario: priceOf(p, tabela), tabela });
+      if (Boolean(p.montagem) !== Array.isArray(it.escolhas)) return problem(409, 'options_changed', 'As opções mudaram.');
+      const m = p.montagem ? montar(p, it.escolhas) : null;
+      if (m?.erro) return problem(m.erro === 'options_changed' ? 409 : 400, m.erro, 'Confira as opções.');
+      itens.push({
+        produtoId: p.id, nome: p.nome, quantidade: it.quantidade, unidade: p.unidade, precoUnitario: round2(priceOf(p, tabela) + (m?.extra ?? 0)), tabela,
+        ...(m?.escolhas.length ? { escolhas: m.escolhas } : {}), ...(it.observacao ? { observacao: it.observacao } : {}),
+      });
     }
     if (!itens.length) return problem(400, 'empty_order', 'Pedido vazio.');
     const subtotal = itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0);

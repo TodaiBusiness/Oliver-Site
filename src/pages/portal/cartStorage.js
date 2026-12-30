@@ -1,4 +1,4 @@
-/* Carrinho do portal: só ids, quantidades e a observação de cada item, no navegador (conveniência; o preço
+/* Carrinho do portal: só ids, quantidades, as escolhas do produto montável e a observação de cada item, no navegador (conveniência; o preço
    e o total NUNCA vêm daqui — o servidor recalcula). Tudo em try/catch: o
    armazenamento pode estar bloqueado (aba anônima) e o portal segue funcionando. */
 
@@ -6,6 +6,21 @@
 export const OBS_ITEM_MAX = 140;
 /** Tamanho máximo da observação do pedido aceito pela API. */
 export const OBS_PEDIDO_MAX = 500;
+
+/** A linha do carrinho: o produto comum tem uma só (a chave é o id dele); cada montagem é uma linha própria. */
+export const chaveDoItem = (item) => item.k ?? item.id;
+
+let ultima = 0;
+/** Chave de uma montagem nova, única neste aparelho. */
+export const novaChave = () => `m${Date.now().toString(36)}${(ultima += 1).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+const lerEscolhas = (lista) =>
+  Array.isArray(lista)
+    ? lista
+        .filter((e) => e && typeof e.id === 'string' && Number.isInteger(e.n) && e.n > 0)
+        .slice(0, 300)
+        .map((e) => ({ id: e.id.slice(0, 64), n: e.n }))
+    : null;
 
 const key = (slug) => `todai-portal-cart:${slug}`;
 
@@ -18,7 +33,8 @@ export function readCart(slug) {
       .slice(0, 100)
       .map((i) => {
         const obs = typeof i.obs === 'string' ? i.obs.trim().slice(0, OBS_ITEM_MAX) : '';
-        return obs ? { id: i.id.slice(0, 64), qty: i.qty, obs } : { id: i.id.slice(0, 64), qty: i.qty };
+        const escolhas = lerEscolhas(i.escolhas);
+        return { id: i.id.slice(0, 64), qty: i.qty, ...(obs ? { obs } : {}), ...(escolhas ? { k: typeof i.k === 'string' ? i.k.slice(0, 40) : novaChave(), escolhas } : {}) };
       });
   } catch {
     return [];

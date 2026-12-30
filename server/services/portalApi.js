@@ -40,6 +40,9 @@ const BUSINESS_MESSAGES = {
   fiado_not_authorized: 'O fiado não está liberado para a sua conta. Escolha pagar na entrega ou na retirada.',
   too_many_pending: 'Você já tem muitos pedidos em aberto nesta loja. Aguarde a loja atender os anteriores.',
   product_unavailable: 'Algum item do carrinho não está mais disponível. Confira o carrinho.',
+  options_changed: 'A loja mudou as opções de um item. Escolha de novo no carrinho.',
+  invalid_options: 'Confira as escolhas dos itens montados no carrinho.',
+  invalid_note: 'A observação de um item é longa demais. Encurte e tente de novo.',
   invalid_multiple: 'Algum item não respeita a quantidade múltipla de venda. Ajuste o carrinho.',
   outside_hours: 'A loja não atende no dia ou na faixa escolhidos. Escolha outro horário.',
   store_closed: 'A loja não está aceitando pedidos agora.',
@@ -264,9 +267,41 @@ export function portalApiClient({
     return grupoId && grupo && valores.length && valores.every((x) => x.atributo && x.valor) ? { grupoId, grupo, valores } : null;
   }
 
+  /** As etapas do produto montável. Pela metade não serve: o cliente pagaria sem escolher o que a loja exige. */
+  function pickMontagem(m) {
+    if (!Array.isArray(m?.grupos) || m.grupos.length === 0) return null;
+    const inteiro = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+    const grupos = m.grupos.slice(0, 20).map((g) => ({
+      id: clip(String(g?.grupoId ?? ''), 64),
+      nome: clip(g?.nome, 100),
+      descricao: clip(g?.descricao, 300),
+      minimo: inteiro(g?.minimo) ?? 0,
+      maximo: inteiro(g?.maximo),
+      gratis: inteiro(g?.gratis) ?? 0,
+      precoExtra: num(g?.precoExtra) >= 0 ? num(g.precoExtra) : null,
+      opcoes: (Array.isArray(g?.opcoes) ? g.opcoes : []).slice(0, 100).map((o) => {
+        const porTamanho = Object.entries(o?.precoPor && typeof o.precoPor === 'object' ? o.precoPor : {}).filter(([, preco]) => num(preco) >= 0);
+        return {
+          id: clip(String(o?.opcaoId ?? ''), 64),
+          produtoId: clip(String(o?.produtoId ?? ''), 64),
+          nome: clip(o?.nome, 200),
+          preco: num(o?.preco),
+          disponivel: o?.disponivel !== false,
+          max: inteiro(o?.quantidadeMaxima),
+          ...(porTamanho.length ? { precoPor: Object.fromEntries(porTamanho.slice(0, 100).map(([id, preco]) => [id.slice(0, 64), num(preco)])) } : {}),
+        };
+      }),
+    }));
+    return grupos.every((g) => g.id && g.nome && g.opcoes.length && g.opcoes.every((o) => o.id && o.nome && o.preco !== null)) ? { grupos } : null;
+  }
+
+  const FOTO_HASH = /^[A-Za-z0-9]{8,64}$/;
+
   function pickProduto(item) {
     const id = item.produtoId ?? item.id;
     const variacao = pickVariacao(item.variacao);
+    const montagem = pickMontagem(item.montagem);
+    const fotos = (Array.isArray(item.fotos) ? item.fotos : []).filter((f) => typeof f === 'string' && FOTO_HASH.test(f)).slice(0, 4);
     return {
       id: clip(String(id ?? ''), 64),
       nome: clip(item.nome, 160) ?? '',
@@ -274,7 +309,7 @@ export function portalApiClient({
       unidade: clip(item.unidade, 20) ?? 'un',
       descricao: clip(item.descricao, 400),
       preco: num(item.precoAplicado),
-      disponivel: item.disponivel !== false,
+      disponivel: item.disponivel !== false && (!item.montagem || montagem !== null),
       multiplo: Math.max(num(item.multiplo) ?? 1, 0.001),
       caixaQtd: num(item.caixaQtd),
       // Mais vendidos (PDV 2.4.16+): no caixa, e entre quem revende (a API só manda este para conta de atacado ou revenda).
@@ -285,6 +320,8 @@ export function portalApiClient({
       // Sem estoque, mas atacado e revenda podem pedir (opção do PDV "pedem mesmo sem estoque"; a API só manda para essas contas).
       sobEncomenda: item.sobEncomenda === true,
       ...(variacao ? { variacao } : {}),
+      ...(montagem ? { montagem } : {}),
+      ...(fotos.length ? { fotos } : {}),
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }
@@ -323,6 +360,10 @@ export function portalApiClient({
         quantidade: num(i.quantidade) ?? 0,
         unidade: clip(i.unidade, 20),
         precoUnitario: num(i.precoUnitario),
+        ...(Array.isArray(i.escolhas) && i.escolhas.length
+          ? { escolhas: i.escolhas.slice(0, 300).map((e) => ({ opcaoId: clip(String(e?.opcaoId ?? ''), 64), nome: clip(e?.nome, 200) ?? '', quantidade: num(e?.quantidade) ?? 1 })) }
+          : {}),
+        ...(clip(i.observacao, 140) ? { observacao: clip(i.observacao, 140) } : {}),
       })),
     };
   }
@@ -525,9 +566,9 @@ export function portalApiClient({
       };
     },
 
-    /** 13. Foto do produto: só devolve bytes que são imagem de verdade. */
-    async imagem(slug, produtoId) {
-      const response = await call('GET', `${seg(slug)}/produtos/${seg(produtoId)}/imagem`, { accept: 'image/*,application/json' });
+    /** 13 e 13a. Foto do produto (a principal ou, com o hash, uma extra): só devolve bytes que são imagem de verdade. */
+    async imagem(slug, produtoId, hash = null) {
+      const response = await call('GET', `${seg(slug)}/produtos/${seg(produtoId)}/${hash ? `fotos/${seg(hash)}` : 'imagem'}`, { accept: 'image/*,application/json' });
       if (!response.ok) {
         await response.arrayBuffer().catch(() => null);
         throw response.status === 404 || response.status === 403

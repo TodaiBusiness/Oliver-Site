@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { portalApi, PORTAL_SESSION_EXPIRED } from '../../api/portal.js';
-import { OBS_ITEM_MAX, readCart, writeCart } from './cartStorage.js';
+import { OBS_ITEM_MAX, chaveDoItem, novaChave, readCart, writeCart } from './cartStorage.js';
+import { prepararProduto } from './montagem.js';
 import { definirNomesEstados, snapQty } from './format.js';
 
 /* =========================================================================
@@ -87,8 +88,9 @@ export function PortalProvider({ slug, children }) {
       setCatalog((c) => ({ ...c, status: c.data ? 'ready' : 'loading', error: null }));
       const minha = geracao.current;
       const request = (signedIn ? api.catalogo() : api.cardapio())
-        .then((data) => {
+        .then((resposta) => {
           if (minha !== geracao.current) return null;
+          const data = { ...resposta, produtos: (resposta?.produtos ?? []).map(prepararProduto) };
           setCatalog({ status: 'ready', data, error: null, publico: !signedIn });
           return data;
         })
@@ -121,37 +123,42 @@ export function PortalProvider({ slug, children }) {
 
   const productOf = useCallback((id) => catalog.data?.produtos.find((p) => p.id === id) ?? null, [catalog.data]);
 
-  const setQty = useCallback((id, quantity, multiplo = 1) => {
+  /* `chave`: o id do produto comum ou a chave da montagem (ver chaveDoItem). */
+  const setQty = useCallback((chave, quantity, multiplo = 1) => {
     setCart((items) => {
-      const old = items.find((i) => i.id === id);
-      const rest = items.filter((i) => i.id !== id);
       const snapped = snapQty(quantity, multiplo);
-      return snapped > 0 ? [...rest, { ...old, id, qty: Math.min(snapped, 99999) }].sort(byOrder(items)) : rest;
+      if (snapped <= 0) return items.filter((i) => chaveDoItem(i) !== chave);
+      const qty = Math.min(snapped, 99999);
+      return items.some((i) => chaveDoItem(i) === chave) ? items.map((i) => (chaveDoItem(i) === chave ? { ...i, qty } : i)) : [...items, { id: chave, qty }];
     });
   }, []);
 
-  const addItem = useCallback((id, amount = 1, multiplo = 1) => {
+  /** Guarda um produto montado: linha nova, ou a que está sendo mudada. Igual a uma que já existe (escolhas e observação) só soma a quantidade. */
+  const saveMontagem = useCallback((montado, chave = null) => {
+    const obs = (montado.obs ?? '').trim().slice(0, OBS_ITEM_MAX);
+    const linha = { id: montado.id, qty: montado.qty, escolhas: montado.escolhas, ...(obs ? { obs } : {}) };
+    const conteudo = (i) => JSON.stringify([i.id, i.escolhas, i.obs ?? '']);
     setCart((items) => {
-      const old = items.find((i) => i.id === id);
-      const next = snapQty((old?.qty ?? 0) + amount, multiplo);
-      const rest = items.filter((i) => i.id !== id);
-      return next > 0 ? [...rest, { ...old, id, qty: Math.min(next, 99999) }].sort(byOrder(items)) : rest;
+      const igual = items.find((i) => i.escolhas && chaveDoItem(i) !== chave && conteudo(i) === conteudo(linha));
+      if (igual) return items.filter((i) => chaveDoItem(i) !== chave).map((i) => (i === igual ? { ...i, qty: Math.min(i.qty + linha.qty, 999) } : i));
+      if (chave && items.some((i) => chaveDoItem(i) === chave)) return items.map((i) => (chaveDoItem(i) === chave ? { ...linha, k: novaChave() } : i));
+      return [...items, { ...linha, k: novaChave() }];
     });
   }, []);
 
   /** Observação de um item ("sem cebola"); vazio apaga. */
-  const setNote = useCallback((id, obs) => {
+  const setNote = useCallback((chave, obs) => {
     const text = (obs ?? '').slice(0, OBS_ITEM_MAX);
     setCart((items) =>
       items.map((i) => {
-        if (i.id !== id) return i;
+        if (chaveDoItem(i) !== chave) return i;
         const { obs: _old, ...rest } = i;
         return text.trim() ? { ...rest, obs: text } : rest;
       })
     );
   }, []);
 
-  const removeItem = useCallback((id) => setCart((items) => items.filter((i) => i.id !== id)), []);
+  const removeItem = useCallback((chave) => setCart((items) => items.filter((i) => chaveDoItem(i) !== chave)), []);
   const clearCart = useCallback(() => setCart([]), []);
   const replaceCart = useCallback((items) => setCart(items.slice(0, 100)), []);
 
@@ -205,7 +212,7 @@ export function PortalProvider({ slug, children }) {
       cart,
       cartCount: cart.length,
       setQty,
-      addItem,
+      saveMontagem,
       setNote,
       removeItem,
       clearCart,
@@ -220,14 +227,8 @@ export function PortalProvider({ slug, children }) {
       clearFlash: () => setFlash(null),
       path: (sub = '') => `/l/${slug}${sub ? `/${sub}` : ''}`,
     }),
-    [slug, api, loja, session, signedIn, aceitaConvidado, catalog, loadCatalog, productOf, cart, setQty, addItem, setNote, removeItem, clearCart, replaceCart, signIn, startGuest, signOut, refreshSession, loadLoja, flash]
+    [slug, api, loja, session, signedIn, aceitaConvidado, catalog, loadCatalog, productOf, cart, setQty, saveMontagem, setNote, removeItem, clearCart, replaceCart, signIn, startGuest, signOut, refreshSession, loadLoja, flash]
   );
 
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;
-}
-
-/** Mantém a ordem em que os itens entraram no carrinho. */
-function byOrder(previous) {
-  const order = new Map(previous.map((item, index) => [item.id, index]));
-  return (a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9);
 }

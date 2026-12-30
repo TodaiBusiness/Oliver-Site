@@ -623,6 +623,44 @@ test('cor e tamanho: a grade chega ao cardápio e o pedido é da combinação es
   }
 });
 
+test('produto montável: etapas e fotos extras chegam ao cardápio; o pedido leva as escolhas e a loja recusa montagem errada', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    const a = await entrar(app, 'acai-demo');
+    const { produtos } = (await portal(app, 'GET', 'acai-demo', '/catalogo', { token: a.token })).body;
+    const copo = produtos.find((p) => p.id === 'a-copo');
+    assert.deepEqual(copo.montagem.grupos.map((g) => [g.nome, g.minimo, g.maximo, g.gratis, g.precoExtra]), [['Tamanho', 1, 1, 0, null], ['Frutas', 0, 4, 2, 3], ['Adicionais', 0, null, 0, null]]);
+    assert.deepEqual(copo.montagem.grupos[2].opcoes[1], { id: 'o-lei', produtoId: 'd-lei', nome: 'Leite em pó', preco: 3, disponivel: true, max: null, precoPor: { 't-500': 4, 't-700': 5 } });
+    assert.deepEqual(copo.fotosUrls, ['/api/portal/acai-demo/produtos/a-copo/fotos/b1c2d3e4f5a60718', '/api/portal/acai-demo/produtos/a-copo/fotos/c1d2e3f4a5b60718']);
+    assert.equal('montagem' in produtos.find((p) => p.id === 'a-agua'), false, 'produto simples segue igual');
+
+    const foto = await portal(app, 'GET', 'acai-demo', '/produtos/a-copo/fotos/b1c2d3e4f5a60718');
+    assert.equal(foto.status, 200);
+    assert.equal((await portal(app, 'GET', 'acai-demo', '/produtos/a-copo/fotos/naoexiste00')).status, 404);
+    assert.equal((await portal(app, 'GET', 'acai-demo', '/produtos/a-copo/fotos/..%2Fimagem')).status, 404, 'hash fora do formato nem chega à API');
+
+    const montado = (escolhas, extra = {}) => ({ produtoId: 'a-copo', quantidade: 1, escolhas: escolhas.map(([opcaoId, quantidade]) => ({ opcaoId, quantidade })), ...extra });
+    const pedir = (itens) => portal(app, 'POST', 'acai-demo', '/pedidos', { token: a.token, body: pedidoBase({ itens }) });
+    const ok = await pedir([montado([['o-500', 1], ['o-lei', 1]], { observacao: ' sem colher ' }), montado([['o-300', 1]]), { produtoId: 'a-agua', quantidade: 1 }]);
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    const guardado = [...backend.state.pedidos.values()][0].itens;
+    assert.deepEqual(guardado.map((i) => [i.nome, i.precoUnitario]), [['Água 500 ml', 4], ['Açaí no copo', 26], ['Açaí no copo', 16]], 'duas montagens não se somam');
+
+    const { pedidos } = (await portal(app, 'GET', 'acai-demo', '/pedidos', { token: a.token })).body;
+    const lido = pedidos[0].itens.find((i) => i.observacao);
+    assert.equal(lido.observacao, 'sem colher');
+    assert.deepEqual(lido.escolhas.map((e) => [e.opcaoId, e.nome, e.quantidade]), [['o-500', '500 ml', 1], ['o-lei', 'Leite em pó', 1]]);
+
+    assert.equal((await pedir([montado([])])).status, 400, 'falta o tamanho');
+    const esgotou = await pedir([montado([['o-300', 1], ['o-kiw', 1]])]);
+    assert.deepEqual([esgotou.status, esgotou.body.error], [409, 'OPTIONS_CHANGED']);
+    assert.equal((await pedir([{ produtoId: 'a-copo', quantidade: 1 }])).status, 409, 'montável sem escolhas não vira simples');
+    assert.equal((await pedir([montado([['o-300', 1.5]])])).status, 400, 'quantidade quebrada para no site');
+  } finally {
+    close();
+  }
+});
+
 test('"pedem mesmo sem estoque": atacado vê o zerado "Sob encomenda" e pede; o varejo continua vendo esgotado', async () => {
   const { app, backend, close } = await portalApp();
   try {

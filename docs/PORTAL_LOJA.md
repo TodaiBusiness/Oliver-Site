@@ -95,6 +95,12 @@ Fluxo ponta a ponta com a API real e um PDV simulado: cadastro, aprovação como
   junta as combinações num item ("3 cores, 4 tamanhos", "a partir de" quando o preço muda) e a janela pede cada atributo antes de liberar o botão; esgotado fica
   riscado e tocável. Carrinho e pedido usam o `produtoId` da combinação. "Pedir de novo", favoritos e mais pedidos mostram a combinação exata, e a busca que acha
   uma só já abre com ela marcada. A foto é a da combinação, a de outra da mesma cor ou a única da grade, nunca a de outra cor. Mock: loja `moda-demo`.
+- **Produto que o cliente monta e fotos extras** (30/12/2026, banco 67 da API): o produto montável traz `montagem:{grupos:[...]}` (etapas com mínimo, máximo, grátis,
+  preço extra e opções; `precoPor` = preço da opção conforme o tamanho) e até 4 `fotos` (hashes, servidos em `/api/portal/:slug/produtos/:id/fotos/:hash`). A conta da tela
+  fica em `src/pages/portal/montagem.js` e repete a regra da API (`PortalMontagens.Choose`), que confere e cobra de novo ao receber o pedido: mudou uma, muda a outra.
+  Montagem que chega torta deixa o produto esgotado, nunca vendido como simples. No carrinho cada montagem é uma linha própria (`k`), com "Mudar escolhas"; se a loja mudar
+  as opções, a linha pede para escolher de novo. A observação do montável vai no item (`observacao`); a dos outros segue na do pedido. A janela (`MontagemSheet.jsx`)
+  e a do produto comum usam a mesma moldura e galeria (`folha.jsx`). Mock: loja `acai-demo`.
 - **Sob encomenda** (06/12/2026, confirmado na API do Panel-Desktop): com a opção do PDV "Atacado e revenda pedem mesmo sem estoque", a API manda o
   produto zerado com `disponivel:true` e `sobEncomenda:true`, só para contas de atacado e revenda (o varejo continua vendo "Esgotado", ou nem vê, com
   "Some do site"). O BFF repassa `sobEncomenda` só quando é `true`; o cardápio mostra "Sob encomenda" nas notas do item (cor da loja, como o "no carrinho"), a janela do
@@ -136,7 +142,7 @@ Contrato: `CONTRATO_AGENDA_PORTAL.md`. O PDV publica regras e ocupação; a API 
 
 ## Testar sem a API real
 
-`node scripts/mock-portal-api.mjs` sobe a API falsa (porta 8799, lojas `loja-demo`, `so-retirada`, `cor-ruim`, `loja-fechada` (fechada agora, abre amanhã às 08:00, prazo de cancelar 0), `barbearia-demo` (agenda preset Barbearia, só agenda, aceita sem cadastro), `petshop-demo` (agenda preset Pet shop, serviços por porte, fechada agora, pede conta), `loja-inativa`). Site local:
+`node scripts/mock-portal-api.mjs` sobe a API falsa (porta 8799, lojas `loja-demo`, `moda-demo` (cor e tamanho), `acai-demo` (produto montável e fotos extras), `so-retirada`, `cor-ruim`, `loja-fechada` (fechada agora, abre amanhã às 08:00, prazo de cancelar 0), `barbearia-demo` (agenda preset Barbearia, só agenda, aceita sem cadastro), `petshop-demo` (agenda preset Pet shop, serviços por porte, fechada agora, pede conta), `loja-inativa`). Site local:
 
 ```
 LICENSING_API_BASE_URL=http://localhost:8799 \
