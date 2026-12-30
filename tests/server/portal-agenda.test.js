@@ -102,7 +102,7 @@ test('/agenda é pública (serviços, preços e horários) e entrega só a lista
     assert.equal(agenda.preset, 'Barbearia');
     assert.equal(agenda.rotulos.profissional, 'Barbeiro');
     assert.equal(agenda.servicos.length, 4, 'serviço desativado não aparece');
-    assert.deepEqual(Object.keys(agenda.servicos[0]).sort(), ['categoria', 'duracao', 'exigePorte', 'id', 'nome', 'porte', 'preco']);
+    assert.deepEqual(Object.keys(agenda.servicos[0]).sort(), ['categoria', 'descricao', 'duracao', 'exigePorte', 'id', 'nome', 'porte', 'preco']);
     assert.deepEqual(agenda.profissionais[0].servicos, ['s-corte', 's-barba', 's-combo', 's-sobrancelha']);
     assert.equal(agenda.regras.prazoCancelarMin, 120);
     const texto = JSON.stringify(r.body);
@@ -553,7 +553,7 @@ test('cliente HTTP: URL, método, chave de serviço, contaId e corpo certos em B
     cacheMs: 0,
   });
   const agenda = await api.agenda('loja-x');
-  assert.deepEqual(Object.keys(agenda.servicos[0]).sort(), ['categoria', 'duracao', 'exigePorte', 'id', 'nome', 'porte', 'preco']);
+  assert.deepEqual(Object.keys(agenda.servicos[0]).sort(), ['categoria', 'descricao', 'duracao', 'exigePorte', 'id', 'nome', 'porte', 'preco']);
   assert.deepEqual(agenda.profissionais[0], { id: 'p1', nome: 'Ana', cor: null, servicos: ['s1'] });
   const h = await api.horarios('loja-x', { servicos: ['s1', 's2'], profissionalId: null, data: '2026-11-20', porte: 'P' });
   assert.equal(h.slots.length, 1);

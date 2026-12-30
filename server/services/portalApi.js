@@ -392,6 +392,7 @@ export function portalApiClient({
           id: clip(String(s.id ?? ''), 64),
           nome: clip(s.nome, 120) ?? '',
           categoria: clip(s.categoria, 60),
+          descricao: clip(s.descricao, 500),
           duracao: num(s.duracaoMin ?? s.duracao),
           preco: num(s.preco),
           exigePorte: bool(s.exigePorte),

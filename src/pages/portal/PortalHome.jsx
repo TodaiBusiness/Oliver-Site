@@ -3,7 +3,7 @@ import { usePortal } from './PortalContext.jsx';
 import PortalCatalog, { StoreHero } from './PortalCatalog.jsx';
 import { ServicoTexto, useAgenda } from './PortalBooking.jsx';
 import { PIcon } from './ui.jsx';
-import { horariosEmLinhas } from './format.js';
+import { agruparPorCategoria, horariosEmLinhas } from './format.js';
 
 /** Horários e formas de atender, no fim da página (fechado: abre ao tocar). */
 function InfoDaLoja({ loja }) {
@@ -34,16 +34,21 @@ function ServicosDaLoja() {
       <h2 className="pv-h2" id="pv-servicos-t">
         Serviços e preços
       </h2>
-      <ul className="pv-servicos__lista">
-        {servicos.map((sv) => (
-          <li key={sv.id}>
-            <Link className="pv-servicos__item" to={path('agendar')} state={{ servico: sv.id }}>
-              <ServicoTexto servico={sv} />
-              <PIcon name="chevron" size={18} />
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {agruparPorCategoria(servicos).map(([categoria, lista]) => (
+        <div key={categoria} className="pv-servcat">
+          {categoria ? <h3 className="pv-servcat__t">{categoria}</h3> : null}
+          <ul className="pv-servicos__lista">
+            {lista.map((sv) => (
+              <li key={sv.id}>
+                <Link className="pv-servicos__item" to={path('agendar')} state={{ servico: sv.id }}>
+                  <ServicoTexto servico={sv} />
+                  <PIcon name="chevron" size={18} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

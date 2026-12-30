@@ -6,6 +6,7 @@ import { SERVICOS_MAX, VAGAS_DIAS_MAX } from '../../../shared/agendaLimites.js';
 import { apagarRascunho, guardarRascunho, lerRascunho } from './agendaRascunho.js';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, useLoad } from './ui.jsx';
 import {
+  agruparPorCategoria,
   brl,
   diaCurto,
   diaExtenso,
@@ -349,6 +350,7 @@ export function ServicoTexto({ servico }) {
     <>
       <span className="p-service__body">
         <strong>{servico.nome}</strong>
+        {servico.descricao ? <small className="p-service__desc">{servico.descricao}</small> : null}
         <small>{variavel ? 'Duração e preço conforme o porte' : duracaoEmTexto(servico.duracao)}</small>
       </span>
       <span className="p-service__price">
@@ -628,19 +630,24 @@ function BookingFlow({ agenda, loja }) {
           <fieldset className="p-fieldset p-fieldset--flat">
             <legend className="sr-only">Serviços</legend>
             <p className="p-muted p-small">Você pode escolher {agenda.servicos.length > SERVICOS_MAX ? `até ${SERVICOS_MAX}` : 'mais de um'}.</p>
-            <ul className="p-services">
-              {agenda.servicos.map((sv) => {
-                const marcado = servicos.includes(sv.id);
-                return (
-                  <li key={sv.id}>
-                    <label className={`p-service${marcado ? ' p-service--on' : ''}`}>
-                      <input type="checkbox" checked={marcado} disabled={!marcado && servicos.length >= SERVICOS_MAX} onChange={() => alternarServico(sv.id)} />
-                      <ServicoTexto servico={sv} />
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+            {agruparPorCategoria(agenda.servicos).map(([categoria, lista]) => (
+              <div key={categoria} className="pv-servcat">
+                {categoria ? <h3 className="pv-servcat__t">{categoria}</h3> : null}
+                <ul className="p-services">
+                  {lista.map((sv) => {
+                    const marcado = servicos.includes(sv.id);
+                    return (
+                      <li key={sv.id}>
+                        <label className={`p-service${marcado ? ' p-service--on' : ''}`}>
+                          <input type="checkbox" checked={marcado} disabled={!marcado && servicos.length >= SERVICOS_MAX} onChange={() => alternarServico(sv.id)} />
+                          <ServicoTexto servico={sv} />
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
             {agenda.servicos.length === 0 ? <Notice tone="warn">A loja ainda não publicou serviços para agendar.</Notice> : null}
             {servicos.length && !profissionais.length ? (
               <Notice tone="warn">Ninguém faz esses serviços juntos. Desmarque um deles e agende em horários separados.</Notice>

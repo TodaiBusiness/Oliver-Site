@@ -44,6 +44,16 @@ Tudo aditivo: sem os campos novos na vitrine, o site se comporta como antes.
 - Banco: colunas novas `portal_accounts.addresses` (lista JSON) e `portal_sessions.remember` (migração automática nos dois bancos).
 - Teste: `tests/server/portal-v2.test.js`. API falsa: loja `pizzaria-demo` em `scripts/mock-portal-api.mjs`.
 
+## Busca, favoritos e venda por peso
+
+Só na tela: nenhum campo ou rota nova de pedido.
+
+- **Busca** (`buscarProdutos` em `format.js`): campo no alto do cardápio com 8 produtos ou mais. Sem acento, em qualquer ordem, e quem tem as palavras no nome vem primeiro. A lupa na barra de categorias só aparece quando o campo saiu da tela.
+- **Favoritos** (`favoritos.js`): só os ids, por loja, no `localStorage` deste aparelho (até 60). Não vão para a conta nem para a loja; produto que saiu do cardápio some da lista.
+- **Venda por peso** (`vendidoPorPeso`, unidade `kg`): pesos de um toque, "quanto quer gastar" (`pesoPorValor` nunca passa do valor pedido e respeita o `multiplo` que a API valida) e o aviso de valor estimado. O pedido por valor segue na observação do item, "Quero R$ 30,00 deste item.", para a loja ver ao separar. O ajuste do total pelo peso real ainda é feito pela loja, fora do portal.
+- **Serviços**: `/agenda` passou a entregar `descricao` (até 500), e a lista é separada por categoria quando há mais de uma.
+- Testes: `tests/portal-peso-busca.test.js`.
+
 ## Loja aberta ou fechada
 
 A API calcula (`abertoAgora` booleano; `proximaAbertura` `yyyy-MM-ddTHH:mm` em hora de Brasília ou `null`); o site só mostra. Lista branca no BFF: `abertoAgora` que não for booleano vira `null` (sem selo) e `proximaAbertura` fora do formato vira `null`.
