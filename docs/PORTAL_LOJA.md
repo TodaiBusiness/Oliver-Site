@@ -91,6 +91,10 @@ Fluxo ponta a ponta com a API real e um PDV simulado: cadastro, aprovação como
 
 - Vitrine traz `abertoAgora`, `proximaAbertura`, `prazoCancelarMin` (confirmados na API); `emailContato` ainda não existe lá (o site já o aceita se vier); `horarios` é texto, lista ou mapa (com `faixas` opcional).
 - Catálogo: `{produtos:[{produtoId,nome,categoria,unidade,descricao,precoAplicado,disponivel,multiplo,caixaQtd,imagemHash}]}`; a foto só é pedida se houver `imagemHash` (ou `temImagem:true`).
+- **Variações** (30/12/2026): o produto de grade traz `variacao:{grupoId,grupo,valores:[{atributo,valor,ordem}]}` (banco 66 da API). `src/pages/portal/variacoes.js`
+  junta as combinações num item ("3 cores, 4 tamanhos", "a partir de" quando o preço muda) e a janela pede cada atributo antes de liberar o botão; esgotado fica
+  riscado e tocável. Carrinho e pedido usam o `produtoId` da combinação. "Pedir de novo", favoritos e mais pedidos mostram a combinação exata, e a busca que acha
+  uma só já abre com ela marcada. A foto é a da combinação, a de outra da mesma cor ou a única da grade, nunca a de outra cor. Mock: loja `moda-demo`.
 - **Sob encomenda** (06/12/2026, confirmado na API do Panel-Desktop): com a opção do PDV "Atacado e revenda pedem mesmo sem estoque", a API manda o
   produto zerado com `disponivel:true` e `sobEncomenda:true`, só para contas de atacado e revenda (o varejo continua vendo "Esgotado", ou nem vê, com
   "Some do site"). O BFF repassa `sobEncomenda` só quando é `true`; o cardápio mostra "Sob encomenda" nas notas do item (cor da loja, como o "no carrinho"), a janela do

@@ -2437,6 +2437,15 @@ button.p-wstep__nome {
   color: var(--pv-brand);
   font-weight: 600;
 }
+.pv-peso--off {
+  color: var(--pv-muted);
+  text-decoration: line-through;
+}
+/* Cor, tamanho etc. na janela do produto. */
+.pv-var {
+  display: grid;
+  gap: 0.5rem;
+}
 .pv-porvalor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

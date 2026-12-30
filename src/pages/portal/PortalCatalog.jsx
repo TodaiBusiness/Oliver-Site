@@ -24,6 +24,17 @@ import {
 } from './format.js';
 import { alternarFavorito, lerFavoritos, produtosFavoritos } from './favoritos.js';
 import { OBS_ITEM_MAX } from './cartStorage.js';
+import {
+  atributosDaGrade,
+  escolhaInicial,
+  escolher,
+  fotoDaEscolha,
+  gradesPorProduto,
+  juntarVariacoes,
+  produtoDaEscolha,
+  resumoDaGrade,
+  valorDisponivel,
+} from './variacoes.js';
 
 const norm = (s) => (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -36,8 +47,9 @@ export function ProductImage({ produto }) {
 
 /** Foto da lista (pequena, à direita) e da janela do produto (grande); sem foto, nada. */
 export function ProductPhoto({ produto, big = false }) {
-  const [failed, setFailed] = useState(false);
-  if (!produto.imagemUrl || failed) return null;
+  /* Guarda o endereço que falhou, e não só "falhou": trocar a cor troca a foto, e a nova merece a própria tentativa. */
+  const [failed, setFailed] = useState(null);
+  if (!produto.imagemUrl || failed === produto.imagemUrl) return null;
   return (
     <img
       className={`pv-photo${big ? ' pv-photo--big' : ''}`}
@@ -47,7 +59,7 @@ export function ProductPhoto({ produto, big = false }) {
       height={big ? undefined : 72}
       loading={big ? 'eager' : 'lazy'}
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailed(produto.imagemUrl)}
     />
   );
 }
@@ -149,20 +161,23 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
   // Sem estoque, mas atacado e revenda podem pedir (opção do PDV): a API manda disponível e "sob encomenda".
   const sobEncomenda = !off && produto.sobEncomenda === true;
   const unidade = produto.unidade && produto.unidade !== 'un' ? produto.unidade : null;
-  const temNota = off || sobEncomenda || inCart > 0 || produto.economia || step !== 1;
+  /* Grade de variações: um item só, e o + abre a escolha de cor, tamanho etc. */
+  const opcoes = produto.opcoes ? resumoDaGrade(produto.atributos) : '';
+  const temNota = opcoes || off || sobEncomenda || inCart > 0 || produto.economia || step !== 1;
   return (
     <li className={`pv-item${off ? ' pv-item--off' : ''}`}>
       <button
         type="button"
         className="pv-item__open"
         onClick={() => onOpen(produto)}
-        aria-label={`${produto.nome}${semPreco ? '' : `, ${brl(produto.preco)} por ${produto.unidade}`}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${quanto(inCart)} no carrinho` : ''}. Ver detalhes`}
+        aria-label={`${produto.nome}${semPreco ? '' : `, ${produto.precoVaria ? 'a partir de ' : ''}${brl(produto.preco)} por ${produto.unidade}`}${opcoes ? `, ${opcoes}` : ''}${off ? ', indisponível' : sobEncomenda ? ', sob encomenda' : ''}${inCart > 0 ? `, ${quanto(inCart)} no carrinho` : ''}. Ver detalhes`}
       >
         <span className="pv-item__body">
           <span className="pv-item__line">
             <span className="pv-item__name">{produto.nome}</span>
             {semPreco ? null : (
               <span className="pv-item__price">
+                {produto.precoVaria ? <span className="pv-item__unit">a partir de </span> : null}
                 {brl(produto.preco)}
                 {unidade ? <span className="pv-item__unit"> /{unidade}</span> : null}
               </span>
@@ -171,6 +186,7 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
           {produto.descricao ? <span className="pv-item__desc">{produto.descricao}</span> : null}
           {temNota ? (
             <span className="pv-item__notes">
+              {opcoes ? <span>{opcoes}</span> : null}
               {off ? <span className="pv-item__off">Esgotado agora</span> : null}
               {sobEncomenda ? <span className="pv-item__encomenda">Sob encomenda</span> : null}
               {inCart > 0 ? <span className="pv-item__in">{quanto(inCart)} no carrinho</span> : null}
@@ -185,8 +201,8 @@ const MenuItem = memo(function MenuItem({ produto, inCart, onOpen, onQuickAdd, s
         <button
           type="button"
           className="pv-add"
-          onClick={(e) => onQuickAdd(produto, e.currentTarget)}
-          aria-label={inCart > 0 ? `Mais ${quanto(step)} de ${produto.nome} (tem ${quanto(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
+          onClick={(e) => (produto.opcoes ? onOpen(produto) : onQuickAdd(produto, e.currentTarget))}
+          aria-label={produto.opcoes ? `Escolher ${produto.nome}` : inCart > 0 ? `Mais ${quanto(step)} de ${produto.nome} (tem ${quanto(inCart)} no carrinho)` : `Adicionar ${produto.nome} ao carrinho`}
         >
           <PIcon name="plus" size={20} />
         </button>
@@ -228,13 +244,62 @@ function PorValor({ produto, step, onPick }) {
   );
 }
 
-/** Janela do produto: foto grande, descrição, quantidade e observação do item. */
-function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favorito, onFavorito }) {
+/** Um atributo da grade (cor, tamanho...) como botões. O esgotado continua tocável: o cliente vê que existe e troca o outro atributo. */
+function Atributo({ atributo, opcoes, escolha, onEscolher }) {
+  const id = `pv-var-${norm(atributo.nome).replace(/\W+/g, '-')}`;
+  return (
+    <div className="pv-var" role="group" aria-labelledby={id}>
+      <span className="p-sheet__label" id={id}>
+        {atributo.nome}
+      </span>
+      <div className="pv-pesos">
+        {atributo.valores.map((valor) => {
+          const tem = valorDisponivel(opcoes, escolha, atributo.nome, valor);
+          return (
+            <button
+              key={valor}
+              type="button"
+              className={`pv-peso${tem ? '' : ' pv-peso--off'}`}
+              aria-pressed={escolha[atributo.nome] === valor}
+              aria-label={tem ? undefined : `${valor}, esgotado`}
+              onClick={() => onEscolher(atributo.nome, valor)}
+            >
+              {valor}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Janela do produto: foto grande, descrição, quantidade e observação do item. Produto de grade abre com a escolha dos atributos; a quantidade e o botão
+ * valem para a combinação montada, que é o produto de verdade.
+ */
+function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favoritos, onFavorito }) {
   const ref = useRef(null);
+  const atributos = useMemo(() => (opcoes ? atributosDaGrade(opcoes) : []), [opcoes]);
+  const [escolha, setEscolha] = useState(() => (opcoes ? escolhaInicial(atributos, item.opcoes ? item.escolhido : item) : {}));
+  const escolhido = opcoes ? produtoDaEscolha(opcoes, atributos, escolha) : item;
+  const falta = escolhido ? null : atributos.find((a) => !escolha[a.nome]);
+  const produto = opcoes ? { ...(escolhido ?? item), imagemUrl: fotoDaEscolha(opcoes, atributos, escolha) } : item;
+  const inCart = escolhido ? (itemOf.get(escolhido.id)?.qty ?? 0) : 0;
+  const favorito = escolhido ? favoritos.includes(escolhido.id) : false;
   const step = produto.multiplo || 1;
   const [value, setValue] = useState(inCart > 0 ? inCart : step);
-  const [obs, setObs] = useState(note ?? '');
+  const [obs, setObs] = useState((escolhido && itemOf.get(escolhido.id)?.obs) ?? '');
   const off = !produto.disponivel;
+  /* Outra combinação: se já está no carrinho, mostra o que está lá; se não, recomeça do mínimo dela. */
+  const trocar = (atributo, valor) => {
+    const nova = escolher(opcoes, atributos, escolha, atributo, valor);
+    setEscolha(nova);
+    const novo = produtoDaEscolha(opcoes, atributos, nova);
+    if (!novo || novo.id === escolhido?.id) return;
+    const noCarrinho = itemOf.get(novo.id);
+    setValue(noCarrinho?.qty ?? (novo.multiplo || 1));
+    setObs(noCarrinho?.obs ?? '');
+  };
   const peso = vendidoPorPeso(produto.unidade);
   /* Mudou a quantidade à mão: o aviso "Quero R$ 30" deixa de valer e sai da observação. */
   const mudar = (n) => {
@@ -252,7 +317,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favor
 
   const total = produto.preco * value;
   const remover = inCart > 0 && value === 0;
-  const label = off ? 'Esgotado agora' : remover ? 'Tirar do carrinho' : inCart > 0 ? 'Atualizar o carrinho' : 'Adicionar ao carrinho';
+  const label = falta ? `Escolha: ${falta.nome.toLowerCase()}` : off ? 'Esgotado agora' : remover ? 'Tirar do carrinho' : inCart > 0 ? 'Atualizar o carrinho' : 'Adicionar ao carrinho';
 
   return (
     <dialog ref={ref} className="p-sheet" aria-labelledby="p-sheet-title" onCancel={(e) => (e.preventDefault(), onClose())} onClick={(e) => e.target === ref.current && onClose()}>
@@ -266,18 +331,21 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favor
             <h2 className="p-sheet__title" id="p-sheet-title">
               {produto.nome}
             </h2>
-            <button
-              type="button"
-              className={`pv-fav${favorito ? ' pv-fav--on' : ''}`}
-              onClick={() => onFavorito(produto.id)}
-              aria-pressed={favorito}
-              aria-label={favorito ? `Tirar ${produto.nome} dos favoritos` : `Guardar ${produto.nome} nos favoritos`}
-            >
-              <PIcon name="heart" size={22} />
-            </button>
+            {escolhido ? (
+              <button
+                type="button"
+                className={`pv-fav${favorito ? ' pv-fav--on' : ''}`}
+                onClick={() => onFavorito(produto.id)}
+                aria-pressed={favorito}
+                aria-label={favorito ? `Tirar ${produto.nome} dos favoritos` : `Guardar ${produto.nome} nos favoritos`}
+              >
+                <PIcon name="heart" size={22} />
+              </button>
+            ) : null}
           </div>
           {produto.descricao ? <p className="p-sheet__desc">{produto.descricao}</p> : null}
           <p className="p-sheet__price">
+            {falta && item.precoVaria ? <span className="p-muted">a partir de </span> : null}
             <strong>{brl(produto.preco)}</strong> <span className="p-muted">/ {produto.unidade}</span>
           </p>
           {produto.economia ? (
@@ -291,9 +359,12 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favor
               {produto.caixaQtd ? <span>Caixa com {qty(produto.caixaQtd)}</span> : null}
             </p>
           ) : null}
+          {atributos.map((a) => (
+            <Atributo key={a.nome} atributo={a} opcoes={opcoes} escolha={escolha} onEscolher={trocar} />
+          ))}
           {off ? (
-            <Notice tone="warn">Este produto está esgotado agora.</Notice>
-          ) : (
+            <Notice tone="warn">{opcoes && opcoes.some((o) => o.disponivel) ? 'Esta combinação está esgotada agora. Veja outra opção acima.' : 'Este produto está esgotado agora.'}</Notice>
+          ) : falta ? null : (
             <>
               {produto.sobEncomenda ? <Notice title="Sob encomenda">Está sem estoque agora, mas você pode pedir.</Notice> : null}
               <div className="p-sheet__qty">
@@ -339,7 +410,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favor
           {!accepting && !off ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
         </div>
         <div className="p-sheet__foot">
-          {!off && !remover && value > 0 ? (
+          {!off && !falta && !remover && value > 0 ? (
             <p className="pv-sheet__total">
               <span>{peso ? 'Total estimado' : 'Total'}</span>
               <strong>{brl(total)}</strong>
@@ -348,7 +419,7 @@ function ProductSheet({ produto, inCart, note, onClose, onSave, accepting, favor
           <button
             type="button"
             className={`p-btn ${remover ? 'p-btn--ghost' : 'p-btn--primary'} p-btn--lg p-btn--block`}
-            disabled={off || (value === 0 && inCart === 0)}
+            disabled={off || Boolean(falta) || (value === 0 && inCart === 0)}
             onClick={(e) => onSave(produto, value, obs, e.currentTarget)}
           >
             {label}
@@ -461,7 +532,7 @@ export default function PortalCatalog() {
   const [favoritos, setFavoritos] = useState(() => lerFavoritos(slug));
   const campoBusca = useRef(null);
   const [buscaVisivel, setBuscaVisivel] = useState(true);
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(null); // o item tocado: produto ou grade de variações
   const [active, setActive] = useState('');
   const [anuncio, setAnuncio] = useState('');
   const [pulo, setPulo] = useState(0);
@@ -494,19 +565,23 @@ export default function PortalCatalog() {
 
   const filtered = useMemo(() => buscarProdutos(produtos, search), [produtos, search]);
   const preferidos = useMemo(() => produtosFavoritos(favoritos, produtos), [favoritos, produtos]);
+  /* As combinações da mesma grade viram um item; "Pedir de novo", favoritos e mais pedidos seguem com a combinação exata. */
+  const grades = useMemo(() => gradesPorProduto(produtos), [produtos]);
+  const itens = useMemo(() => juntarVariacoes(filtered, grades), [filtered, grades]);
+  const noCarrinho = (p) => (p.opcoes ? p.opcoes.reduce((n, o) => n + (itemOf.get(o.id)?.qty ?? 0), 0) : (itemOf.get(p.id)?.qty ?? 0));
   const temBusca = produtos.length >= PRODUTOS_PARA_BUSCAR;
 
   /* Grupos por categoria; dentro de cada um, os disponíveis primeiro. */
   const groups = useMemo(() => {
     const map = new Map();
-    for (const p of filtered) {
+    for (const p of itens) {
       const key = p.categoria || 'Outros';
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(p);
     }
     /* Categorias na ordem do cardápio da loja (a primeira que aparece primeiro). */
     return [...map.entries()].map(([name, list]) => [name, [...list].sort((a, b) => Number(b.disponivel) - Number(a.disponivel))]);
-  }, [filtered]);
+  }, [itens]);
 
   const chips = useMemo(() => {
     const lista = groups.map(([name, list]) => ({ id: idDoGrupo(name), nome: name, n: list.length }));
@@ -609,7 +684,6 @@ export default function PortalCatalog() {
     campoBusca.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
-  const openItem = open ? itemOf.get(open.id) : null;
   const travado = catalog.status === 'locked';
   const carregando = (catalog.status === 'loading' || catalog.status === 'idle' || session.status === 'loading') && !catalog.data && !travado;
 
@@ -701,7 +775,7 @@ export default function PortalCatalog() {
           </div>
 
           <p className="sr-only" role="status" aria-live="polite">
-            {search.trim() ? `${filtered.length} produtos encontrados` : anuncio}
+            {search.trim() ? `${itens.length} ${itens.length === 1 ? 'produto encontrado' : 'produtos encontrados'}` : anuncio}
           </p>
 
           {!search.trim() ? <FaixaProdutos id="p-again" titulo="Pedir de novo" produtos={deNovo} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
@@ -728,7 +802,7 @@ export default function PortalCatalog() {
               </h2>
               <ul className="pv-items">
                 {list.map((p) => (
-                  <MenuItem key={p.id} produto={p} inCart={itemOf.get(p.id)?.qty ?? 0} onOpen={onOpen} onQuickAdd={onQuickAdd} />
+                  <MenuItem key={p.id} produto={p} inCart={noCarrinho(p)} onOpen={onOpen} onQuickAdd={onQuickAdd} />
                 ))}
               </ul>
             </section>
@@ -743,7 +817,7 @@ export default function PortalCatalog() {
       ) : null}
 
       {open ? (
-        <ProductSheet key={open.id} produto={open} inCart={openItem?.qty ?? 0} note={openItem?.obs ?? ''} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} favorito={favoritos.includes(open.id)} onFavorito={(id) => setFavoritos(alternarFavorito(slug, id))} />
+        <ProductSheet key={open.id} item={open} opcoes={open.opcoes ?? grades.get(open.id)} itemOf={itemOf} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} favoritos={favoritos} onFavorito={(id) => setFavoritos(alternarFavorito(slug, id))} />
       ) : null}
 
       <CartBar count={unidades} total={total} pulo={pulo} to={path('carrinho')} taxaKm={d.entregaModo === 'km' ? d.entregaKm : null} />

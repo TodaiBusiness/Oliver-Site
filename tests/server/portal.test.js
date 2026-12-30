@@ -605,6 +605,24 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
   }
 });
 
+test('cor e tamanho: a grade chega ao cardápio e o pedido é da combinação escolhida; esgotada é recusada', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    const a = await entrar(app, 'moda-demo');
+    const { produtos } = (await portal(app, 'GET', 'moda-demo', '/catalogo', { token: a.token })).body;
+    const preto = produtos.find((p) => p.id === 'm-0-M');
+    assert.deepEqual(preto.variacao, { grupoId: '7', grupo: 'Camiseta oversized', valores: [{ atributo: 'Cor', valor: 'Preto', ordem: 0 }, { atributo: 'Tamanho', valor: 'M', ordem: 1 }] });
+    assert.equal('variacao' in produtos.find((p) => p.id === 'm-bone'), false, 'produto simples segue igual');
+
+    const pedir = (produtoId) => portal(app, 'POST', 'moda-demo', '/pedidos', { token: a.token, body: pedidoBase({ itens: [{ produtoId, quantidade: 1 }] }) });
+    assert.equal((await pedir('m-0-M')).status, 201);
+    assert.equal([...backend.state.pedidos.values()][0].itens[0].nome, 'Camiseta oversized Preto M');
+    assert.equal((await pedir('m-1-M')).status, 409, 'Branco M está esgotado');
+  } finally {
+    close();
+  }
+});
+
 test('"pedem mesmo sem estoque": atacado vê o zerado "Sob encomenda" e pede; o varejo continua vendo esgotado', async () => {
   const { app, backend, close } = await portalApp();
   try {
