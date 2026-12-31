@@ -251,7 +251,7 @@ const BASE_LOJA = {
 
 const paginaPublica = (slug, { pagina }) => {
   const caminho = (hash) => (hash ? `/api/v1/site/portal/${slug}/pagina/imagens/${hash}` : null);
-  return { ...pagina, capa: caminho(pagina.capa), banners: pagina.banners.map((b) => ({ ...b, imagem: caminho(b.imagem) })) };
+  return { ...pagina, capa: caminho(pagina.capa), banners: pagina.banners.map((b) => ({ ...b, imagem: caminho(b.imagem) })), equipe: (pagina.equipe ?? []).map((e) => ({ ...e, foto: caminho(e.foto) })) };
 };
 
 export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false, now = () => Date.now() } = {}) {
@@ -300,6 +300,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       aceitaSemCadastro: true, // agenda sem conta; a petshop-demo continua pedindo cadastro
       whatsapp: '11988880000', // opcional: só vem quando a loja publicou o número no PDV
       agenda: AGENDA_BARBEARIA,
+      pagina: { nomePedidos: null, nomeAgenda: null, capa: null, banners: [], equipe: [{ profissionalId: 'pr-rafa', foto: 'fotorafa01' }] },
+      paginaImagens: { fotorafa01: makePng(96, [15, 118, 110]) },
     },
     'petshop-demo': {
       ...BASE_LOJA,

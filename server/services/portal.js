@@ -655,7 +655,12 @@ export function portalService(
     const imagem = (hash) => (hash ? `/api/portal/${slug}/pagina/${hash}` : null);
     return {
       ...rest,
-      pagina: pagina && { ...pagina, capa: imagem(pagina.capa), banners: pagina.banners.map((b) => ({ ...b, imagem: imagem(b.imagem) })) },
+      pagina: pagina && {
+        ...pagina,
+        capa: imagem(pagina.capa),
+        banners: pagina.banners.map((b) => ({ ...b, imagem: imagem(b.imagem) })),
+        equipe: pagina.equipe.map((e) => ({ ...e, foto: imagem(e.foto) })),
+      },
       slug,
       avisaPorEmail: Boolean(mailer.configured),
       logoUrl: temLogo ? `/api/portal/${slug}/logo` : null,

@@ -239,6 +239,10 @@ export function portalApiClient({
         .slice(0, 4)
         .map((b) => ({ imagem: hash(b?.imagem), texto: clip(b?.texto, 120), categoria: clip(b?.categoria, 120) }))
         .filter((b) => b.imagem),
+      equipe: (Array.isArray(value.equipe) ? value.equipe : [])
+        .slice(0, 30)
+        .map((e) => ({ profissionalId: clip(String(e?.profissionalId ?? ''), 64), foto: hash(e?.foto) }))
+        .filter((e) => e.profissionalId && e.foto),
     };
   }
 

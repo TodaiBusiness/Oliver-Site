@@ -638,6 +638,18 @@ test('página da loja: nomes das áreas, capa e banners pelo caminho do site; a 
   }
 });
 
+test('foto de quem atende: chega pelo caminho do site, só de quem tem', async () => {
+  const { app, close } = await portalApp();
+  try {
+    const { pagina } = (await portal(app, 'GET', 'barbearia-demo', '/vitrine')).body;
+    assert.deepEqual(pagina.equipe, [{ profissionalId: 'pr-rafa', foto: '/api/portal/barbearia-demo/pagina/fotorafa01' }]);
+    assert.equal((await portal(app, 'GET', 'barbearia-demo', '/pagina/fotorafa01')).status, 200);
+    assert.deepEqual((await portal(app, 'GET', 'loja-demo', '/vitrine')).body.pagina.equipe, [], 'página sem fotos (ou API antiga)');
+  } finally {
+    close();
+  }
+});
+
 test('produto montável: etapas e fotos extras chegam ao cardápio; o pedido leva as escolhas e a loja recusa montagem errada', async () => {
   const { app, backend, close } = await portalApp();
   try {

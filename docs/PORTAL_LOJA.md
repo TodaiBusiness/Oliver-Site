@@ -58,7 +58,7 @@ Só na tela: nenhum campo ou rota nova de pedido.
 
 ## Capa, banners e nomes das áreas
 
-A vitrine traz `pagina` (ou `null`, em API antiga ou loja que não configurou): `{nomePedidos,nomeAgenda,capa,banners:[{imagem,texto,categoria}]}`. O lojista edita no PDV.
+A vitrine traz `pagina` (ou `null`, em API antiga ou loja que não configurou): `{nomePedidos,nomeAgenda,capa,banners:[{imagem,texto,categoria}],equipe:[{profissionalId,foto}]}`. `equipe` são as fotos de quem atende, no passo "Com quem?"; sem foto, ficam as iniciais. O lojista edita no PDV.
 
 - **Imagens**: GET `/api/portal/:slug/pagina/:hash`, pública, com as mesmas conferências da foto do produto. O caminho da API não vai ao navegador: só o hash sai dela.
 - **Capa** (3:1) no alto da página e **banners** (2:1) antes dos produtos, escondidos durante a busca. Imagem que não abre some, sem deixar buraco.
