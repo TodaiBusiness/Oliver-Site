@@ -244,6 +244,47 @@ test('pedido: forma de pagamento e troco vão à API; taxa e distância voltam d
   }
 });
 
+test('cupom: prévia sem login, motivo da loja, desconto no pedido e recusa quando não vale mais', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    assert.equal((await portal(app, 'GET', SLUG, '/vitrine')).body.aceitaCupom, true);
+    assert.equal((await portal(app, 'GET', 'loja-demo', '/vitrine')).body.aceitaCupom, false);
+
+    const previa = await portal(app, 'POST', SLUG, '/cupom', { body: { codigo: ' bem-vindo 10 ', subtotal: 60, contaId: 'de-outro' } });
+    assert.equal(previa.status, 200, JSON.stringify(previa.body));
+    assert.deepEqual(previa.body, { codigo: 'BEMVINDO10', desconto: 6, motivo: null });
+    assert.equal(backend.calls.findLast((c) => c.path.endsWith('/cupom')).body.contaId, undefined); // sem sessão, o navegador não escolhe a conta
+    const naoVale = await portal(app, 'POST', SLUG, '/cupom', { body: { codigo: 'MENOS15', subtotal: 60 } });
+    assert.match(naoVale.body.motivo, /a partir de/);
+    assert.equal((await portal(app, 'POST', SLUG, '/cupom', { body: { codigo: '', subtotal: 60 } })).status, 400);
+    assert.equal((await request(app, 'POST', `/api/portal/${SLUG}/cupom`, { body: { codigo: 'X', subtotal: 1 } })).status, 403);
+
+    const { token } = await cadastrarEEntrar(app);
+    const r = await portal(app, 'POST', SLUG, '/pedidos', { token, body: pedido({ cupom: 'BEMVINDO10' }) });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const { pedido: p } = (await portal(app, 'GET', SLUG, `/pedidos/${r.body.pedido.pedidoId}`, { token })).body;
+    const itens = p.itens.reduce((s, i) => s + i.quantidade * i.precoUnitario, 0);
+    assert.equal(p.cupom, 'BEMVINDO10');
+    assert.equal(p.desconto, Math.round(itens * 10) / 100);
+    assert.equal(p.total, Math.round((itens - p.desconto + p.entrega.taxa) * 100) / 100);
+
+    /* O segundo pedido da mesma conta: a API recusa e o motivo dela chega à tela. */
+    const segundo = await portal(app, 'POST', SLUG, '/pedidos', { token, body: pedido({ cupom: 'BEMVINDO10' }) });
+    assert.equal(segundo.status, 409);
+    assert.equal(segundo.body.error, 'COUPON_INVALID');
+    assert.match(segundo.body.message, /primeira compra/);
+    const semCupom = await portal(app, 'POST', SLUG, '/pedidos', { token, body: pedido() });
+    assert.equal(semCupom.status, 201);
+    assert.equal(backend.calls.findLast((c) => c.method === 'POST' && c.path.endsWith('/pedidos')).body.cupom, undefined);
+
+    let ultima;
+    for (let i = 0; i < 41; i += 1) ultima = await portal(app, 'POST', SLUG, '/cupom', { body: { codigo: `CHUTE${i}`, subtotal: 60 } });
+    assert.equal(ultima.status, 429);
+  } finally {
+    close();
+  }
+});
+
 test('pedido: forma inválida, troco sem dinheiro, troco menor que o total, fora da área e endereço não achado', async () => {
   const { app, backend, close } = await portalApp();
   try {

@@ -399,6 +399,12 @@ export function PortalOrder() {
               <dd>{pedido.entrega?.taxa > 0 ? brl(pedido.entrega.taxa) : 'Grátis'}</dd>
             </div>
           ) : null}
+          {pedido.desconto > 0 ? (
+            <div>
+              <dt>Cupom {pedido.cupom}</dt>
+              <dd>- {brl(pedido.desconto)}</dd>
+            </div>
+          ) : null}
           <div className="pv-summary__total">
             <dt>Total</dt>
             <dd>{brl(pedido.total)}</dd>

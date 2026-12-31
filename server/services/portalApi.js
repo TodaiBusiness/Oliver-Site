@@ -254,6 +254,7 @@ export function portalApiClient({
       entregaModo: body.entregaModo === 'km' && pickEntregaKm(body.entregaKm) ? 'km' : 'fixa',
       entregaKm: body.entregaModo === 'km' ? pickEntregaKm(body.entregaKm) : null,
       aceitaSemCadastro: bool(body.aceitaSemCadastro),
+      aceitaCupom: bool(body.aceitaCupom),
       formasPagamento: pickFormas(body.formasPagamento),
     };
   }
@@ -336,6 +337,7 @@ export function portalApiClient({
       criadoEm: clip(p.criadoEm, 40),
       atualizadoEm: clip(p.atualizadoEm, 40),
       total: num(p.total),
+      ...(clip(p.cupom, 20) && num(p.desconto) > 0 ? { cupom: clip(p.cupom, 20), desconto: num(p.desconto) } : {}),
       pagamento: clip(p.pagamento, 20),
       formaPagamento: FORMAS_PAGAMENTO.includes(p.formaPagamento) ? p.formaPagamento : null,
       trocoPara: num(p.trocoPara) > 0 ? num(p.trocoPara) : null,
@@ -545,6 +547,13 @@ export function portalApiClient({
         /* API nova: true quando localizou só pelo bairro (sem o número). API antiga não manda: false. */
         aproximado: bool(body.aproximado),
       };
+    },
+
+    /** Prévia do cupom no carrinho: quanto tira, ou o motivo de não valer. Quem decide é a API, de novo, no pedido. */
+    async cupom(slug, { contaId, codigo, subtotal }) {
+      const body = await json('POST', `${seg(slug)}/cupom`, { body: { ...(contaId ? { contaId } : {}), codigo, subtotal }, business: true });
+      const desconto = num(body.desconto);
+      return { codigo: clip(body.codigo, 20) ?? codigo, desconto: desconto > 0 ? desconto : 0, motivo: clip(body.motivo, 240) };
     },
 
     /** 11. Estado e tabela da conta. */

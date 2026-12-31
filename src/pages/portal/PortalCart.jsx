@@ -4,6 +4,7 @@ import { usePortal } from './PortalContext.jsx';
 import { Stepper, ProductImage } from './PortalCatalog.jsx';
 import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, describedBy } from './ui.jsx';
 import { OBS_ITEM_MAX, OBS_PEDIDO_MAX, chaveDoItem, juntarObservacao } from './cartStorage.js';
+import CupomCampo, { useCupom } from './CupomCampo.jsx';
 import MontagemSheet from './MontagemSheet.jsx';
 import { conferirLinha, textoDasEscolhas } from './montagem.js';
 import EnderecoCampos, { ENDERECO_VAZIO, errosEndereco, partesDe } from './EnderecoCampos.jsx';
@@ -128,7 +129,7 @@ function useFrete(api, ativo, endereco) {
 }
 
 export default function PortalCart() {
-  const { loja, session, catalog, loadCatalog, cart, setQty, saveMontagem, setNote, removeItem, signedIn, isGuest, aceitaConvidado, startGuest, api, clearCart, path } = usePortal();
+  const { loja, session, catalog, loadCatalog, cart, setQty, saveMontagem, setNote, removeItem, signedIn, isGuest, aceitaConvidado, startGuest, api, clearCart, path, slug } = usePortal();
   const navigate = useNavigate();
   const location = useLocation();
   const d = loja.data;
@@ -177,6 +178,13 @@ export default function PortalCart() {
   const endereco = escolhido === 'novo' ? novo : completarSalvo ? ajuste : (salvo ?? ENDERECO_VAZIO);
   const editandoEndereco = escolhido === 'novo' || completarSalvo;
 
+  const lines = cart.map((item) => {
+    const produto = catalog.data?.produtos.find((p) => p.id === item.id) ?? null;
+    return { ...item, produto, chave: chaveDoItem(item), ...conferirLinha(produto, item) };
+  });
+  const subtotal = lines.reduce((s, l) => s + (l.ok ? l.preco * l.qty : 0), 0);
+  const cupom = useCupom(api, slug, Boolean(d.aceitaCupom), cart.length ? subtotal : 0);
+
   const [mudando, setMudando] = useState(null); // a linha montada aberta para mudar
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -196,23 +204,18 @@ export default function PortalCart() {
   /* Qualquer mudança no pedido pede um identificador novo (reenviar o MESMO pedido reaproveita o mesmo). */
   useEffect(() => {
     keyRef.current = null;
-  }, [cart, tipo, data, faixa, forma, troco, observacao, endereco]);
+  }, [cart, tipo, data, faixa, forma, troco, observacao, endereco, cupom.codigo]);
 
   const quote = useFrete(api, porKm && tipo === 'entrega', endereco);
 
-  const lines = cart.map((item) => {
-    const produto = catalog.data?.produtos.find((p) => p.id === item.id) ?? null;
-    return { ...item, produto, chave: chaveDoItem(item), ...conferirLinha(produto, item) };
-  });
   /* A observação do produto montado vai no próprio item; a dos outros entra na do pedido. */
   const comObs = lines.filter((l) => !l.escolhas).map((l) => ({ nome: l.produto?.nome, obs: l.obs }));
   const obsItens = juntarObservacao(comObs, '');
   const obsMax = Math.max(0, OBS_PEDIDO_MAX - obsItens.length - (obsItens ? 2 : 0));
   const carregando = (catalog.status === 'loading' || catalog.status === 'idle') && !catalog.data;
   const semCatalogo = (catalog.status === 'error' || catalog.status === 'locked') && !catalog.data;
-  const subtotal = lines.reduce((s, l) => s + (l.ok ? l.preco * l.qty : 0), 0);
   const taxa = tipo !== 'entrega' ? 0 : porKm ? (quote.status === 'ok' && !quote.foraDaArea ? quote.taxa : null) : d.taxaEntrega;
-  const total = subtotal + (taxa ?? 0);
+  const total = subtotal - cupom.desconto + (taxa ?? 0);
   const minimo = Number.isFinite(catalog.data?.pedidoMinimo) ? catalog.data.pedidoMinimo : d.pedidoMinimo;
   const falta = Math.max(0, minimo - subtotal);
   const economia = lines.reduce((s, l) => s + (l.ok && l.produto.economia ? l.produto.economia * l.qty : 0), 0);
@@ -244,6 +247,7 @@ export default function PortalCart() {
         return fail({ message: `Complete o endereço de entrega: ${falta}.`, details: erros });
       }
     }
+    if (cupom.status === 'loading') return fail({ message: 'Estamos conferindo o seu cupom. Tente de novo em um instante.' });
     if (freteTrava) return fail({ message: quote.foraDaArea ? 'Este endereço fica fora da área de entrega. Escolha retirar na loja ou outro endereço.' : quote.message ?? 'Aguarde o cálculo da taxa de entrega.' });
     if (forma === 'dinheiro' && trocoValor !== null) {
       if (!Number.isFinite(trocoValor)) return fail({ message: 'Confira o valor do troco.', details: { trocoPara: 'Use só números, como 100 ou 100,50.' } });
@@ -276,12 +280,15 @@ export default function PortalCart() {
         ...(forma && forma !== 'fiado' ? { formaPagamento: forma } : {}),
         ...(forma === 'dinheiro' && Number.isFinite(trocoValor) && trocoValor > 0 ? { trocoPara: trocoValor } : {}),
         observacao: juntarObservacao(comObs, observacao),
+        ...(cupom.enviar ? { cupom: cupom.codigo } : {}),
         idempotencyKey: keyRef.current,
       });
+      cupom.tirar();
       clearCart();
       navigate(path(`pedidos/${pedido.pedidoId}`), { state: { novo: true, referencia: pedido.referencia }, replace: true });
     } catch (e) {
       fail(e);
+      if (e.code === 'COUPON_INVALID') cupom.recusar(e.message);
       if (e.status === 409 || e.status === 400) loadCatalog({ force: true });
     } finally {
       setSending(false);
@@ -607,6 +614,7 @@ export default function PortalCart() {
                   <dd>{taxaTexto}</dd>
                 </div>
               ) : null}
+              {d.aceitaCupom ? <CupomCampo cupom={cupom} /> : null}
               {forma === 'dinheiro' && Number.isFinite(trocoValor) && trocoValor > total ? (
                 <div>
                   <dt>Troco</dt>
