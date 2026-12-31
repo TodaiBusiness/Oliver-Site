@@ -107,6 +107,9 @@ export function valorDisponivel(opcoes, escolha, atributo, valor) {
   return opcoes.some((o) => o.disponivel && combina(o, tentativa));
 }
 
+/** A foto de alguma combinação com exatamente este valor. */
+export const fotoDoValor = (opcoes, atributo, valor) => opcoes.find((o) => o.imagemUrl && combina(o, { [atributo]: valor }))?.imagemUrl ?? null;
+
 const SEM_APARENCIA = /tamanho|n[uú]mer|volume|peso|medida|voltagem/i;
 
 /**

@@ -6,12 +6,14 @@ import {
   escolhaInicial,
   escolher,
   fotoDaEscolha,
+  fotoDoValor,
   gradesPorProduto,
   juntarVariacoes,
   produtoDaEscolha,
   resumoDaGrade,
   valorDisponivel,
 } from '../src/pages/portal/variacoes.js';
+import { amostraDe, corDoNome, ehAtributoDeCor } from '../src/pages/portal/cores.js';
 
 const TAM = ['P', 'M', 'G'];
 const camiseta = (cor, tamanho, extra = {}) => ({
@@ -84,4 +86,18 @@ test('foto: a da combinação, a da mesma cor ou a única; nunca a de outra cor'
   assert.equal(foto(['Preto-M', 'Preto-P'], { Cor: 'Branco', Tamanho: 'P' }), null);
   assert.equal(foto(['Preto-M'], { Cor: 'Branco', Tamanho: 'P' }), '/Preto-M');
   assert.equal(foto([], {}), null);
+});
+
+test('amostra de cor: sai do nome; sem cor no nome, da foto daquela opção; nunca inventa', () => {
+  assert.equal(corDoNome('Preto'), corDoNome('PRETO fosco'));
+  assert.notEqual(corDoNome('Azul marinho'), corDoNome('Azul'), 'nome composto antes do simples');
+  assert.equal(corDoNome('Azul-bebê'.replace('-', ' ')), corDoNome('azul bebe'));
+  for (const valor of ['Preto e branco', 'Preto/Branco', 'Café com leite', 'Tom 02', '', null]) assert.equal(corDoNome(valor), null, String(valor));
+  assert.deepEqual(['Cor', 'Cores', 'Cor da armação', 'Tonalidade', 'Corte', 'Tamanho', 'Sabor'].map(ehAtributoDeCor), [true, true, true, true, false, false, false]);
+
+  const tom = (valor, imagemUrl) => ({ imagemUrl, variacao: { valores: [{ atributo: 'Tom', valor, ordem: 0 }] } });
+  const base = [tom('Tom 01', '/a.png'), tom('Tom 02', null)];
+  assert.deepEqual(amostraDe('Tom', 'Tom 01', () => fotoDoValor(base, 'Tom', 'Tom 01')), { foto: '/a.png' });
+  assert.equal(amostraDe('Tom', 'Tom 02', () => fotoDoValor(base, 'Tom', 'Tom 02')), null, 'sem foto própria, não mostra a de outro tom');
+  assert.equal(amostraDe('Sabor', 'Laranja'), null, 'laranja aqui é sabor');
 });

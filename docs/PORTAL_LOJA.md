@@ -112,6 +112,7 @@ Fluxo ponta a ponta com a API real e um PDV simulado: cadastro, aprovação como
   junta as combinações num item ("3 cores, 4 tamanhos", "a partir de" quando o preço muda) e a janela pede cada atributo antes de liberar o botão; esgotado fica
   riscado e tocável. Carrinho e pedido usam o `produtoId` da combinação. "Pedir de novo", favoritos e mais pedidos mostram a combinação exata, e a busca que acha
   uma só já abre com ela marcada. A foto é a da combinação, a de outra da mesma cor ou a única da grade, nunca a de outra cor. Mock: loja `moda-demo`.
+  No atributo de cor ou tom, `cores.js` põe a amostra ao lado do nome ("Verde musgo"); se o nome não diz a cor ("Tom 02"), usa a foto daquela opção.
 - **Produto que o cliente monta e fotos extras** (30/12/2026, banco 67 da API): o produto montável traz `montagem:{grupos:[...]}` (etapas com mínimo, máximo, grátis,
   preço extra e opções; `precoPor` = preço da opção conforme o tamanho) e até 4 `fotos` (hashes, servidos em `/api/portal/:slug/produtos/:id/fotos/:hash`). A conta da tela
   fica em `src/pages/portal/montagem.js` e repete a regra da API (`PortalMontagens.Choose`), que confere e cobra de novo ao receber o pedido: mudou uma, muda a outra.
