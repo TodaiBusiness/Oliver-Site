@@ -31,7 +31,7 @@ export async function buscarCep(cep, { signal } = {}) {
 export const PORTAL_SESSION_EXPIRED = 'todai:portal-session-expired';
 
 /* Rotas públicas: um 401 nelas nunca quer dizer "sua sessão caiu". */
-const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/convidado', '/agenda', '/agenda/horarios', '/agenda/vagas']);
+const PUBLIC_PATHS = new Set(['/cardapio', '/frete', '/cupom', '/convidado', '/agenda', '/agenda/horarios', '/agenda/vagas']);
 
 async function request(slug, method, path, body) {
   let response;
@@ -90,6 +90,7 @@ export function portalApi(slug) {
     cardapio: () => get('/cardapio'),
     /* Texto do endereço (como a loja lê) e as partes (para a API localizar melhor; a API antiga ignora). */
     frete: (partes) => post('/frete', { endereco: comporEndereco(partes), enderecoPartes: partesDoEndereco(partes) }),
+    cupom: (codigo, subtotal) => post('/cupom', { codigo, subtotal }),
     convidado: (body) => post('/convidado', body),
     criarSenha: (body) => post('/conta/senha', body),
     salvarEnderecos: (enderecos) => post('/enderecos', { enderecos }),

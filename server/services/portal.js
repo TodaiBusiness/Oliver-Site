@@ -112,6 +112,7 @@ export function portalService(
     read: [600, MIN],
     write: [60, 10 * MIN],
     order: [20, HOUR],
+    coupon: [40, 10 * MIN], // o bastante para montar o carrinho com um cupom; pouco para sair adivinhando código
     booking: [20, HOUR],
     guestBooking: [10, HOUR],
     /* Páginas públicas da agenda: bem abaixo da cota da loja na API (600/min para todo o site). */
@@ -558,6 +559,22 @@ export function portalService(
     return api.frete(slug, endereco, partes);
   }
 
+  /* ------------------------------------------------------- cupom (prévia) */
+
+  async function cupom(slug, input, { ip, headers }) {
+    assertSlug(slug);
+    assertWrite(headers);
+    hit('coupon', `${slug}|${ip}`, 'Muitas tentativas de cupom. Aguarde alguns minutos.');
+    const v = createValidator();
+    const codigo = couponCode(input.codigo);
+    const subtotal = Number(input.subtotal);
+    if (!codigo) v.fail('codigo', 'Digite o código do cupom.');
+    if (!Number.isFinite(subtotal) || subtotal < 0 || subtotal > 10_000_000) v.fail('subtotal', 'Confira o carrinho.');
+    v.assert();
+    const account = await authenticate(slug, headers.cookie);
+    return api.cupom(slug, { contaId: account?.id ?? null, codigo, subtotal: Math.round(subtotal * 100) / 100 });
+  }
+
   async function logout(slug, headers) {
     assertSlug(slug);
     assertWrite(headers);
@@ -720,6 +737,9 @@ export function portalService(
     };
   }
 
+  /** O código como a pessoa digitou, só limpo; quem compara (sem acento, espaço ou maiúscula) é a API. */
+  const couponCode = (value) => (typeof value === 'string' && value.length <= 60 ? line(value, 40) : '');
+
   const toIsoDay = (date) => date.toISOString().slice(0, 10);
 
   function validateOrder(input) {
@@ -789,6 +809,7 @@ export function portalService(
       else if (!Number.isFinite(value) || value <= 0 || value > TROCO_MAX) v.fail('trocoPara', 'Informe o valor para o troco.');
       else change = Math.round(value * 100) / 100;
     }
+    const coupon = couponCode(input.cupom);
 
     const note = typeof input.observacao === 'string' ? multiline(input.observacao, PORTAL.NOTE_MAX) : '';
     if (typeof input.observacao === 'string' && input.observacao.length > PORTAL.NOTE_MAX) {
@@ -811,6 +832,7 @@ export function portalService(
         pagamento: payment,
         ...(method ? { formaPagamento: method } : {}),
         ...(change ? { trocoPara: change } : {}),
+        ...(coupon ? { cupom: coupon } : {}),
         observacao: note,
         idempotencyKey: input.idempotencyKey,
       },
@@ -1328,6 +1350,7 @@ export function portalService(
     upgradeGuest,
     saveAddresses,
     frete,
+    cupom,
     cardapio,
     logout,
     requestReset,

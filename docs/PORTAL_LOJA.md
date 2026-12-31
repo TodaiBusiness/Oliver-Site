@@ -37,6 +37,7 @@ Tudo aditivo: sem os campos novos na vitrine, o site se comporta como antes.
 | POST `/conta/senha` `{email, password}` | sessão de convidado | convidado vira conta com senha (mesmo `contaId`). E-mail já usado na loja: 409 `EMAIL_EM_USO`. Na API a conta continua `convidado` (o contrato não tem rota para promover) |
 | POST `/enderecos` `{enderecos:[...]}` | sessão | troca a lista de endereços salvos (até 6, com `apelido` opcional). O endereço de cada pedido com entrega entra sozinho no topo da lista |
 | POST `/pedidos` | sessão | + `formaPagamento` (`pix`/`cartao`/`dinheiro`; ignorada no fiado) e `trocoPara` (só com dinheiro; a API confere ≥ total). A taxa é sempre a da API; o detalhe traz `formaPagamento`, `trocoPara`, `entrega.distanciaKm` |
+| POST `/cupom` `{codigo, subtotal}` | pública (escrita; teto próprio de 40 em 10 min por loja e IP) | prévia do desconto: `{codigo, desconto, motivo}`. Só aparece na tela quando a vitrine traz `aceitaCupom`. No POST `/pedidos` vai `cupom`; a API confere tudo de novo e, se não valer mais, 409 com o motivo e o pedido não é feito. O detalhe traz `cupom` e `desconto`. O código digitado fica no `sessionStorage`, por loja |
 | POST `/login` | pública | + `remember`: `true` = sessão de 60 dias renovada a cada uso (cookie reenviado com o prazo novo, no máximo 1x/min); `false` = cookie sem `Max-Age` (some ao fechar o navegador); ausente = como antes |
 
 - Sessão lembrada (`portal_sessions.remember = 1`) não cai pelos 7 dias de inatividade; só pelo prazo, que cada uso renova. A faxina também respeita isso.

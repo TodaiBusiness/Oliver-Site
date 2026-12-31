@@ -303,6 +303,10 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       cores: { primaria: '#c2410c', secundaria: '#ffedd5', fundo: '#ffffff' },
       pedidoMinimo: 30,
       mensagemAviso: 'Entregamos em até 50 minutos.',
+      cupons: [
+        { codigo: 'BEMVINDO10', percentual: true, valor: 10, teto: 20, primeira: true },
+        { codigo: 'MENOS15', percentual: false, valor: 15, minimo: 80 },
+      ],
       logo: null,
       entregaModo: 'km',
       entregaKm: { base: 5, porKm: 1.2, maxKm: 8, lat: -23.55, lon: -46.63 },
@@ -378,6 +382,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       atualizadoEm: new Date(p.atualizadoMs).toISOString(),
       itens: p.itens,
       total: p.total,
+      cupom: p.cupom ?? null,
+      desconto: p.desconto ?? 0,
       entrega: p.entrega,
       pagamento: p.pagamento,
       formaPagamento: p.formaPagamento ?? null,
@@ -647,9 +653,13 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
         ...(loja.entregaModo ? { entregaModo: loja.entregaModo, entregaKm: { base: loja.entregaKm.base, porKm: loja.entregaKm.porKm, maxKm: loja.entregaKm.maxKm } } : {}),
         ...(loja.aceitaSemCadastro !== undefined ? { aceitaSemCadastro: loja.aceitaSemCadastro } : {}),
         ...(loja.whatsapp ? { whatsapp: loja.whatsapp } : {}),
+        ...(loja.cupons ? { aceitaCupom: true } : {}),
         ...(loja.formasPagamento ? { formasPagamento: loja.formasPagamento } : {}),
       });
     }
+
+    /* Prévia do cupom: sem conta, a regra de primeira compra só é conferida no pedido. */
+    if (method === 'POST' && parts[0] === 'cupom') return json(200, conferirCupom(slug, loja, body.codigo, body.subtotal, body.contaId));
 
     /* v2 §3. cotação do frete */
     if (method === 'POST' && parts[0] === 'frete') {
@@ -772,6 +782,19 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     return problem(404, 'not_found');
   }
 
+  function conferirCupom(slug, loja, digitado, subtotal, contaId) {
+    const codigo = String(digitado ?? '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+    const c = (loja.cupons ?? []).find((x) => x.codigo === codigo);
+    const recusa = (motivo) => ({ codigo, desconto: 0, motivo });
+    if (!c) return recusa('Este cupom não existe ou não está valendo.');
+    if (subtotal < (c.minimo ?? 0)) return recusa(`Este cupom vale em compras a partir de R$ ${c.minimo},00.`);
+    if (c.primeira && contaId && [...pedidos.values()].some((p) => p.slug === slug && p.contaId === contaId && p.estado !== 'cancelado')) {
+      return recusa('Este cupom vale só na primeira compra.');
+    }
+    const cheio = c.percentual ? (subtotal * c.valor) / 100 : c.valor;
+    return { codigo, desconto: round2(Math.min(cheio, c.teto ?? cheio)), motivo: null };
+  }
+
   function criarPedido(slug, loja, body) {
     const c = contas.get(`${slug}|${body.contaId}`);
     if (!c) return problem(404, 'account_not_found');
@@ -815,7 +838,10 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       taxa = r.taxa;
       distanciaKm = r.distanciaKm;
     }
-    if (body.trocoPara !== undefined && (body.formaPagamento !== 'dinheiro' || body.trocoPara < round2(subtotal + taxa))) {
+    const cupom = body.cupom ? conferirCupom(slug, loja, body.cupom, subtotal, body.contaId) : null;
+    if (cupom?.motivo) return problem(409, 'coupon_invalid', cupom.motivo);
+    const desconto = cupom?.desconto ?? 0;
+    if (body.trocoPara !== undefined && (body.formaPagamento !== 'dinheiro' || body.trocoPara < round2(subtotal - desconto + taxa))) {
       return problem(400, 'invalid_change', 'Troco inválido.');
     }
     const pedido = {
@@ -827,7 +853,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       criadoMs: now(),
       atualizadoMs: now(),
       itens,
-      total: round2(subtotal + taxa),
+      total: round2(subtotal - desconto + taxa),
+      ...(cupom ? { cupom: cupom.codigo, desconto } : {}),
       entrega: { ...body.entrega, taxa, ...(distanciaKm !== undefined ? { distanciaKm } : {}) },
       pagamento: body.pagamento,
       formaPagamento: body.formaPagamento ?? null,

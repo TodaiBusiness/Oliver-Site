@@ -553,6 +553,12 @@ export function createApp(
     return { status: 200, body: await portal.frete(params.slug, input, { ip: portalIp(headers, remoteAddress), headers }) };
   });
 
+  /* Prévia do cupom no carrinho: pública, com teto próprio; com sessão, a API confere também as regras por cliente. */
+  router.post('/api/portal/:slug/cupom', async ({ params, body, headers, remoteAddress }) => {
+    const input = pick(body, ['codigo', 'subtotal']);
+    return { status: 200, body: await portal.cupom(params.slug, input, { ip: portalIp(headers, remoteAddress), headers }) };
+  });
+
   /* CEP do formulário de endereço: este servidor consulta ViaCEP (e BrasilAPI se cair); o navegador
      nunca fala com terceiros (a CSP continua só com a própria origem). Pública, leitura, teto por IP. */
   const cepLimiter = createRateLimiter({ max: cepMaxPerIp, windowMs: CEP_WINDOW_MS });
@@ -631,7 +637,7 @@ export function createApp(
 
   router.post('/api/portal/:slug/pedidos', portalRoute(async (request) => {
     const account = await portalAccount(request);
-    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'formaPagamento', 'trocoPara', 'observacao', 'idempotencyKey']);
+    const input = pick(request.body, ['itens', 'entrega', 'pagamento', 'formaPagamento', 'trocoPara', 'observacao', 'cupom', 'idempotencyKey']);
     if (input.entrega && typeof input.entrega === 'object') {
       input.entrega = pick(input.entrega, ['tipo', 'endereco', 'enderecoPartes', 'data', 'faixa']);
       if (input.entrega.enderecoPartes && typeof input.entrega.enderecoPartes === 'object') {

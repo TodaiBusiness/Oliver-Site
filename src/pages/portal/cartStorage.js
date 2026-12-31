@@ -24,6 +24,26 @@ const lerEscolhas = (lista) =>
 
 const key = (slug) => `todai-portal-cart:${slug}`;
 
+/* O código do cupom fica só na aba: recarregar a página não perde, e ele não volta semanas depois. */
+const couponKey = (slug) => `todai-portal-cupom:${slug}`;
+
+export function readCoupon(slug) {
+  try {
+    return (sessionStorage.getItem(couponKey(slug)) ?? '').slice(0, 40);
+  } catch {
+    return '';
+  }
+}
+
+export function writeCoupon(slug, codigo) {
+  try {
+    if (codigo) sessionStorage.setItem(couponKey(slug), codigo);
+    else sessionStorage.removeItem(couponKey(slug));
+  } catch {
+    /* sem armazenamento: vale enquanto a página estiver aberta */
+  }
+}
+
 export function readCart(slug) {
   try {
     const raw = JSON.parse(localStorage.getItem(key(slug)) ?? '[]');

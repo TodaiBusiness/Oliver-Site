@@ -1288,6 +1288,39 @@ dl.pv-summary > div {
   font: 600 var(--pv-16) / 1.3 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
+/* Cupom: um link no resumo; o campo só aparece ao tocar. */
+.pv-summary .pv-cupom dt {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pv-summary .pv-cupom dd {
+  flex: none;
+}
+.pv-cupom .p-link {
+  min-height: 32px;
+}
+.pv-cupom__form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pv-cupom__form .p-input {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+}
+.pv-cupom__form .p-input::placeholder {
+  text-transform: none;
+}
+.pv-cupom__form .p-btn {
+  flex: none;
+  min-height: 44px;
+}
+.pv-cupom__aviso {
+  display: block;
+  margin-top: 0.15rem;
+}
 .pv-summary__total {
   padding-top: 0.75rem;
   border-top: 1px solid var(--pv-line);
