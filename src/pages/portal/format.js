@@ -180,6 +180,30 @@ export function observacaoPorValor(obs, valor) {
   return valor > 0 ? `Quero ${brl(valor).replace(/\u00a0/g, ' ')} deste item. ${resto}`.trimEnd() : resto;
 }
 
+const PREPARO = /(^|\. )Preparo: [^.]*\.\s*/;
+
+/** O jeito de preparar já escolhido (um dos que a loja oferece), lido da observação do item; nulo = nenhum. */
+export const preparoDaObservacao = (obs, preparos) => (preparos ?? []).find((p) => (obs ?? '').includes(`Preparo: ${p}.`)) ?? null;
+
+/** A observação do item com (ou sem, se `preparo` for nulo) o jeito de preparar. Fica depois do "Quero R$ 30" e antes do que o cliente escreveu. */
+export function observacaoComPreparo(obs, preparo) {
+  const valor = (obs ?? '').match(PEDIDO_POR_VALOR)?.[0].trim() ?? '';
+  const resto = (obs ?? '').replace(PEDIDO_POR_VALOR, '').replace(PREPARO, '$1').trim();
+  return [valor, preparo ? `Preparo: ${preparo}.` : '', resto].filter(Boolean).join(' ');
+}
+
+/**
+ * O que a balança mudou no pedido: `estimado` = ainda há item por quilo sem pesar; `total` = o conferido (nulo se nada foi pesado);
+ * `diferenca` = conferido menos o combinado; `subiu` = passou o bastante (mais de 10% do que era por quilo e mais de R$ 1) para o cliente falar com a loja.
+ */
+export function pesagemDoPedido(pedido) {
+  const porPeso = pedido.itens.filter((i) => vendidoPorPeso(i.unidade) && !i.escolhas?.length);
+  const total = pedido.totalPesado ?? null;
+  const diferenca = total === null ? 0 : Math.round((total - pedido.total) * 100) / 100;
+  const previsto = porPeso.filter((i) => i.pesoReal > 0).reduce((s, i) => s + i.quantidade * i.precoUnitario, 0);
+  return { estimado: porPeso.some((i) => !(i.pesoReal > 0)), total, diferenca, subiu: diferenca > 1 && diferenca > previsto * 0.1 };
+}
+
 /* ------------------------------------------------------------ busca no cardápio */
 
 /** Busca sem acento e em qualquer ordem: "cola 2" acha "Refrigerante cola 2 L". O que tem as palavras no nome vem primeiro. */

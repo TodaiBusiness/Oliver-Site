@@ -826,6 +826,10 @@ html.portal-on {
 .pv .p-sheet__qty {
   border-color: var(--pv-line);
 }
+.pv .p-sheet__qty + .p-sheet__qty {
+  border-top: 0;
+  padding-top: 0;
+}
 .pv .p-sheet__label {
   font-weight: 600;
 }
@@ -2582,6 +2586,7 @@ button.p-wstep__nome {
 }
 .pv-porvalor__campo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* sem isto o campo passa por cima do botão no celular */
   gap: 0.35rem;
   font-size: var(--pv-14);
   color: var(--pv-muted);

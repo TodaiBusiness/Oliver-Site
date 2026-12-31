@@ -321,6 +321,7 @@ export function portalApiClient({
     const montagem = pickMontagem(item.montagem);
     const fotos = (Array.isArray(item.fotos) ? item.fotos : []).filter((f) => typeof f === 'string' && FOTO_HASH.test(f)).slice(0, 4);
     const relacionados = (Array.isArray(item.relacionados) ? item.relacionados : []).filter((r) => typeof r === 'string' && r && r.length <= 64).slice(0, 6);
+    const preparos = (Array.isArray(item.preparos) ? item.preparos : []).map((t) => clip(t, 40)).filter((t) => t && !t.includes('.')).slice(0, 12);
     return {
       id: clip(String(id ?? ''), 64),
       nome: clip(item.nome, 160) ?? '',
@@ -343,6 +344,8 @@ export function portalApiClient({
       ...(fotos.length ? { fotos } : {}),
       // "Leve também": o que mais sai na mesma venda, contado pelo PDV; a API só manda o que esta conta vê.
       ...(relacionados.length ? { relacionados } : {}),
+      // Venda por quilo: os jeitos de preparar que a loja oferece; o escolhido vai na observação do pedido, com o nome do item.
+      ...(preparos.length ? { preparos } : {}),
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }
@@ -357,6 +360,8 @@ export function portalApiClient({
       criadoEm: clip(p.criadoEm, 40),
       atualizadoEm: clip(p.atualizadoEm, 40),
       total: num(p.total),
+      // Venda por quilo: o total com o que a loja pesou (só vem depois de pesar).
+      ...(num(p.totalPesado) >= 0 && num(p.totalPesado) !== null ? { totalPesado: num(p.totalPesado) } : {}),
       ...(clip(p.cupom, 20) && num(p.desconto) > 0 ? { cupom: clip(p.cupom, 20), desconto: num(p.desconto) } : {}),
       pagamento: clip(p.pagamento, 20),
       formaPagamento: FORMAS_PAGAMENTO.includes(p.formaPagamento) ? p.formaPagamento : null,
@@ -386,6 +391,7 @@ export function portalApiClient({
           ? { escolhas: i.escolhas.slice(0, 300).map((e) => ({ opcaoId: clip(String(e?.opcaoId ?? ''), 64), nome: clip(e?.nome, 200) ?? '', quantidade: num(e?.quantidade) ?? 1 })) }
           : {}),
         ...(clip(i.observacao, 140) ? { observacao: clip(i.observacao, 140) } : {}),
+        ...(num(i.pesoReal) > 0 && num(i.valorReal) !== null ? { pesoReal: num(i.pesoReal), valorReal: num(i.valorReal) } : {}),
       })),
     };
   }

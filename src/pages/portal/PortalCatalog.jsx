@@ -9,11 +9,13 @@ import {
   fraseDoStatus,
   kmTexto,
   mascaraTelefone,
+  observacaoComPreparo,
   observacaoPorValor,
   parseQtd,
   pesoPorValor,
   pesosRapidos,
   pesoTexto,
+  preparoDaObservacao,
   produtosMaisVendidos,
   produtosParaPedirDeNovo,
   qty,
@@ -318,6 +320,7 @@ function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favori
     setObs(noCarrinho?.obs ?? '');
   };
   const peso = vendidoPorPeso(produto.unidade);
+  const preparo = preparoDaObservacao(obs, produto.preparos);
   /* Mudou a quantidade à mão: o aviso "Quero R$ 30" deixa de valer e sai da observação. */
   const mudar = (n) => {
     setValue(n);
@@ -421,6 +424,26 @@ function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favori
               />
             ) : null}
           </div>
+          {peso && produto.preparos?.length ? (
+            <div className="p-sheet__qty">
+              <span className="p-sheet__label">
+                Preparo <span className="p-muted">(opcional)</span>
+              </span>
+              <div className="pv-pesos" role="group" aria-label="Preparo">
+                {produto.preparos.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="pv-peso"
+                    aria-pressed={preparo === p}
+                    onClick={() => setObs((o) => observacaoComPreparo(o, preparo === p ? null : p).slice(0, OBS_ITEM_MAX))}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <label className="p-sheet__obs">
             <span className="p-sheet__label">
               Observação <span className="p-muted">(opcional)</span>

@@ -244,6 +244,31 @@ test('pedido: forma de pagamento e troco vão à API; taxa e distância voltam d
   }
 });
 
+test('venda por quilo: preparos no cardápio e o peso conferido pela loja no pedido', async () => {
+  const { app, backend, close } = await portalApp();
+  try {
+    const { token } = await cadastrarEEntrar(app);
+    const produtos = (await portal(app, 'GET', SLUG, '/catalogo', { token })).body.produtos;
+    assert.deepEqual(produtos.find((p) => p.id === 'p-carne').preparos.slice(0, 2), ['Bife fino', 'Bife grosso']);
+    assert.equal('preparos' in produtos.find((p) => p.id === 'p-tomate'), false);
+    const itens = [{ produtoId: 'p-carne', quantidade: 1.5, observacao: 'Preparo: Moída.' }, { produtoId: 'p-cafe', quantidade: 3 }];
+    const r = await portal(app, 'POST', SLUG, '/pedidos', { token, body: pedido({ itens }) });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const ver = async () => (await portal(app, 'GET', SLUG, `/pedidos/${r.body.pedido.pedidoId}`, { token })).body.pedido;
+    const antes = await ver();
+    assert.equal('totalPesado' in antes, false);
+    assert.equal('pesoReal' in antes.itens[0], false);
+    backend.handle({ method: 'POST', path: `/__mock/pedidos/${r.body.pedido.pedidoId}/pesagem`, body: { fator: 1.02 } });
+    const depois = await ver();
+    assert.deepEqual([depois.itens[0].quantidade, depois.itens[0].pesoReal, depois.itens[0].valorReal], [1.5, 1.53, 61.05]);
+    assert.equal('pesoReal' in depois.itens[1], false);
+    assert.equal(depois.total, antes.total);
+    assert.equal(depois.totalPesado, Math.round((antes.total + 1.2) * 100) / 100);
+  } finally {
+    close();
+  }
+});
+
 test('cupom: prévia sem login, motivo da loja, desconto no pedido e recusa quando não vale mais', async () => {
   const { app, backend, close } = await portalApp();
   try {

@@ -93,6 +93,7 @@ const PRODUTOS = [
   ['p-sabao', 'Sabão em pó 1,6 kg', 'Limpeza', 'un', null, 21.9, 18.9, 17.5, true, 1, 8, [80, 130, 210]],
   ['p-banana', 'Banana prata', 'Hortifruti', 'kg', 'Vendida por quilo.', 7.9, 6.5, 5.9, true, 0.5, null, [240, 215, 80]],
   ['p-tomate', 'Tomate italiano', 'Hortifruti', 'kg', null, 9.5, 8.2, 7.4, true, 0.5, null, [210, 70, 50]],
+  ['p-carne', 'Patinho bovino', 'Açougue', 'kg', 'Cortado na hora.', 39.9, 36.9, 34.9, true, 0.1, null, [170, 50, 60]],
   ['p-ovos', 'Ovos brancos bandeja 30', 'Hortifruti', 'bandeja', null, 24.9, 21.5, 19.9, true, 1, 12, [235, 225, 205]],
   ['p-leite', 'Leite integral 1 L', 'Laticínios', 'un', null, 5.4, 4.7, 4.4, true, 1, 12, [220, 230, 240]],
 ].map(([id, nome, categoria, unidade, descricao, v, a, rv, disponivel, multiplo, caixaQtd, cor]) => ({
@@ -142,7 +143,8 @@ const JUNTOS = {
   'a-copo': ['a-agua', 'a-lanche'], 'a-lanche': ['a-agua', 'a-copo'], 'm-bone': ['m-0-M'],
 };
 const juntosDe = (p) => JUNTOS[p.id] ?? (p.variacao ? ['m-bone'] : null);
-const extrasDe = (p) => ({ ...(juntosDe(p) ? { relacionados: juntosDe(p) } : {}), ...(p.variacao ? { variacao: p.variacao } : {}), ...(p.montagem ? { montagem: p.montagem } : {}), ...(p.fotos ? { fotos: p.fotos } : {}) });
+const PREPAROS = { 'p-carne': ['Bife fino', 'Bife grosso', 'Moída', 'Cubos', 'Peça inteira'] };
+const extrasDe = (p) => ({ ...(PREPAROS[p.id] ? { preparos: PREPAROS[p.id] } : {}), ...(juntosDe(p) ? { relacionados: juntosDe(p) } : {}), ...(p.variacao ? { variacao: p.variacao } : {}), ...(p.montagem ? { montagem: p.montagem } : {}), ...(p.fotos ? { fotos: p.fotos } : {}) });
 
 /** A montagem como a API real confere e cobra (PortalMontagens.Choose), escrita à parte da conta do site. Devolve { extra, escolhas } ou { erro }. */
 function montar(p, pedidas) {
@@ -396,6 +398,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       atualizadoEm: new Date(p.atualizadoMs).toISOString(),
       itens: p.itens,
       total: p.total,
+      ...(p.totalPesado !== undefined ? { totalPesado: p.totalPesado } : {}),
       cupom: p.cupom ?? null,
       desconto: p.desconto ?? 0,
       entrega: p.entrega,
@@ -896,6 +899,21 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       p.motivoRecusa = body.motivo ?? null;
       p.atualizadoMs = now();
       return json(200, { ok: true });
+    }
+    /* Faz o papel do PDV que aceita o pedido e pesa o que é por quilo (`fator` sobre o peso pedido). */
+    const pesagem = /^\/__mock\/pedidos\/([^/]+)\/pesagem$/.exec(path);
+    if (method === 'POST' && pesagem) {
+      const p = pedidos.get(pesagem[1]);
+      if (!p) return problem(404, 'not_found');
+      p.estado = 'em_preparo';
+      p.itens = p.itens.map((i) => {
+        if (i.unidade !== 'kg' || i.escolhas?.length) return i;
+        const pesoReal = Math.round(i.quantidade * (body.fator ?? 1.03) * 1000) / 1000;
+        return { ...i, pesoReal, valorReal: round2(pesoReal * i.precoUnitario) };
+      });
+      p.totalPesado = round2(p.total + p.itens.reduce((soma, i) => soma + (i.pesoReal ? i.valorReal - round2(i.quantidade * i.precoUnitario) : 0), 0));
+      p.atualizadoMs = now();
+      return json(200, { total: p.total, totalPesado: p.totalPesado });
     }
     const agEstado = /^\/__mock\/agendamentos\/([^/]+)\/estado$/.exec(path);
     if (method === 'POST' && agEstado) {

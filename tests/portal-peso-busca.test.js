@@ -4,10 +4,13 @@ import assert from 'node:assert/strict';
 import {
   agruparPorCategoria,
   buscarProdutos,
+  observacaoComPreparo,
   observacaoPorValor,
+  pesagemDoPedido,
   pesoPorValor,
   pesosRapidos,
   pesoTexto,
+  preparoDaObservacao,
   quantidadeTexto,
   vendidoPorPeso,
 } from '../src/pages/portal/format.js';
@@ -87,4 +90,32 @@ test('favoritos ficam separados por loja e somem com o produto que saiu do card�
     delete globalThis.localStorage;
   }
   assert.deepEqual(lerFavoritos('loja-a'), []); // sem armazenamento, nada quebra
+});
+
+test('o preparo fica depois do valor, troca sem repetir e não mexe no que o cliente escreveu', () => {
+  const preparos = ['Bife fino', 'Moída'];
+  let obs = observacaoComPreparo('sem gordura', 'Moída');
+  assert.equal(obs, 'Preparo: Moída. sem gordura');
+  obs = observacaoComPreparo(observacaoPorValor(obs, 30), 'Bife fino');
+  assert.equal(obs, 'Quero R$ 30,00 deste item. Preparo: Bife fino. sem gordura');
+  assert.equal(preparoDaObservacao(obs, preparos), 'Bife fino');
+  assert.equal(observacaoPorValor(obs, null), 'Preparo: Bife fino. sem gordura');
+  assert.equal(observacaoComPreparo(obs, null), 'Quero R$ 30,00 deste item. sem gordura');
+  assert.equal(observacaoComPreparo('Preparo: Moída.', null), '');
+  assert.equal(preparoDaObservacao('moída', preparos), null);
+  assert.equal(preparoDaObservacao(null, undefined), null);
+});
+
+test('peso conferido: total estimado até pesar tudo, e aviso só quando sobe de verdade', () => {
+  const carne = { unidade: 'KG', quantidade: 1, precoUnitario: 40 };
+  const coca = { unidade: 'un', quantidade: 1, precoUnitario: 10 };
+  const de = (totalPesado, itens) => pesagemDoPedido({ total: 50, ...(totalPesado === undefined ? {} : { totalPesado }), itens });
+  assert.deepEqual(de(undefined, [carne, coca]), { estimado: true, total: null, diferenca: 0, subiu: false });
+  assert.deepEqual(de(undefined, [coca]), { estimado: false, total: null, diferenca: 0, subiu: false });
+  const pesada = (kg) => ({ ...carne, pesoReal: kg, valorReal: kg * 40 });
+  assert.deepEqual(de(52, [pesada(1.05), coca]), { estimado: false, total: 52, diferenca: 2, subiu: false });
+  assert.deepEqual(de(55, [pesada(1.125), coca]), { estimado: false, total: 55, diferenca: 5, subiu: true });
+  assert.equal(de(46, [pesada(0.9), coca]).diferenca, -4);
+  assert.equal(de(52, [pesada(1.05), carne]).estimado, true); // falta pesar um
+  assert.equal(de(undefined, [{ ...carne, escolhas: [{}] }]).estimado, false); // montado não vai para a balança
 });
