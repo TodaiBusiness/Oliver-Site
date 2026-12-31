@@ -320,6 +320,7 @@ export function portalApiClient({
     const variacao = pickVariacao(item.variacao);
     const montagem = pickMontagem(item.montagem);
     const fotos = (Array.isArray(item.fotos) ? item.fotos : []).filter((f) => typeof f === 'string' && FOTO_HASH.test(f)).slice(0, 4);
+    const relacionados = (Array.isArray(item.relacionados) ? item.relacionados : []).filter((r) => typeof r === 'string' && r && r.length <= 64).slice(0, 6);
     return {
       id: clip(String(id ?? ''), 64),
       nome: clip(item.nome, 160) ?? '',
@@ -340,6 +341,8 @@ export function portalApiClient({
       ...(variacao ? { variacao } : {}),
       ...(montagem ? { montagem } : {}),
       ...(fotos.length ? { fotos } : {}),
+      // "Leve também": o que mais sai na mesma venda, contado pelo PDV; a API só manda o que esta conta vê.
+      ...(relacionados.length ? { relacionados } : {}),
       imagemHash: clip(item.imagemHash, 64) ?? (item.temImagem === true ? 'v1' : null),
     };
   }

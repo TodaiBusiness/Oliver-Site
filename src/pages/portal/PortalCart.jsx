@@ -6,6 +6,9 @@ import { EmptyState, Field, Notice, PIcon, PageTitle, Spinner, describedBy } fro
 import { OBS_ITEM_MAX, OBS_PEDIDO_MAX, chaveDoItem, juntarObservacao } from './cartStorage.js';
 import CupomCampo, { useCupom } from './CupomCampo.jsx';
 import MontagemSheet from './MontagemSheet.jsx';
+import LeveTambem from './LeveTambem.jsx';
+import { levarComCarrinho } from './relacionados.js';
+import { gradesPorProduto } from './variacoes.js';
 import { conferirLinha, textoDasEscolhas } from './montagem.js';
 import EnderecoCampos, { ENDERECO_VAZIO, errosEndereco, partesDe } from './EnderecoCampos.jsx';
 import { comporEndereco, enderecoInteiro } from '../../../shared/endereco.js';
@@ -184,6 +187,11 @@ export default function PortalCart() {
   });
   const subtotal = lines.reduce((s, l) => s + (l.ok ? l.preco * l.qty : 0), 0);
   const cupom = useCupom(api, slug, Boolean(d.aceitaCupom), cart.length ? subtotal : 0);
+
+  const juntos = useMemo(() => {
+    const produtos = catalog.data?.produtos ?? [];
+    return levarComCarrinho({ produtos, grades: gradesPorProduto(produtos), noCarrinho: new Set(cart.map((i) => i.id)) });
+  }, [catalog.data, cart]);
 
   const [mudando, setMudando] = useState(null); // a linha montada aberta para mudar
   const [sending, setSending] = useState(false);
@@ -443,6 +451,7 @@ export default function PortalCart() {
                 </li>
               ))}
             </ul>
+            <LeveTambem id="c-leve" produtos={juntos} onAdd={(p) => setQty(p.id, p.multiplo || 1, p.multiplo || 1)} />
           </section>
 
           {/* ------------------------------------------------ como receber */}

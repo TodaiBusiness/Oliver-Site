@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Notice, PIcon, menosMovimento } from './ui.jsx';
 import { brl } from './format.js';
 import { OBS_ITEM_MAX } from './cartStorage.js';
@@ -47,8 +47,9 @@ const idDaEtapa = (grupo) => `pv-et-${grupo.id}`;
  * Janela do produto que o cliente monta: as etapas na ordem da loja, o preço que acompanha cada toque e o botão sempre à vista. Falta alguma etapa
  * obrigatória? O botão diz qual e leva até ela. `item`: a linha do carrinho que está sendo mudada.
  */
-export default function MontagemSheet({ produto, item = null, onClose, onSave, accepting, favorito, onFavorito }) {
+export default function MontagemSheet({ produto, item = null, onClose, onSave, accepting, favorito, onFavorito, juntos = null }) {
   const { montagem } = produto;
+  const tituloId = useId();
   /* Só entra o que ainda existe: a loja pode ter tirado uma opção desde que o item foi para o carrinho. */
   const [escolhas, setEscolhas] = useState(() =>
     (item?.escolhas ?? []).filter((e) => montagem.grupos.some((g) => g.opcoes.some((o) => o.id === e.id && o.disponivel && e.n <= (o.max ?? Infinity))))
@@ -70,7 +71,7 @@ export default function MontagemSheet({ produto, item = null, onClose, onSave, a
 
   return (
     <Folha
-      titleId="p-sheet-title"
+      titleId={tituloId}
       className=" p-sheet__in--montar"
       barra={produto.nome}
       onClose={onClose}
@@ -162,6 +163,7 @@ export default function MontagemSheet({ produto, item = null, onClose, onSave, a
           {!accepting ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
         </>
       )}
+      {juntos}
     </Folha>
   );
 }

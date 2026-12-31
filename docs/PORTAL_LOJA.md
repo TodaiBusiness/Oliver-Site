@@ -102,6 +102,9 @@ Fluxo ponta a ponta com a API real e um PDV simulado: cadastro, aprovação como
 
 - Vitrine traz `abertoAgora`, `proximaAbertura`, `prazoCancelarMin` (confirmados na API); `emailContato` ainda não existe lá (o site já o aceita se vier); `horarios` é texto, lista ou mapa (com `faixas` opcional).
 - Catálogo: `{produtos:[{produtoId,nome,categoria,unidade,descricao,precoAplicado,disponivel,multiplo,caixaQtd,imagemHash}]}`; a foto só é pedida se houver `imagemHash` (ou `temImagem:true`).
+- **Leve também** (31/12/2026): `relacionados:[produtoId,...]` (banco 69 da API) traz o que mais sai na mesma venda, contado pelo PDV. `src/pages/portal/relacionados.js`
+  escolhe até 3 para a janela do produto e para o carrinho: fora do catálogo, esgotado ou já no carrinho não entra, e a grade vai inteira. Produto com escolhas abre por cima da
+  janela, sem perder o que já foi marcado; no carrinho entram só os de um toque. Sem o campo (PDV ou API antigos, loja sem vendas) nada aparece.
 - **Variações** (30/12/2026): o produto de grade traz `variacao:{grupoId,grupo,valores:[{atributo,valor,ordem}]}` (banco 66 da API). `src/pages/portal/variacoes.js`
   junta as combinações num item ("3 cores, 4 tamanhos", "a partir de" quando o preço muda) e a janela pede cada atributo antes de liberar o botão; esgotado fica
   riscado e tocável. Carrinho e pedido usam o `produtoId` da combinação. "Pedir de novo", favoritos e mais pedidos mostram a combinação exata, e a busca que acha

@@ -236,6 +236,15 @@ export function voarAteCarrinho(origem, alvoSeletor = '.pv-cartbar') {
   setTimeout(() => dot.remove(), 1000);
 }
 
+/** Foto da lista (pequena, à direita); sem foto, nada. */
+export function ProductPhoto({ produto }) {
+  const [failed, setFailed] = useState(false);
+  if (!produto.imagemUrl || failed) return null;
+  return (
+    <img className="pv-photo" src={produto.imagemUrl} alt="" width={72} height={72} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  );
+}
+
 /**
  * Tela de sucesso do pedido: círculo e check que se desenham (SVG + stroke-dashoffset) e confete de CSS.
  * Foco no título ao abrir; Esc ou o botão fecham.
