@@ -58,7 +58,7 @@ const EVENT_STATES = {
   conta: ['ativa', 'bloqueada', 'pendente'],
   agendamento: ['solicitado', 'confirmado', 'recusado', 'cancelado_cliente', 'cancelado_loja', 'remarcado', 'concluido', 'nao_compareceu'],
   /* Horário que a própria loja marcou (balcão ou celular): não existe no portal e não tem conta. */
-  agenda_loja: ['marcado', 'remarcado', 'cancelado'],
+  agenda_loja: ['marcado', 'remarcado', 'cancelado', 'lembrete'],
 };
 
 /* Estados do agendamento que viram e-mail (concluído e falta não geram aviso). */
@@ -1355,7 +1355,7 @@ export function portalService(
     try {
       if (!limiters.bookingMail.hit(aviso.email)) return { sent: false, reason: 'limite' };
       try {
-        result = await sendOnce(key, () => sendFromStore(vitrine, aviso.email, agendaLojaMessage({ store: vitrine.nomePublico, estado, ...aviso })));
+        result = await sendOnce(key, () => sendFromStore(vitrine, aviso.email, agendaLojaMessage({ store: vitrine.nomePublico, estado, now: now(), ...aviso })));
       } finally {
         if (!result?.sent) limiters.bookingMail.undo(aviso.email);
       }

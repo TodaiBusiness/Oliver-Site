@@ -54,6 +54,15 @@ test('horário marcado pela loja: e-mail com o nome dela, o serviço e o horári
     assert.ok(mailer.sent[2].text.includes('Horário que era') && !mailer.sent[2].text.includes('Rafa'));
   }));
 
+test('horário marcado pela loja: o lembrete diz o dia de verdade', () =>
+  comSite(async ({ mailer, avisar }) => {
+    for (const inicio of ['2026-11-17T11:00:00-03:00', '2026-11-16T15:00:00-03:00', '2026-11-18T11:00:00-03:00']) assert.deepEqual((await avisar('lembrete', { inicio })).body, { sent: true });
+    assert.equal((await avisar('lembrete')).body.reason, 'repetido');
+    assert.deepEqual(mailer.sent.map((m) => m.subject), ['Barbearia Navalha: seu horário é amanhã, às 11:00', 'Barbearia Navalha: seu horário é hoje, às 15:00',
+      'Barbearia Navalha: lembrete do seu horário: quarta-feira, 18/11 às 11:00']);
+    for (const trecho of ['Passando para lembrar do seu horário em Barbearia Navalha.', 'Corte, Barba', 'Profissional: Rafa', 'Avise a loja']) assert.ok(mailer.sent[0].text.includes(trecho), trecho);
+  }));
+
 test('horário marcado pela loja: a série vira um e-mail com todas as datas', () =>
   comSite(async ({ mailer, avisar }) => {
     await avisar('marcado', { outros: ['2026-11-25T11:00:00-03:00', '2026-12-02T11:00:00-03:00', 'lixo'] });

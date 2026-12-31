@@ -202,12 +202,13 @@ const AGENDA_LOJA_TITULOS = {
 const FOOTER_LOJA = 'Você recebeu este e-mail porque ele está no seu cadastro nesta loja. Se não quiser mais receber, avise a loja. Feito com TODAI.';
 
 /** Horário marcado pela própria loja: não existe no portal, então não há link para abrir. `outros`: as demais datas de uma série. */
-export function agendaLojaMessage({ store, nome, estado, inicio, outros = [], servicos = [], profissional = '' }) {
+export function agendaLojaMessage({ store, nome, estado, inicio, outros = [], servicos = [], profissional = '', now = Date.now() }) {
   const lojaNome = cleanDisplayName(store, 60);
   const first = primeiroNome(nome);
-  const title = AGENDA_LOJA_TITULOS[estado];
+  const lembrete = estado === 'lembrete';
+  const title = lembrete ? tituloDoLembrete(inicio, now) : AGENDA_LOJA_TITULOS[estado];
   const cancelado = estado === 'cancelado';
-  const paragraphs = [first ? `Olá, ${first}.` : 'Olá.', `${title} em ${lojaNome}.`];
+  const paragraphs = [first ? `Olá, ${first}.` : 'Olá.', lembrete ? `Passando para lembrar do seu horário em ${lojaNome}.` : `${title} em ${lojaNome}.`];
   if (servicos.length) paragraphs.push(`Serviço: ${servicos.join(', ')}.`);
   if (profissional && !cancelado) paragraphs.push(`Profissional: ${profissional}.`);
   const datas = [inicio, ...outros].map(formatBrasilia).filter(Boolean);
@@ -223,15 +224,21 @@ export function agendaLojaMessage({ store, nome, estado, inicio, outros = [], se
 
 const DIA_BRASILIA = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** Lembrete da véspera. O título diz o dia de verdade: se o envio atrasou, "hoje" em vez de "amanhã". */
+/** O título diz o dia de verdade: se o envio atrasou, "hoje" em vez de "amanhã". */
+function tituloDoLembrete(inicio, now) {
+  const dias = Math.round((Date.parse(DIA_BRASILIA.format(instanteBrasilia(inicio))) - Date.parse(DIA_BRASILIA.format(now))) / 86400000);
+  const quando = formatBrasilia(inicio);
+  /* Loja fechada na véspera: o lembrete sai antes, com o dia da semana. */
+  return dias > 1 ? `Lembrete do seu horário: ${quando.replace(/\/\d{4}/, '')}` : `Seu horário é ${dias <= 0 ? 'hoje' : 'amanhã'}, às ${quando.slice(-5)}`;
+}
+
+/** Lembrete da véspera. */
 export function lembreteMessage({ store, name, agendamento, url, convidado = false, now = Date.now() }) {
   const footer = convidado ? FOOTER_AGENDA : FOOTER;
   const lojaNome = cleanDisplayName(store, 60) || 'a loja';
   const first = primeiroNome(name);
-  const inicio = instanteBrasilia(agendamento.inicio);
-  const dias = Math.round((Date.parse(DIA_BRASILIA.format(inicio)) - Date.parse(DIA_BRASILIA.format(now))) / 86400000);
   const quando = formatBrasilia(agendamento.inicio);
-  const title = `Seu horário é ${dias <= 0 ? 'hoje' : dias === 1 ? 'amanhã' : 'em breve'}, às ${quando.slice(-5)}`;
+  const title = tituloDoLembrete(agendamento.inicio, now);
   const servicos = agendamento.servicos.map((s) => s.nome).filter(Boolean).join(', ');
   const paragraphs = [first ? `Olá, ${first}.` : 'Olá.', `Passando para lembrar do seu horário em ${lojaNome}.`];
   if (servicos) paragraphs.push(`Serviço: ${servicos}.`);
