@@ -194,6 +194,33 @@ export function agendamentoMessage({ store, name, estado, motivo, agendamento, i
   };
 }
 
+const AGENDA_LOJA_TITULOS = {
+  marcado: 'Seu horário está marcado',
+  remarcado: 'Seu horário mudou',
+  cancelado: 'Seu horário foi cancelado',
+};
+const FOOTER_LOJA = 'Você recebeu este e-mail porque ele está no seu cadastro nesta loja. Se não quiser mais receber, avise a loja. Feito com TODAI.';
+
+/** Horário marcado pela própria loja: não existe no portal, então não há link para abrir. `outros`: as demais datas de uma série. */
+export function agendaLojaMessage({ store, nome, estado, inicio, outros = [], servicos = [], profissional = '' }) {
+  const lojaNome = cleanDisplayName(store, 60);
+  const first = primeiroNome(nome);
+  const title = AGENDA_LOJA_TITULOS[estado];
+  const cancelado = estado === 'cancelado';
+  const paragraphs = [first ? `Olá, ${first}.` : 'Olá.', `${title} em ${lojaNome}.`];
+  if (servicos.length) paragraphs.push(`Serviço: ${servicos.join(', ')}.`);
+  if (profissional && !cancelado) paragraphs.push(`Profissional: ${profissional}.`);
+  const datas = [inicio, ...outros].map(formatBrasilia).filter(Boolean);
+  if (datas.length > 1) paragraphs.push(`${cancelado ? 'Horários que eram' : 'Horários'} (de Brasília): ${datas.join('; ')}.`);
+  else paragraphs.push(`${cancelado ? 'Horário que era' : estado === 'remarcado' ? 'Novo horário' : 'Horário'}: ${datas[0]} (horário de Brasília).`);
+  paragraphs.push(cancelado ? 'Para marcar de novo, fale com a loja.' : 'Não vai conseguir vir? Avise a loja.');
+  return {
+    subject: `${lojaNome}: ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
+    text: `${paragraphs.join('\n\n')}\n\n${FOOTER_LOJA}\n`,
+    html: layout({ store: lojaNome, title, paragraphs, action: null, footer: FOOTER_LOJA }),
+  };
+}
+
 const DIA_BRASILIA = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 
 /** Lembrete da véspera. O título diz o dia de verdade: se o envio atrasou, "hoje" em vez de "amanhã". */
