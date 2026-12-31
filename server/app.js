@@ -1509,7 +1509,7 @@ export function createApp(
   router.post(
     '/api/service/portal/eventos',
     async ({ body }) => {
-      const input = pick(serviceProjectBody(body), ['slug', 'pedidoId', 'agendamentoId', 'inicio', 'contaId', 'tipo', 'estado', 'motivo']);
+      const input = pick(serviceProjectBody(body), ['slug', 'pedidoId', 'agendamentoId', 'inicio', 'contaId', 'tipo', 'estado', 'motivo', 'aviso']);
       return { status: 202, body: await portal.handleEvent(input) };
     },
     svc

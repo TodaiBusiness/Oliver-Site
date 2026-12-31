@@ -27,7 +27,7 @@ import { horaDoLembrete } from '../../shared/agendaLembrete.js';
 import { SERVICOS_MAX, VAGAS_DIAS_MAX } from '../../shared/agendaLimites.js';
 import { comporEndereco, normalizarNome, ufValida } from '../../shared/endereco.js';
 import { cleanDisplayName } from './mailer.js';
-import { eventMessage, agendamentoMessage, lembreteMessage, resetMessage, duplicateMessage, instanteBrasilia } from './portalMail.js';
+import { eventMessage, agendamentoMessage, agendaLojaMessage, lembreteMessage, resetMessage, duplicateMessage, instanteBrasilia } from './portalMail.js';
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -42,6 +42,8 @@ const CHOICES_MAX = 300;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,64}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /* Início do atendimento como a API informou nos horários (com ou sem fuso). */
+/* E-mail que a loja digitou no cadastro do cliente. */
+const STORE_EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const START_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const PORTES = ['P', 'M', 'G'];
 /* Portal v2: forma de pagamento (paga na entrega ou na retirada) e troco. */
@@ -55,6 +57,8 @@ const EVENT_STATES = {
   pedido: ['recebido', 'aceito', 'em_preparo', 'pronto', 'entregue', 'recusado', 'cancelado'],
   conta: ['ativa', 'bloqueada', 'pendente'],
   agendamento: ['solicitado', 'confirmado', 'recusado', 'cancelado_cliente', 'cancelado_loja', 'remarcado', 'concluido', 'nao_compareceu'],
+  /* Horário que a própria loja marcou (balcão ou celular): não existe no portal e não tem conta. */
+  agenda_loja: ['marcado', 'remarcado', 'cancelado'],
 };
 
 /* Estados do agendamento que viram e-mail (concluído e falta não geram aviso). */
@@ -119,6 +123,8 @@ export function portalService(
     agendaPublica: [90, MIN], // cada escolha de serviço ou profissional faz duas consultas: os horários do dia e as vagas do período
     /* Avisos de agendamento por destinatário: o e-mail não é verificado, então pode ser o de outra pessoa. */
     bookingMail: [8, 24 * HOUR],
+    /* O provedor tem um teto por dia para TODAS as lojas (100 no plano grátis): uma loja sozinha não gasta tudo. */
+    storeMail: [60, 24 * HOUR],
     ...limits,
   };
   const limiter = (key) => createRateLimiter({ max: L[key][0], windowMs: L[key][1] });
@@ -1172,9 +1178,10 @@ export function portalService(
     const v = createValidator();
     const slug = typeof input.slug === 'string' ? input.slug : '';
     if (!PORTAL.SLUG_PATTERN.test(slug)) v.fail('slug', 'slug inválido.');
-    if (!['pedido', 'conta', 'agendamento'].includes(input.tipo)) v.fail('tipo', 'tipo inválido.');
+    if (typeof input.tipo !== 'string' || !Object.hasOwn(EVENT_STATES, input.tipo)) v.fail('tipo', 'tipo inválido.');
     else if (!EVENT_STATES[input.tipo].includes(input.estado)) v.fail('estado', 'estado inválido.');
-    if (typeof input.contaId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(input.contaId)) v.fail('contaId', 'contaId inválido.');
+    const daLoja = input.tipo === 'agenda_loja';
+    if (!daLoja && (typeof input.contaId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(input.contaId))) v.fail('contaId', 'contaId inválido.');
     if (input.pedidoId !== undefined && input.pedidoId !== null && !REQUEST_ID.test(String(input.pedidoId))) {
       v.fail('pedidoId', 'pedidoId inválido.');
     }
@@ -1184,7 +1191,9 @@ export function portalService(
         v.fail('inicio', 'inicio inválido.');
       }
     }
+    const aviso = daLoja ? validStoreNotice(input.aviso, v) : null;
     v.assert();
+    if (aviso) return storeBookingEvent({ slug, estado: input.estado, aviso });
 
     const motivo = typeof input.motivo === 'string' ? line(input.motivo, 300) : '';
     const account = await ctx.portal.findById(slug, input.contaId);
@@ -1310,6 +1319,49 @@ export function portalService(
       if (comTeto && !result?.sent) limiters.bookingMail.undo(to);
     }
     await quietly(forget);
+    return result;
+  }
+
+  function validStoreNotice(value, v) {
+    const raw = value && typeof value === 'object' ? value : {};
+    const id = String(raw.agendamentoId ?? '');
+    if (!/^\d{1,20}$/.test(id)) v.fail('agendamentoId', 'agendamentoId inválido.');
+    if (typeof raw.inicio !== 'string' || !START_AT.test(raw.inicio)) v.fail('inicio', 'inicio inválido.');
+    const email = normalizeEmail(raw.email);
+    if (!STORE_EMAIL.test(email) || email.length > 254) v.fail('email', 'email inválido.');
+    return {
+      id,
+      email,
+      inicio: raw.inicio,
+      outros: (Array.isArray(raw.outros) ? raw.outros : []).filter((o) => typeof o === 'string' && START_AT.test(o)).slice(0, 60),
+      nome: line(raw.nome ?? '', 150),
+      servicos: (Array.isArray(raw.servicos) ? raw.servicos : []).map((s) => line(s ?? '', 200)).filter(Boolean).slice(0, 20),
+      profissional: line(raw.profissional ?? '', 150),
+    };
+  }
+
+  /** A própria loja marcou, remarcou ou cancelou (balcão ou celular): avisa o e-mail do cadastro dela. Nada é gravado aqui. */
+  async function storeBookingEvent({ slug, estado, aviso }) {
+    if (!mailer.configured) return { sent: false, reason: 'email_indisponivel' };
+    if (!(instanteBrasilia(aviso.inicio) > now())) return { sent: false, reason: 'passado' };
+    /* Dois computadores da loja podem mandar o mesmo aviso: a chave é a mesma. */
+    const key = `${slug}|agenda_loja|${aviso.id}|${estado}|${instanteBrasilia(aviso.inicio)}`;
+    if (alreadySeen(key)) return { sent: false, reason: 'repetido' };
+    const vitrine = await api.vitrine(slug).catch(() => null);
+    /* Sem o nome da loja o e-mail não diz quem marcou: a API tenta de novo. */
+    if (!vitrine?.nomePublico) throw new AppError(503, 'LOJA_INDISPONIVEL', 'Não foi possível ler o nome da loja agora.');
+    if (!limiters.storeMail.hit(slug)) return { sent: false, reason: 'limite' };
+    let result = null;
+    try {
+      if (!limiters.bookingMail.hit(aviso.email)) return { sent: false, reason: 'limite' };
+      try {
+        result = await sendOnce(key, () => sendFromStore(vitrine, aviso.email, agendaLojaMessage({ store: vitrine.nomePublico, estado, ...aviso })));
+      } finally {
+        if (!result?.sent) limiters.bookingMail.undo(aviso.email);
+      }
+    } finally {
+      if (!result?.sent) limiters.storeMail.undo(slug);
+    }
     return result;
   }
 
