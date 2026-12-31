@@ -23,7 +23,7 @@ export function PortalFiado() {
           title="Esta loja não usa fiado no portal"
           action={
             <Link className="p-btn p-btn--primary" to={path()}>
-              Ver o cardápio
+              Ver os produtos
             </Link>
           }
         >

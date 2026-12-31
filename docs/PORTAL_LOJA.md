@@ -56,6 +56,15 @@ Só na tela: nenhum campo ou rota nova de pedido.
 - **Serviços**: `/agenda` passou a entregar `descricao` (até 500), e a lista é separada por categoria quando há mais de uma.
 - Testes: `tests/portal-peso-busca.test.js`.
 
+## Capa, banners e nomes das áreas
+
+A vitrine traz `pagina` (ou `null`, em API antiga ou loja que não configurou): `{nomePedidos,nomeAgenda,capa,banners:[{imagem,texto,categoria}]}`. O lojista edita no PDV.
+
+- **Imagens**: GET `/api/portal/:slug/pagina/:hash`, pública, com as mesmas conferências da foto do produto. O caminho da API não vai ao navegador: só o hash sai dela.
+- **Capa** (3:1) no alto da página e **banners** (2:1) antes dos produtos, escondidos durante a busca. Imagem que não abre some, sem deixar buraco.
+- Banner com `categoria` que existe na página rola até ela; sem categoria, ou com uma que saiu do catálogo, é só imagem.
+- **Nomes**: trocam "Cardápio" e "Agendar" no menu. As frases da página falam em "produtos", para servir a qualquer nome.
+
 ## Loja aberta ou fechada
 
 A API calcula (`abertoAgora` booleano; `proximaAbertura` `yyyy-MM-ddTHH:mm` em hora de Brasília ou `null`); o site só mostra. Lista branca no BFF: `abertoAgora` que não for booleano vira `null` (sem selo) e `proximaAbertura` fora do formato vira `null`.

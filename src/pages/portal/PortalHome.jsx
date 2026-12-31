@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import PortalCatalog, { StoreHero } from './PortalCatalog.jsx';
+import PortalCatalog, { Banners, StoreHero } from './PortalCatalog.jsx';
 import { ServicoTexto, useAgenda } from './PortalBooking.jsx';
 import { PIcon } from './ui.jsx';
 import { agruparPorCategoria, horariosEmLinhas } from './format.js';
@@ -88,6 +88,7 @@ export default function PortalHome() {
           ) : null}
         </div>
       </StoreHero>
+      <Banners banners={d.pagina?.banners} />
       <ServicosDaLoja />
       <InfoDaLoja loja={d} />
     </div>

@@ -226,6 +226,22 @@ export function portalApiClient({
     return Object.keys(out).length ? out : null;
   }
 
+  /* Capa, banners e nomes das áreas. A API manda o caminho dela; daqui para fora só vai o hash, e o navegador pede a imagem ao site. */
+  const PAGINA_IMAGEM = /\/pagina\/imagens\/([A-Za-z0-9]{8,64})$/;
+  function pickPagina(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const hash = (caminho) => (typeof caminho === 'string' ? (PAGINA_IMAGEM.exec(caminho)?.[1] ?? null) : null);
+    return {
+      nomePedidos: clip(value.nomePedidos, 16),
+      nomeAgenda: clip(value.nomeAgenda, 16),
+      capa: hash(value.capa),
+      banners: (Array.isArray(value.banners) ? value.banners : [])
+        .slice(0, 4)
+        .map((b) => ({ imagem: hash(b?.imagem), texto: clip(b?.texto, 120), categoria: clip(b?.categoria, 120) }))
+        .filter((b) => b.imagem),
+    };
+  }
+
   function pickVitrine(body) {
     const cores = body.cores && typeof body.cores === 'object' ? body.cores : {};
     const color = (value) => (typeof value === 'string' && HEX.test(value) ? value.toLowerCase() : null);
@@ -256,6 +272,7 @@ export function portalApiClient({
       aceitaSemCadastro: bool(body.aceitaSemCadastro),
       aceitaCupom: bool(body.aceitaCupom),
       formasPagamento: pickFormas(body.formasPagamento),
+      pagina: pickPagina(body.pagina),
     };
   }
 
@@ -580,9 +597,19 @@ export function portalApiClient({
       };
     },
 
-    /** 13 e 13a. Foto do produto (a principal ou, com o hash, uma extra): só devolve bytes que são imagem de verdade. */
-    async imagem(slug, produtoId, hash = null) {
-      const response = await call('GET', `${seg(slug)}/produtos/${seg(produtoId)}/${hash ? `fotos/${seg(hash)}` : 'imagem'}`, { accept: 'image/*,application/json' });
+    /** 13 e 13a. Foto do produto (a principal ou, com o hash, uma extra). */
+    imagem(slug, produtoId, hash = null) {
+      return this.lerImagem(`${seg(slug)}/produtos/${seg(produtoId)}/${hash ? `fotos/${seg(hash)}` : 'imagem'}`);
+    },
+
+    /** 13c. A capa ou um banner da página. */
+    imagemDaPagina(slug, hash) {
+      return this.lerImagem(`${seg(slug)}/pagina/imagens/${seg(hash)}`);
+    },
+
+    /** Só devolve bytes que são imagem de verdade. */
+    async lerImagem(path) {
+      const response = await call('GET', path, { accept: 'image/*,application/json' });
       if (!response.ok) {
         await response.arrayBuffer().catch(() => null);
         throw response.status === 404 || response.status === 403

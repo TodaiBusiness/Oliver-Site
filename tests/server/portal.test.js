@@ -623,6 +623,20 @@ test('cor e tamanho: a grade chega ao cardápio e o pedido é da combinação es
   }
 });
 
+test('página da loja: nomes das áreas, capa e banners pelo caminho do site; a imagem só sai pelo hash', async () => {
+  const { app, close } = await portalApp();
+  try {
+    const { pagina } = (await portal(app, 'GET', 'loja-demo', '/vitrine')).body;
+    assert.deepEqual([pagina.nomePedidos, pagina.nomeAgenda, pagina.capa], ['Produtos', null, '/api/portal/loja-demo/pagina/capademo01']);
+    assert.deepEqual(pagina.banners[0], { imagem: '/api/portal/loja-demo/pagina/bannerdemo01', texto: 'Leve 3, pague 2 em bebidas', categoria: 'Bebidas' });
+    assert.equal((await portal(app, 'GET', 'loja-demo', '/pagina/capademo01')).status, 200);
+    for (const ruim of ['naoexiste01', '..%2Flogo', 'x']) assert.equal((await portal(app, 'GET', 'loja-demo', `/pagina/${ruim}`)).status, 404, ruim);
+    assert.equal((await portal(app, 'GET', 'so-retirada', '/vitrine')).body.pagina, null, 'API antiga ou loja sem página: tudo como antes');
+  } finally {
+    close();
+  }
+});
+
 test('produto montável: etapas e fotos extras chegam ao cardápio; o pedido leva as escolhas e a loja recusa montagem errada', async () => {
   const { app, backend, close } = await portalApp();
   try {

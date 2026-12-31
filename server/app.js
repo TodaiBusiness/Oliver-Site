@@ -501,6 +501,14 @@ export function createApp(
     };
   });
 
+  router.get('/api/portal/:slug/pagina/:hash', async ({ params, headers, remoteAddress }) => {
+    const image = await portal.pageImage(params.slug, params.hash, portalIp(headers, remoteAddress));
+    return {
+      status: 200,
+      raw: { buffer: image.buffer, contentType: image.mime, filename: 'pagina', cacheControl: 'public, max-age=3600' },
+    };
+  });
+
   router.get('/api/portal/:slug/produtos/:id/imagem', async ({ params, headers, remoteAddress }) => {
     const image = await portal.productImage(params.slug, params.id, portalIp(headers, remoteAddress));
     return {
