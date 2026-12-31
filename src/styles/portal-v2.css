@@ -2585,6 +2585,25 @@ button.p-wstep__nome {
   color: var(--pv-muted);
   text-decoration: line-through;
 }
+.pv-amostra {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: -0.2rem 0.5rem -0.2rem -0.3rem;
+  overflow: hidden;
+  border: 1px solid var(--p-input-line); /* o branco e o bege somem sem a borda */
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.pv-amostra img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pv-peso--off .pv-amostra {
+  opacity: 0.45;
+}
 /* Cor, tamanho etc. na janela do produto. */
 .pv-var {
   display: grid;

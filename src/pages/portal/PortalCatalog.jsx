@@ -27,6 +27,7 @@ import {
 import { Folha, Galeria } from './folha.jsx';
 import MontagemSheet from './MontagemSheet.jsx';
 import LeveTambem from './LeveTambem.jsx';
+import { amostraDe } from './cores.js';
 import { levarComProduto } from './relacionados.js';
 import { conferirLinha } from './montagem.js';
 import { alternarFavorito, lerFavoritos, produtosFavoritos } from './favoritos.js';
@@ -36,6 +37,7 @@ import {
   escolhaInicial,
   escolher,
   fotoDaEscolha,
+  fotoDoValor,
   gradesPorProduto,
   juntarVariacoes,
   produtoDaEscolha,
@@ -274,6 +276,7 @@ function Atributo({ atributo, opcoes, escolha, onEscolher }) {
       <div className="pv-pesos">
         {atributo.valores.map((valor) => {
           const tem = valorDisponivel(opcoes, escolha, atributo.nome, valor);
+          const amostra = amostraDe(atributo.nome, valor, () => fotoDoValor(opcoes, atributo.nome, valor));
           return (
             <button
               key={valor}
@@ -283,6 +286,11 @@ function Atributo({ atributo, opcoes, escolha, onEscolher }) {
               aria-label={tem ? undefined : `${valor}, esgotado`}
               onClick={() => onEscolher(atributo.nome, valor)}
             >
+              {amostra ? (
+                <span className="pv-amostra" style={amostra.cor ? { background: amostra.cor } : undefined} aria-hidden="true">
+                  {amostra.foto ? <img src={amostra.foto} alt="" loading="lazy" /> : null}
+                </span>
+              ) : null}
               {valor}
             </button>
           );
