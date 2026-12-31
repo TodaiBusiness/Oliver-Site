@@ -307,6 +307,57 @@ html.portal-on {
 .pv-hero {
   padding: 0.5rem 0 1.5rem;
 }
+/* Altura guardada antes de a imagem chegar: a página não pula. */
+.pv-hero__capa {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 14px;
+  background: var(--pv-surface);
+  margin-bottom: 1rem;
+}
+.pv-banners {
+  display: flex;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0.75rem -4px 1.5rem; /* os 4px são do contorno de foco, que a rolagem cortaria */
+  padding: 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 4px;
+  scrollbar-width: none;
+}
+.pv-banners::-webkit-scrollbar {
+  display: none;
+}
+.pv-banners li {
+  flex: 0 0 min(88%, 24rem);
+  scroll-snap-align: start;
+}
+.pv-banners li:only-child {
+  flex-basis: min(100%, 32rem);
+}
+.pv-banners button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+}
+.pv-banners img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: 14px;
+  background: var(--pv-surface);
+}
 .pv-hero__top {
   display: flex;
   align-items: center;

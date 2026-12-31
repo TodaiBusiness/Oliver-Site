@@ -304,7 +304,7 @@ export default function PortalCart() {
           title="Seu carrinho está vazio"
           action={
             <Link className="p-btn p-btn--primary" to={path()}>
-              Ver o cardápio
+              Ver os produtos
             </Link>
           }
         >
@@ -399,7 +399,7 @@ export default function PortalCart() {
                 <li key={l.chave} className={`pv-line${l.produto?.imagemUrl ? ' pv-line--foto' : ''}${l.ok ? '' : ' pv-line--off'}`}>
                   {l.produto ? <ProductImage produto={l.produto} /> : null}
                   <div className="pv-line__body">
-                    <p className="pv-line__name">{l.produto?.nome ?? 'Produto que saiu do cardápio'}</p>
+                    <p className="pv-line__name">{l.produto?.nome ?? 'Produto que saiu da loja'}</p>
                     {l.ok ? (
                       <>
                           <p className="p-muted p-small">

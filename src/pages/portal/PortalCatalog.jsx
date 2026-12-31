@@ -93,6 +93,8 @@ export function Stepper({ produto, value, onChange, compact = false, big = false
 /** Abertura da página: logo e nome da loja, se está aberta e o essencial (entrega, retirada, mínimo) em frases curtas. */
 export function StoreHero({ loja, children }) {
   const [logoFailed, setLogoFailed] = useState(false);
+  const [capaFailed, setCapaFailed] = useState(false);
+  const capa = loja.pagina?.capa;
   const status = statusDaLoja(loja);
   const nome = loja.nomePublico ?? 'Loja';
   const fatos = [];
@@ -107,6 +109,7 @@ export function StoreHero({ loja, children }) {
   }
   return (
     <section className="pv-hero" aria-labelledby="pv-hero-t">
+      {capa && !capaFailed ? <img className="pv-hero__capa" src={capa} alt="" width="1200" height="400" fetchPriority="high" onError={() => setCapaFailed(true)} /> : null}
       <div className="pv-hero__top">
         {loja.logoUrl && !logoFailed ? (
           <img className="pv-hero__logo" src={loja.logoUrl} alt="" width="64" height="64" onError={() => setLogoFailed(true)} />
@@ -140,6 +143,33 @@ export function StoreHero({ loja, children }) {
       ) : null}
       {children}
     </section>
+  );
+}
+
+/** Banners da loja. `aoTocar(categoria)` devolve a ação do banner, ou nada quando a categoria não está na página: aí ele é só imagem. */
+export function Banners({ banners, aoTocar = () => null }) {
+  const [falhas, setFalhas] = useState([]);
+  const lista = (banners ?? []).filter((b) => !falhas.includes(b.imagem));
+  if (!lista.length) return null;
+  return (
+    <ul className="pv-banners" aria-label="Destaques da loja">
+      {lista.map((b, i) => {
+        const acao = b.categoria ? aoTocar(b.categoria) : null;
+        const alt = b.texto ?? (acao ? `Ver ${b.categoria}` : 'Destaque da loja');
+        const imagem = <img src={b.imagem} alt={alt} width="1200" height="600" loading={i ? 'lazy' : undefined} onError={() => setFalhas((f) => [...f, b.imagem])} />;
+        return (
+          <li key={`${b.imagem}-${i}`}>
+            {acao ? (
+              <button type="button" onClick={acao}>
+                {imagem}
+              </button>
+            ) : (
+              imagem
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -476,7 +506,7 @@ export function GuestGate({ titulo = 'Veja os preços e faça o seu pedido' }) {
             <input className="p-input" type="tel" inputMode="tel" value={tel} onChange={(e) => setTel(mascaraTelefone(e.target.value))} autoComplete="tel" placeholder="(11) 98888-7777" required />
           </label>
           <button type="submit" className="p-btn p-btn--primary p-btn--lg p-btn--block" disabled={enviando}>
-            {enviando ? 'Abrindo o cardápio…' : 'Ver o cardápio com preços'}
+            {enviando ? 'Abrindo…' : 'Ver os produtos com preços'}
           </button>
           <p className="p-muted p-small">
             Ao continuar, você aceita a{' '}
@@ -667,6 +697,11 @@ export default function PortalCatalog() {
     window.scrollTo({ top: alvo, behavior: suave ? 'smooth' : 'auto' });
   };
 
+  const irParaCategoria = (categoria) => {
+    const nome = groups.find(([name]) => name.localeCompare(categoria, 'pt-BR', { sensitivity: 'base' }) === 0)?.[0];
+    return nome ? () => irPara(idDoGrupo(nome)) : null;
+  };
+
   /* Campo de busca à vista: a lupa da barra seria a segunda na mesma tela. */
   useEffect(() => {
     const campo = campoBusca.current;
@@ -702,17 +737,18 @@ export default function PortalCatalog() {
         ) : null}
         {!d.aceitaPedidos ? (
           <Notice tone="warn" title="A loja não está recebendo pedidos agora">
-            Você pode olhar o cardápio, mas o envio do pedido só funciona quando a loja voltar a aceitar.
+            Você pode olhar os produtos, mas o envio do pedido só funciona quando a loja voltar a aceitar.
           </Notice>
         ) : null}
       </div>
 
+      {travado ? <Banners banners={d.pagina?.banners} /> : null}
       {travado ? <GuestGate /> : null}
-      {carregando ? <Spinner label="Abrindo o cardápio" /> : null}
+      {carregando ? <Spinner label="Abrindo os produtos" /> : null}
       {catalog.status === 'error' && !catalog.data ? (
         <EmptyState
           icon="alert"
-          title="Não foi possível carregar o cardápio"
+          title="Não foi possível carregar os produtos"
           action={
             <button type="button" className="p-btn p-btn--primary" onClick={() => loadCatalog({ force: true })}>
               Tentar de novo
@@ -732,7 +768,7 @@ export default function PortalCatalog() {
         <>
           {temBusca ? (
             <label className="pv-search pv-search--topo">
-              <span className="sr-only">Buscar no cardápio</span>
+              <span className="sr-only">Buscar produtos</span>
               <PIcon name="search" size={18} />
               <input
                 ref={campoBusca}
@@ -758,11 +794,11 @@ export default function PortalCatalog() {
           <div className="pv-chipsbar">
             <div className="pv-chipsbar__in">
               {temBusca && !buscaVisivel ? (
-                <button type="button" className="pv-chip pv-chip--icon" onClick={irParaBusca} aria-label="Buscar no cardápio">
+                <button type="button" className="pv-chip pv-chip--icon" onClick={irParaBusca} aria-label="Buscar produtos">
                   <PIcon name="search" size={18} />
                 </button>
               ) : null}
-              <nav className="pv-chips" aria-label="Categorias do cardápio">
+              <nav className="pv-chips" aria-label="Categorias">
                 {chips.map((c) => (
                   <button key={c.id} type="button" className="pv-chip" data-group={c.id} aria-current={active === c.id ? 'true' : undefined} onClick={() => irPara(c.id)}>
                     {c.nome}
@@ -776,6 +812,7 @@ export default function PortalCatalog() {
             {search.trim() ? `${itens.length} ${itens.length === 1 ? 'produto encontrado' : 'produtos encontrados'}` : anuncio}
           </p>
 
+          {!search.trim() ? <Banners banners={d.pagina?.banners} aoTocar={irParaCategoria} /> : null}
           {!search.trim() ? <FaixaProdutos id="p-again" titulo="Pedir de novo" produtos={deNovo} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
           {!search.trim() ? <FaixaProdutos id="p-favoritos" titulo="Seus favoritos" produtos={preferidos} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} /> : null}
 
@@ -810,7 +847,7 @@ export default function PortalCatalog() {
             <FaixaProdutos id={ID_MAIS} titulo={revende ? 'Mais pedidos por revendedores' : 'Mais pedidos'} produtos={mais} itemOf={itemOf} onOpen={onOpen} onQuickAdd={onQuickAdd} />
           ) : null}
 
-          {updated ? <p className="p-muted p-small pv-stamp">Cardápio atualizado em {formatDateTime(updated)}. A loja confere preço e disponibilidade ao receber o pedido.</p> : null}
+          {updated ? <p className="p-muted p-small pv-stamp">Atualizado em {formatDateTime(updated)}. A loja confere preço e disponibilidade ao receber o pedido.</p> : null}
         </>
       ) : null}
 

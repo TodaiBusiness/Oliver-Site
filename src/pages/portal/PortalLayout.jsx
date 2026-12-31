@@ -69,16 +69,18 @@ function Shell() {
   const base = `/l/${slug}`;
   /* Loja que só atende por agenda (não recebe pedidos) não mostra catálogo, carrinho nem pedidos. */
   const soAgenda = Boolean(dados?.temAgenda) && !dados?.aceitaPedidos;
+  const nomePedidos = dados?.pagina?.nomePedidos ?? 'Cardápio';
+  const nomeAgenda = dados?.pagina?.nomeAgenda ?? 'Agendar';
   const nav = signedIn
     ? [
-        ...(soAgenda ? [['', 'Início', 'home']] : [['', 'Cardápio', 'store'], ['carrinho', 'Carrinho', 'cart'], ['pedidos', 'Pedidos', 'receipt']]),
-        ...(dados?.temAgenda ? [['agendar', 'Agendar', 'calendar']] : []),
+        ...(soAgenda ? [['', 'Início', 'home']] : [['', nomePedidos, 'store'], ['carrinho', 'Carrinho', 'cart'], ['pedidos', 'Pedidos', 'receipt']]),
+        ...(dados?.temAgenda ? [['agendar', nomeAgenda, 'calendar']] : []),
         ...(dados?.fiadoAtivo ? [['fiado', 'Fiado', 'wallet']] : []),
         ['conta', 'Conta', 'user'],
       ]
     : [
-        ...(aceitaConvidado && !soAgenda ? [['', 'Cardápio', 'store'], ['carrinho', 'Carrinho', 'cart']] : [['', 'Início', 'home']]),
-        ...(dados?.temAgenda ? [['agendar', 'Agendar', 'calendar']] : []),
+        ...(aceitaConvidado && !soAgenda ? [['', nomePedidos, 'store'], ['carrinho', 'Carrinho', 'cart']] : [['', 'Início', 'home']]),
+        ...(dados?.temAgenda ? [['agendar', nomeAgenda, 'calendar']] : []),
         ['entrar', 'Entrar', 'user'],
         ...(!aceitaConvidado && !soAgenda ? [['cadastro', 'Criar conta', 'plus']] : []),
       ];

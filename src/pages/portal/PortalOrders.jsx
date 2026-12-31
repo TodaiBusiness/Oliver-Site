@@ -35,7 +35,7 @@ export function useRepeat() {
     setError(null);
     const catalogo = await loadCatalog({ force: true });
     setBusy(null);
-    if (!catalogo) return setError('Não foi possível conferir o cardápio agora. Tente de novo.');
+    if (!catalogo) return setError('Não foi possível conferir os produtos agora. Tente de novo.');
     const items = [];
     const skipped = [];
     for (const item of pedido.itens) {
@@ -113,7 +113,7 @@ export function PortalOrders() {
           title="Você ainda não fez pedidos"
           action={
             <Link className="p-btn p-btn--primary" to={path()}>
-              Ver o cardápio
+              Ver os produtos
             </Link>
           }
         >
@@ -459,7 +459,7 @@ export function PortalOrder() {
 
       <div className="p-actions p-actions--stack">
         <button type="button" className="p-btn p-btn--primary p-btn--block" onClick={() => repeat(pedido)} disabled={Boolean(busy)}>
-          <PIcon name="repeat" size={18} /> {busy ? 'Conferindo o cardápio…' : 'Pedir de novo'}
+          <PIcon name="repeat" size={18} /> {busy ? 'Conferindo os produtos…' : 'Pedir de novo'}
         </button>
         {podeCancelar && !confirming ? (
           <button type="button" className="p-btn p-btn--danger p-btn--block" onClick={() => setConfirming(true)}>

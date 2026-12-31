@@ -651,8 +651,15 @@ export function portalService(
   /* --------------------------------------------------------------- vitrine */
 
   function publicVitrine(slug, v) {
-    const { _logoUrl, _lojaId, emailContato, temLogo, ...rest } = v;
-    return { ...rest, slug, avisaPorEmail: Boolean(mailer.configured), logoUrl: temLogo ? `/api/portal/${slug}/logo` : null };
+    const { _logoUrl, _lojaId, emailContato, temLogo, pagina, ...rest } = v;
+    const imagem = (hash) => (hash ? `/api/portal/${slug}/pagina/${hash}` : null);
+    return {
+      ...rest,
+      pagina: pagina && { ...pagina, capa: imagem(pagina.capa), banners: pagina.banners.map((b) => ({ ...b, imagem: imagem(b.imagem) })) },
+      slug,
+      avisaPorEmail: Boolean(mailer.configured),
+      logoUrl: temLogo ? `/api/portal/${slug}/logo` : null,
+    };
   }
 
   /** `onVisit(idDaLoja)`: a loja existe e foi aberta por alguém. */
@@ -683,6 +690,13 @@ export function portalService(
     hit('read', ip);
     if (!PRODUCT_ID.test(productId) || !PHOTO_HASH.test(hash)) throw notFound();
     return api.imagem(slug, productId, hash);
+  }
+
+  async function pageImage(slug, hash, ip) {
+    assertSlug(slug);
+    hit('read', ip);
+    if (!PHOTO_HASH.test(hash)) throw notFound();
+    return api.imagemDaPagina(slug, hash);
   }
 
   /* ------------------------------------------------- conta, catálogo, pedido */
@@ -1362,6 +1376,7 @@ export function portalService(
     logo,
     productImage,
     productPhoto,
+    pageImage,
     me,
     catalogo,
     createOrder,

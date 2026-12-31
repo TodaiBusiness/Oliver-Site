@@ -241,6 +241,11 @@ const BASE_LOJA = {
   catalogoAtualizadoEm: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
 };
 
+const paginaPublica = (slug, { pagina }) => {
+  const caminho = (hash) => (hash ? `/api/v1/site/portal/${slug}/pagina/imagens/${hash}` : null);
+  return { ...pagina, capa: caminho(pagina.capa), banners: pagina.banners.map((b) => ({ ...b, imagem: caminho(b.imagem) })) };
+};
+
 export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false, now = () => Date.now() } = {}) {
   const lojas = {
     'loja-demo': {
@@ -251,6 +256,8 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
       fiadoAtivo: true,
       emailContato: 'contato@boapraca.exemplo',
       logo: makePng(96, [15, 118, 110]),
+      pagina: { nomePedidos: 'Produtos', nomeAgenda: null, capa: 'capademo01', banners: [{ imagem: 'bannerdemo01', texto: 'Leve 3, pague 2 em bebidas', categoria: 'Bebidas' }, { imagem: 'bannerdemo02', texto: null, categoria: 'Não existe' }] },
+      paginaImagens: { capademo01: makePng(96, [180, 83, 9]), bannerdemo01: makePng(96, [30, 64, 175]), bannerdemo02: makePng(96, [157, 23, 77]) },
     },
     'so-retirada': {
       ...BASE_LOJA,
@@ -638,6 +645,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
         nomePublico: loja.nomePublico,
         cores: loja.cores,
         logoUrl: loja.logo ? `/api/v1/site/portal/${slug}/logo` : null,
+        ...(loja.pagina ? { pagina: paginaPublica(slug, loja) } : {}),
         aceitaPedidos: loja.aceitaPedidos,
         abertoAgora: (loja.agenda || loja.aceitaPedidos) && loja.aberto,
         proximaAbertura: (loja.agenda || loja.aceitaPedidos) && !loja.aberto ? amanhaAsOito(now()) : null,
@@ -667,6 +675,10 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     if (method === 'POST' && parts[0] === 'frete') {
       const r = cotacao(loja, body.endereco, body.enderecoPartes);
       return r ? json(200, r) : problem(422, 'address_not_found', 'Endereço não encontrado.');
+    }
+    if (method === 'GET' && parts[0] === 'pagina') {
+      const imagem = loja.paginaImagens?.[parts[2]];
+      return imagem ? { status: 200, binary: imagem, contentType: 'image/png' } : problem(404, 'image_not_found');
     }
     if (method === 'GET' && parts[0] === 'logo' && loja.logo) return { status: 200, binary: loja.logo, contentType: 'image/png' };
 

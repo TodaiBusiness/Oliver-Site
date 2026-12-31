@@ -371,7 +371,7 @@ export default function PortalBooking() {
   if (state.status === 'error' || !state.data) {
     return (
       <div>
-        <PageTitle>Agendar</PageTitle>
+        <PageTitle>{loja.data?.pagina?.nomeAgenda ?? 'Agendar'}</PageTitle>
         <AgendaIndisponivel state={state} reload={reload} />
       </div>
     );
