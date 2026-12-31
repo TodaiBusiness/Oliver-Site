@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortal } from './PortalContext.jsx';
-import { EmptyState, Notice, PIcon, Spinner, voarAteCarrinho } from './ui.jsx';
+import { EmptyState, Notice, PIcon, ProductPhoto, Spinner, voarAteCarrinho } from './ui.jsx';
 import {
   brl,
   buscarProdutos,
@@ -24,6 +24,8 @@ import {
 } from './format.js';
 import { Folha, Galeria } from './folha.jsx';
 import MontagemSheet from './MontagemSheet.jsx';
+import LeveTambem from './LeveTambem.jsx';
+import { levarComProduto } from './relacionados.js';
 import { conferirLinha } from './montagem.js';
 import { alternarFavorito, lerFavoritos, produtosFavoritos } from './favoritos.js';
 import { OBS_ITEM_MAX } from './cartStorage.js';
@@ -46,15 +48,6 @@ export function ProductImage({ produto }) {
   const [failed, setFailed] = useState(false);
   if (!produto.imagemUrl || failed) return null;
   return <img className="p-thumb" src={produto.imagemUrl} alt="" width="64" height="64" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
-}
-
-/** Foto da lista (pequena, à direita); sem foto, nada. */
-export function ProductPhoto({ produto }) {
-  const [failed, setFailed] = useState(false);
-  if (!produto.imagemUrl || failed) return null;
-  return (
-    <img className="pv-photo" src={produto.imagemUrl} alt="" width={72} height={72} loading="lazy" decoding="async" onError={() => setFailed(true)} />
-  );
 }
 
 /** Controle de quantidade no passo do múltiplo; digitar também vale (ajusta ao múltiplo ao sair do campo). */
@@ -301,7 +294,8 @@ function Atributo({ atributo, opcoes, escolha, onEscolher }) {
  * Janela do produto: foto grande, descrição, quantidade e observação do item. Produto de grade abre com a escolha dos atributos; a quantidade e o botão
  * valem para a combinação montada, que é o produto de verdade.
  */
-function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favoritos, onFavorito }) {
+function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favoritos, onFavorito, juntos = null }) {
+  const tituloId = useId();
   const atributos = useMemo(() => (opcoes ? atributosDaGrade(opcoes) : []), [opcoes]);
   const [escolha, setEscolha] = useState(() => (opcoes ? escolhaInicial(atributos, item.opcoes ? item.escolhido : item) : {}));
   const escolhido = opcoes ? produtoDaEscolha(opcoes, atributos, escolha) : item;
@@ -336,7 +330,7 @@ function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favori
 
   return (
     <Folha
-      titleId="p-sheet-title"
+      titleId={tituloId}
       className={peso ? ' p-sheet__in--peso' : ''}
       onClose={onClose}
       foto={<Galeria key={produto.imagemUrl} nome={produto.nome} fotos={[produto.imagemUrl, ...(produto.fotosUrls ?? [])]} />}
@@ -360,7 +354,7 @@ function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favori
       }
     >
       <div className="pv-sheet__head">
-        <h2 className="p-sheet__title" id="p-sheet-title">
+        <h2 className="p-sheet__title" id={tituloId}>
           {produto.nome}
         </h2>
         {escolhido ? (
@@ -440,6 +434,7 @@ function ProductSheet({ item, opcoes, itemOf, onClose, onSave, accepting, favori
       )}
       {peso && !off ? <p className="p-muted p-small">Valor estimado: a loja pesa ao separar e o total pode mudar um pouco.</p> : null}
       {!accepting && !off ? <p className="p-muted p-small">A loja não está recebendo pedidos agora, mas você pode montar o carrinho.</p> : null}
+      {juntos}
     </Folha>
   );
 }
@@ -547,6 +542,7 @@ export default function PortalCatalog() {
   const campoBusca = useRef(null);
   const [buscaVisivel, setBuscaVisivel] = useState(true);
   const [open, setOpen] = useState(null); // o item tocado: produto ou grade de variações
+  const [sugerido, setSugerido] = useState(null); // aberto por cima, a partir do "Leve também": fechar volta à janela de baixo com as escolhas dela
   const [active, setActive] = useState('');
   const [anuncio, setAnuncio] = useState('');
   const [pulo, setPulo] = useState(0);
@@ -664,21 +660,23 @@ export default function PortalCatalog() {
     avisar(`${produto.nome} no carrinho (${vendidoPorPeso(produto.unidade) ? pesoTexto(next) : qty(next)}).`);
   };
 
+  const fechar = () => (sugerido ? setSugerido(null) : setOpen(null));
+
   const save = (produto, value, obs, origem) => {
     const step = produto.multiplo || 1;
     const had = itemOf.get(produto.id)?.qty ?? 0;
     if (value > had) voarAteCarrinho(origem);
     setQty(produto.id, value, step);
     if (value > 0) setNote(produto.id, obs);
-    setOpen(null);
+    fechar();
     avisar(value === 0 ? `${produto.nome} saiu do carrinho.` : `${produto.nome}: ${qty(value)} no carrinho.`);
   };
 
   const saveMontado = (montado, origem) => {
     voarAteCarrinho(origem);
     saveMontagem(montado);
-    setOpen(null);
-    avisar(`${open.nome} no carrinho.`);
+    fechar();
+    avisar(`${(sugerido ?? open).nome} no carrinho.`);
   };
 
   quickAddAtual.current = quickAdd;
@@ -715,6 +713,20 @@ export default function PortalCatalog() {
   const irParaBusca = () => {
     campoBusca.current?.focus({ preventScroll: true });
     campoBusca.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
+  /* As sugestões ficam as mesmas enquanto a janela está aberta: a que acabou de entrar no carrinho mostra isso, em vez de sumir debaixo do dedo. */
+  const juntos = useMemo(
+    () => (open ? levarComProduto(open, { produtos, grades, noCarrinho: new Set(cart.map((i) => i.id)) }) : []),
+    [open]
+  );
+  const janela = (item, extra) => {
+    const props = { accepting: d.aceitaPedidos, onClose: fechar, onFavorito: (id) => setFavoritos(alternarFavorito(slug, id)), juntos: extra };
+    return item.montagem ? (
+      <MontagemSheet key={item.id} {...props} produto={item} onSave={saveMontado} favorito={favoritos.includes(item.id)} />
+    ) : (
+      <ProductSheet key={item.id} {...props} item={item} opcoes={item.opcoes ?? grades.get(item.id)} itemOf={itemOf} onSave={save} favoritos={favoritos} />
+    );
   };
 
   const travado = catalog.status === 'locked';
@@ -851,11 +863,8 @@ export default function PortalCatalog() {
         </>
       ) : null}
 
-      {open?.montagem ? (
-        <MontagemSheet key={open.id} produto={open} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={saveMontado} favorito={favoritos.includes(open.id)} onFavorito={(id) => setFavoritos(alternarFavorito(slug, id))} />
-      ) : open ? (
-        <ProductSheet key={open.id} item={open} opcoes={open.opcoes ?? grades.get(open.id)} itemOf={itemOf} accepting={d.aceitaPedidos} onClose={() => setOpen(null)} onSave={save} favoritos={favoritos} onFavorito={(id) => setFavoritos(alternarFavorito(slug, id))} />
-      ) : null}
+      {open ? janela(open, <LeveTambem id="pv-leve-t" produtos={juntos} quantos={noCarrinho} onAdd={(p, origem) => (p.opcoes || p.montagem ? setSugerido(p) : quickAdd(p, origem))} />) : null}
+      {sugerido ? janela(sugerido, null) : null}
 
       <CartBar count={unidades} total={total} pulo={pulo} to={path('carrinho')} taxaKm={d.entregaModo === 'km' ? d.entregaKm : null} />
     </div>

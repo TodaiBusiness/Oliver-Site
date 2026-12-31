@@ -591,6 +591,7 @@ test('catálogo traz um único preço (o da tabela da conta) e descarta qualquer
     }
     assert.match(cerveja.imagemUrl, /^\/api\/portal\/loja-demo\/produtos\/p-cerveja\/imagem\?v=/);
     assert.equal(antes.body.produtos.find((p) => p.id === 'p-suco').disponivel, false);
+    assert.deepEqual(antes.body.produtos.find((p) => p.id === 'p-macarrao').relacionados, ['p-tomate', 'p-leite']);
 
     /* A loja aprova a conta como atacado: passa a ver SÓ o preço de atacado. */
     const contaId = [...backend.state.contas.values()][0].contaId;

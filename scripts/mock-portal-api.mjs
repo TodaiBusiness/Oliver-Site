@@ -136,7 +136,13 @@ const PRODUTOS_ACAI = [
   { id: 'a-agua', nome: 'Água 500 ml', categoria: 'Bebidas', unidade: 'un', descricao: null, v: 4, a: null, rv: null, disponivel: true, multiplo: 1, caixaQtd: null, cor: [90, 160, 220], fotos: ['d1e2f3a4b5c60718'] },
 ];
 const produtosDa = (slug) => (slug === 'moda-demo' ? PRODUTOS_MODA : slug === 'acai-demo' ? PRODUTOS_ACAI : PRODUTOS);
-const extrasDe = (p) => ({ ...(p.variacao ? { variacao: p.variacao } : {}), ...(p.montagem ? { montagem: p.montagem } : {}), ...(p.fotos ? { fotos: p.fotos } : {}) });
+/* "Leve também" (banco 69): o que mais sai na mesma venda. O esgotado (p-suco) e o que não existe mostram que o site os descarta. */
+const JUNTOS = {
+  'p-cafe': ['p-leite', 'p-suco', 'p-sumiu', 'p-macarrao', 'p-banana'], 'p-macarrao': ['p-tomate', 'p-leite'], 'p-leite': ['p-cafe'],
+  'a-copo': ['a-agua', 'a-lanche'], 'a-lanche': ['a-agua', 'a-copo'], 'm-bone': ['m-0-M'],
+};
+const juntosDe = (p) => JUNTOS[p.id] ?? (p.variacao ? ['m-bone'] : null);
+const extrasDe = (p) => ({ ...(juntosDe(p) ? { relacionados: juntosDe(p) } : {}), ...(p.variacao ? { variacao: p.variacao } : {}), ...(p.montagem ? { montagem: p.montagem } : {}), ...(p.fotos ? { fotos: p.fotos } : {}) });
 
 /** A montagem como a API real confere e cobra (PortalMontagens.Choose), escrita à parte da conta do site. Devolve { extra, escolhas } ou { erro }. */
 function montar(p, pedidas) {
