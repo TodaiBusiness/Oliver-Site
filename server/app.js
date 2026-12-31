@@ -474,7 +474,12 @@ export function createApp(
 
   router.get('/api/portal/:slug/vitrine', async ({ params, headers, remoteAddress }) => ({
     status: 200,
-    body: await portal.vitrine(params.slug, portalIp(headers, remoteAddress)),
+    body: await portal.vitrine(params.slug, portalIp(headers, remoteAddress), (storeId) => {
+      /* Não espera: contar a visita nunca atrasa nem derruba a loja. */
+      analytics
+        .collectPortal({ storeId, headers, remoteAddress })
+        .catch((error) => console.error('[analytics] visita do portal não contada:', error?.message));
+    }),
   }));
 
   router.get('/api/portal/:slug/logo', async ({ params, headers, remoteAddress }) => {
@@ -1498,6 +1503,17 @@ export function createApp(
     async ({ body }) => {
       const input = pick(serviceProjectBody(body), ['slug', 'pedidoId', 'agendamentoId', 'inicio', 'contaId', 'tipo', 'estado', 'motivo']);
       return { status: 202, body: await portal.handleEvent(input) };
+    },
+    svc
+  );
+
+  /* Visitas do portal de uma loja, por dia (a API repassa ao PDV dela). */
+  router.get(
+    '/api/service/portal/visitas',
+    async ({ query }) => {
+      const dias = await analytics.portalDaily(query.loja, query.de);
+      if (!dias) throw badRequest('Informe loja (id) e, se quiser, de (aaaa-mm-dd).');
+      return { status: 200, body: { dias } };
     },
     svc
   );

@@ -42,6 +42,17 @@ o dia o sal muda, então o hash não liga dois dias. Consequências: reiniciar o
 pessoa de novo; e `visitors` de um período é a **soma dos únicos de cada dia** (sem identificador entre dias, não há como
 saber se é a mesma pessoa). Atrás de CDN, o IP usado é o último item de `X-Forwarded-For` (ver `SEGURANCA.md`).
 
+### Portal das lojas (`/l/<loja>`)
+
+O portal não passa pela coleta acima. Ao entregar a vitrine, o servidor soma a visita daquela loja: `dim = 'portal'`, `label` =
+id da loja na API (`lojaId` da vitrine, que nunca vai ao navegador). Cada aparelho conta **uma vez por dia em cada loja**, pelo
+mesmo hash com sal do dia, só em memória. Nada é gravado no aparelho, então não depende da faixa de cookies; DNT, Sec-GPC e
+bots não contam. Teto de 50 aparelhos por IP, loja e dia (no 4G, muita gente sai pelo mesmo IP). Dois aparelhos com o mesmo
+navegador no mesmo IP contam como um: o número tende a ficar um pouco abaixo do real.
+
+`GET /api/service/portal/visitas?loja=<id>&de=<aaaa-mm-dd>` (só com `X-Service-Key`) devolve `{ dias: [{ dia, visitas }] }`. A
+API repassa ao PDV da loja (`GET /api/v1/pdv/portal/visitas`). Essas linhas não entram no relatório do site.
+
 ### País e cidade
 
 Só aparecem se o proxy/CDN à frente do site mandar os cabeçalhos acima (Cloudflare: país vem por padrão; cidade exige

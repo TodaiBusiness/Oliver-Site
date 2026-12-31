@@ -651,14 +651,17 @@ export function portalService(
   /* --------------------------------------------------------------- vitrine */
 
   function publicVitrine(slug, v) {
-    const { _logoUrl, emailContato, temLogo, ...rest } = v;
+    const { _logoUrl, _lojaId, emailContato, temLogo, ...rest } = v;
     return { ...rest, slug, avisaPorEmail: Boolean(mailer.configured), logoUrl: temLogo ? `/api/portal/${slug}/logo` : null };
   }
 
-  async function vitrine(slug, ip) {
+  /** `onVisit(idDaLoja)`: a loja existe e foi aberta por alguém. */
+  async function vitrine(slug, ip, onVisit = () => {}) {
     assertSlug(slug);
     hit('read', ip);
-    return publicVitrine(slug, await api.vitrine(slug));
+    const loja = await api.vitrine(slug);
+    onVisit(loja._lojaId);
+    return publicVitrine(slug, loja);
   }
 
   async function logo(slug, ip) {

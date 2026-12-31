@@ -7,6 +7,7 @@ Lado SITE do portal `/l/:slug` (contrato PDV, API e site: Parte 3). A API da loj
 - SPA: `src/pages/portal/*`, carregada à parte (`PortalApp`, lazy) dentro de `PortalLayout`, FORA do `SiteLayout`. Rotas: `/l/:slug`, `entrar`, `cadastro`, `esqueci-senha`, `redefinir-senha`, `catalogo`, `carrinho`, `pedidos`, `pedidos/:id`, `fiado`, `conta`.
 - BFF: `/api/portal/:slug/...` (`server/services/portal.js`, rotas em `server/app.js`).
 - Cliente HTTP da API: `server/services/portalApi.js` (itens 9 a 16 do contrato). Usa `LICENSING_API_BASE_URL` + `SITE_SERVICE_API_KEY` (mesmo par do checkout), `fetch` injetável, tempo máximo e erros genéricos.
+- Visitas: a rota da vitrine soma quantos aparelhos abriram cada loja por dia, sem cookie e sem guardar IP; a API lê em `GET /api/service/portal/visitas` (ver `VISITANTES.md`).
 - Callback API -> site: `POST /api/service/portal/eventos` (só com `X-Service-Key`), envia e-mail ao dono da conta (tipos `pedido`, `conta` e `agendamento`).
 
 ## BFF

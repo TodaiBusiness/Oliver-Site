@@ -245,6 +245,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
   const lojas = {
     'loja-demo': {
       ...BASE_LOJA,
+      lojaId: '101',
       nomePublico: 'Mercadinho Boa Praça',
       cores: { primaria: '#0f766e', secundaria: '#fde68a', fundo: '#f8fafc' },
       fiadoAtivo: true,
@@ -633,6 +634,7 @@ export function createMockBackend({ serviceKey = MOCK_SERVICE_KEY, leaky = false
     /* 9. vitrine */
     if (method === 'GET' && parts.length === 0) {
       return json(200, {
+        ...(loja.lojaId ? { lojaId: loja.lojaId } : {}),
         nomePublico: loja.nomePublico,
         cores: loja.cores,
         logoUrl: loja.logo ? `/api/v1/site/portal/${slug}/logo` : null,
