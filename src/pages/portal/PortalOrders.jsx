@@ -13,6 +13,8 @@ import {
   formatDate,
   formatDateTime,
   kmTexto,
+  pesagemDoPedido,
+  pesoTexto,
   podeCancelarPedido,
   quantidadeTexto,
   rotuloEtapa,
@@ -141,7 +143,7 @@ export function PortalOrders() {
                     <span className="p-muted p-small">
                       Feito em {formatDateTime(p.criadoEm)}, {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
                     </span>
-                    <strong>{brl(p.total)}</strong>
+                    <strong>{brl(p.totalPesado ?? p.total)}</strong>
                   </span>
                   <span className="pv-order__cta">Acompanhar pedido</span>
                 </Link>
@@ -167,7 +169,7 @@ export function PortalOrders() {
                   <span className="p-muted p-small pv-order__items">{p.itens.map((i) => `${quantidadeTexto(i.quantidade, i.unidade)} ${i.nome}`).join(', ')}</span>
                   <span className="pv-order__bottom">
                     <span className="p-muted p-small">{formatDateTime(p.criadoEm)}</span>
-                    <strong>{brl(p.total)}</strong>
+                    <strong>{brl(p.totalPesado ?? p.total)}</strong>
                   </span>
                 </Link>
                 <button type="button" className="p-btn p-btn--ghost p-btn--sm pv-order__again" onClick={() => repeat(p)} disabled={Boolean(busy)}>
@@ -332,7 +334,8 @@ export function PortalOrder() {
   const encerrado = pedido.estado === 'recusado' || pedido.estado === 'cancelado';
   const explicacao =
     pedido.estado === 'pronto' ? (entrega ? 'O pedido está a caminho do seu endereço.' : 'O pedido está pronto. Pode buscar na loja.') : info.hint;
-  const subtotal = pedido.itens.reduce((s, i) => s + (i.quantidade ?? 0) * (i.precoUnitario ?? 0), 0);
+  const pesagem = pesagemDoPedido(pedido);
+  const subtotal = pedido.itens.reduce((s, i) => s + (i.pesoReal > 0 ? i.valorReal : (i.quantidade ?? 0) * (i.precoUnitario ?? 0)), 0);
 
   return (
     <div className="pv-narrow pv-track">
@@ -381,8 +384,13 @@ export function PortalOrder() {
                   {brl(i.precoUnitario)}
                   {i.unidade && i.unidade !== 'un' ? ` / ${i.unidade}` : ''}
                 </p>
+                {i.pesoReal > 0 ? (
+                  <p className="p-small">
+                    Pesou <strong>{pesoTexto(i.pesoReal)}</strong>
+                  </p>
+                ) : null}
               </div>
-              <strong>{brl(i.quantidade * i.precoUnitario)}</strong>
+              <strong>{brl(i.pesoReal > 0 ? i.valorReal : i.quantidade * i.precoUnitario)}</strong>
             </li>
           ))}
         </ul>
@@ -406,10 +414,23 @@ export function PortalOrder() {
             </div>
           ) : null}
           <div className="pv-summary__total">
-            <dt>Total</dt>
-            <dd>{brl(pedido.total)}</dd>
+            <dt>{pesagem.estimado && !encerrado ? 'Total estimado' : pesagem.total !== null ? 'Total depois de pesar' : 'Total'}</dt>
+            <dd>{brl(pesagem.total ?? pedido.total)}</dd>
           </div>
         </dl>
+        {pesagem.total !== null && pesagem.diferenca !== 0 ? (
+          <p className="p-muted p-small">
+            Na hora do pedido o valor estimado era {brl(pedido.total)}.
+          </p>
+        ) : null}
+        {pesagem.estimado && !encerrado && pedido.estado !== 'entregue' ? (
+          <p className="p-muted p-small">A loja pesa ao separar, então o total pode mudar um pouco.</p>
+        ) : null}
+        {pesagem.subiu && !encerrado && pedido.estado !== 'entregue' ? (
+          <Notice tone="warn" title={`Ficou ${brl(pesagem.diferenca)} acima do estimado`}>
+            Se não quiser esse peso, fale com a loja antes de pagar.
+          </Notice>
+        ) : null}
       </section>
 
       <section className="pv-sec" aria-labelledby="o-ent">
