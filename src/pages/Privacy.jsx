@@ -199,8 +199,15 @@ export default function Privacy() {
           <li>
             <strong>Sessão e segurança:</strong> guardamos o IP e o navegador da
             sessão enquanto ela vale, para proteger a conta. O portal não usa
-            cookies de estatística nem de propaganda e não entra na contagem de
-            visitas do site.
+            cookies de estatística nem de propaganda.
+          </li>
+          <li>
+            <strong>Visitas ao portal:</strong> contamos quantas pessoas abrem o
+            portal de cada loja por dia, e a loja vê só esse número. A contagem
+            não usa cookie, não guarda o seu IP nem identifica você. Quem ativa
+            o &quot;Do Not Track&quot; ou o &quot;Global Privacy Control&quot; no
+            navegador não é contado. O número fica guardado por até 400 dias no
+            site e, na loja, junto com os relatórios dela.
           </li>
           <li>
             <strong>Pedir ou agendar sem cadastro:</strong> se a loja permitir,

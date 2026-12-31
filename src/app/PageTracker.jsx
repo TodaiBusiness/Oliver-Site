@@ -4,7 +4,7 @@ import { isSecretPath } from '../../shared/seo.js';
 import { useConsent } from '../hooks/useConsent.js';
 
 /** Áreas logadas: não são o site público e não entram na medição. */
-/* /l = portal de pedidos das lojas: dado de consumidor, nunca entra na medição do site. */
+/* /l = portal de pedidos das lojas: não entra na medição do site. O servidor só soma quantos abriram cada loja por dia (docs/VISITANTES.md). */
 const PRIVATE_PREFIXES = ['/l', '/admin', '/cliente', '/login', '/cadastro', '/esqueci-senha', '/redefinir-senha'];
 
 function trackingRefused() {

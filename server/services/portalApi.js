@@ -521,7 +521,12 @@ export function portalApiClient({
       }
       try {
         const body = await json('GET', seg(slug));
-        const value = { ...pickVitrine(body), _logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null };
+        const value = {
+          ...pickVitrine(body),
+          _logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null,
+          /* Só para somar as visitas da loja; nunca vai ao navegador. API antiga não manda: a visita não é contada. */
+          _lojaId: clip(body.lojaId, 40),
+        };
         remember(vitrineCache, slug, { value });
         return value;
       } catch (error) {

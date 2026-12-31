@@ -46,12 +46,17 @@ export const ANALYTICS_LIMITS = Object.freeze({
   VISITORS_PER_IP_DAY: 5,
   /** Cargas completas (entry) por IP e por dia que ainda contam como sessão/origem/campanha. */
   ENTRIES_PER_IP_DAY: 30,
+  /** Portal das lojas: aparelhos que um IP soma por loja e por dia. Folgado: no 4G, muita gente sai pelo mesmo IP. */
+  PORTAL_VISITORS_PER_IP_DAY: 50,
   RANKING_SIZE: 20,
   MIN_KEY_LENGTH: 32,
 });
 
 export const DIMENSIONS = ['country', 'city', 'referrer', 'campaign', 'device', 'path'];
 const TOTAL = 'total';
+/** Visitas do portal de cada loja (`label` = id da loja na API). Fora de DIMENSIONS: não entra no relatório do site. */
+const PORTAL = 'portal';
+const STORE_ID = /^[1-9]\d{0,18}$/;
 const UNKNOWN = 'Desconhecido';
 
 const CREATE_TABLE = `
@@ -190,6 +195,8 @@ export function analyticsService(
   let admitted = new Set();
   let labelsByDim = new Map();
   let lastPurgeDay = null;
+  let portalSeen = new Set();
+  let portalByIp = new Map();
 
   function rollDay(day) {
     if (day === currentDay) return;
@@ -200,6 +207,8 @@ export function analyticsService(
     ipEntries = new Map();
     admitted = new Set();
     labelsByDim = new Map();
+    portalSeen = new Set();
+    portalByIp = new Map();
   }
 
   const saltedHash = (...parts) => {
@@ -368,5 +377,51 @@ export function analyticsService(
     };
   }
 
-  return { collect, report, authorize, enabled };
+  /**
+   * Alguém abriu o portal de UMA loja. Cada aparelho conta uma vez por dia em cada loja, e só o número é gravado: nem IP,
+   * nem cookie, nem página. Por não guardar nada no aparelho nem de quem visita, não passa pela faixa de cookies; DNT e
+   * Sec-GPC continuam valendo.
+   */
+  async function collectPortal({ storeId, headers, remoteAddress }) {
+    if (typeof storeId !== 'string' || !STORE_ID.test(storeId)) return { recorded: false, reason: 'store' };
+    if (headers.dnt === '1' || headers['sec-gpc'] === '1') return { recorded: false, reason: 'dnt' };
+    const ua = String(headers['user-agent'] ?? '');
+    if (isBot(ua)) return { recorded: false, reason: 'bot' };
+
+    const ms = now();
+    const day = dayKey(ms);
+    rollDay(day);
+    const address = clientAddress(headers, remoteAddress);
+    const visitor = saltedHash(PORTAL, storeId, address, ua);
+    if (portalSeen.has(visitor)) return { recorded: false, reason: 'seen' };
+    if (bump(portalByIp, saltedHash(PORTAL, storeId, address)) > ANALYTICS_LIMITS.PORTAL_VISITORS_PER_IP_DAY) {
+      return { recorded: false, reason: 'limit' };
+    }
+    if (portalSeen.size >= ANALYTICS_LIMITS.SEEN_MAX) portalSeen.clear();
+    portalSeen.add(visitor);
+
+    await ensureTable();
+    await purgeOld(day, ms);
+    await db.execute(
+      `INSERT INTO site_visit_stats (stat_day, dim, label, visits, visitors, sessions) VALUES (?, ?, ?, 1, 1, 0)
+       ON CONFLICT (stat_day, dim, label) DO UPDATE SET
+         visits = site_visit_stats.visits + 1, visitors = site_visit_stats.visitors + 1`,
+      [day, PORTAL, storeId]
+    );
+    return { recorded: true };
+  }
+
+  /** Visitas de uma loja, por dia, a partir de `from` (aaaa-mm-dd; vazio = tudo o que há). Entrada inválida = null. */
+  async function portalDaily(storeId, from) {
+    if (typeof storeId !== 'string' || !STORE_ID.test(storeId)) return null;
+    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
+    await ensureTable();
+    const rows = await db.query(
+      'SELECT stat_day, visitors FROM site_visit_stats WHERE dim = ? AND label = ? AND stat_day >= ? ORDER BY stat_day',
+      [PORTAL, storeId, from || '']
+    );
+    return rows.map((row) => ({ dia: row.stat_day, visitas: Number(row.visitors) }));
+  }
+
+  return { collect, report, authorize, enabled, collectPortal, portalDaily };
 }
