@@ -313,12 +313,26 @@ const iniciais = (nome) =>
     .map((p) => p.charAt(0).toUpperCase())
     .join('');
 
+/** A foto de quem atende, ou as iniciais: sem foto, enquanto carrega ou se ela não abrir. */
+function FotoDe({ pessoa }) {
+  const [falhou, setFalhou] = useState(false);
+  return (
+    <span className="pv-quem__foto" aria-hidden="true">
+      {pessoa.id === 'qualquer' ? <PIcon name="people" size={24} /> : iniciais(pessoa.nome)}
+      {pessoa.foto && !falhou ? <img src={pessoa.foto} alt="" width="56" height="56" loading="lazy" onError={() => setFalhou(true)} /> : null}
+    </span>
+  );
+}
+
 /** Quem atende, à vista junto dos horários: "qualquer um" ou uma pessoa (só quem faz tudo que foi escolhido). */
 function QuemAtende({ profissionais, value, onChange, rotulos }) {
   if (profissionais.length < 2) {
     return profissionais.length ? (
       <p className="pv-quem__so">
-        Quem atende: <strong>{profissionais[0].nome}</strong>
+        {profissionais[0].foto ? <FotoDe pessoa={profissionais[0]} /> : null}
+        <span>
+          Quem atende: <strong>{profissionais[0].nome}</strong>
+        </span>
       </p>
     ) : null;
   }
@@ -330,9 +344,7 @@ function QuemAtende({ profissionais, value, onChange, rotulos }) {
         {opcoes.map((p) => (
           <label key={p.id} className="pv-quem__op">
             <input type="radio" name="ag-pro" checked={value === p.id} onChange={() => onChange(p.id)} />
-            <span className="pv-quem__foto" aria-hidden="true">
-              {p.id === 'qualquer' ? <PIcon name="people" size={24} /> : iniciais(p.nome)}
-            </span>
+            <FotoDe pessoa={p} />
             <span className="pv-quem__nome">{p.nome}</span>
           </label>
         ))}
@@ -422,9 +434,13 @@ function BookingFlow({ agenda, loja }) {
   const keyRef = useRef(null);
 
   const escolhidos = useMemo(() => agenda.servicos.filter((s) => servicos.includes(s.id)), [agenda.servicos, servicos]);
+  const fotos = loja.pagina?.equipe;
   const profissionais = useMemo(
-    () => agenda.profissionais.filter((p) => servicos.every((id) => p.servicos.includes(id))),
-    [agenda.profissionais, servicos]
+    () =>
+      agenda.profissionais
+        .filter((p) => servicos.every((id) => p.servicos.includes(id)))
+        .map((p) => ({ ...p, foto: fotos?.find((f) => f.profissionalId === p.id)?.foto ?? null })),
+    [agenda.profissionais, servicos, fotos]
   );
   const profissional = profissionais.find((p) => p.id === profissionalId) ?? null;
   const precisaPorte = escolhidos.some((s) => s.exigePorte);
