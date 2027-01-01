@@ -102,7 +102,7 @@ export const PDV_PARTS = [
   {
     id: 'portal',
     title: 'Portal de pedidos e agenda',
-    shot: 'site',
+    shot: 'portal',
     lead:
       'A loja pode ter uma página própria onde clientes veem o catálogo e fazem pedidos. Os pedidos chegam ao PDV para você aceitar ou recusar. Com a Agenda de serviços, o cliente também pede horário.',
     facts: [
