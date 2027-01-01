@@ -17,7 +17,7 @@ import ThemedShot from './ThemedShot.jsx';
  *    abertura do PDV e o celular mostra a tela de abertura do app.
  * 2. Tour: um toque aparece onde a pessoa tocaria e a próxima tela entra.
  * 3. No passo `desktop.syncStep` ("Enviar à cozinha") um pulso sai do celular
- *    e o pedido aparece na coluna Novos da Cozinha do PDV, como no produto.
+ *    e o pedido aparece na coluna Recebido da Cozinha do PDV, como no produto.
  *
  * - Desktop: o celular inclina seguindo o ponteiro.
  * - Celular (sem hover): sem inclinação.
@@ -110,7 +110,7 @@ export default function PhoneShowcase({ tour, desktop, splash, compact = false }
     };
   }, [index, visible, reduce, holdUntil, tour, introDone]);
 
-  /* Pulso de dados: do ponto tocado no celular até a coluna Novos do PDV. */
+  /* Pulso de dados: do ponto tocado no celular até a coluna Recebido do PDV. */
   useEffect(() => {
     if (!tapping || index !== syncIndex || !phoneRef.current || !deskRef.current) {
       return undefined;

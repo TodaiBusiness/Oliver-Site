@@ -23,7 +23,7 @@ export const TOUR = [
     id: 'painel',
     tab: 'Painel',
     title: 'A loja de relance',
-    alt: 'Painel do TODAI com filtros do período e a tabela de caixas abertos, com vendas e total por forma de pagamento.',
+    alt: 'Painel do TODAI com faturamento, lucro, margem e vendas do período, o que precisa de atenção e as últimas vendas.',
     facts: [
       'Receita, lucro, margem e ticket médio do período, comparados com o período anterior.',
       'Cada caixa com as próprias vendas, sem contar a mesma venda duas vezes.',
@@ -34,7 +34,7 @@ export const TOUR = [
     id: 'comandas',
     tab: 'Comandas',
     title: 'Venda no balcão e por comanda',
-    alt: 'Tela de comandas do TODAI com a lista de comandas abertas, os itens da comanda CMD-2099 e o botão Finalizar venda.',
+    alt: 'Tela de vendas do TODAI com as comandas abertas, os itens da comanda CMD-2098, as formas de pagamento e o botão Finalizar venda.',
     facts: [
       'Abra comandas, lance itens, dê desconto e feche a venda com F12.',
       'A venda rápida do balcão fica sempre aberta para o próximo cliente.',
@@ -45,7 +45,7 @@ export const TOUR = [
     id: 'caixa',
     tab: 'Caixa',
     title: 'Caixa que fecha certo',
-    alt: 'Tela de fechamento de caixa do TODAI com o resumo do caixa e as vendas por forma de pagamento.',
+    alt: 'Tela de fechamento de caixa do TODAI com a conferência da gaveta e as vendas por forma de pagamento.',
     facts: [
       'Abertura com troco, sangria e suprimento.',
       'Vendas separadas por dinheiro, débito, crédito e PIX, com a participação de cada uma.',
@@ -56,7 +56,7 @@ export const TOUR = [
     id: 'estoque',
     tab: 'Estoque',
     title: 'Estoque e riscos',
-    alt: 'Tela Estoque e Riscos do TODAI com o valor por categoria e a tabela de produtos com situação, falta e sugestão de reposição.',
+    alt: 'Tela Estoque e riscos do TODAI com o resumo do estoque, os itens críticos e a lista do que vai faltar em breve.',
     facts: [
       'Estoque mínimo por produto, com os itens críticos em destaque e a quantidade sugerida para repor.',
       'Entradas, saídas e inventário por contagem.',
@@ -78,7 +78,7 @@ export const TOUR = [
     id: 'relatorios',
     tab: 'Relatórios',
     title: 'Relatórios da loja',
-    alt: 'Tela de relatórios do TODAI com faturamento, lucro bruto, margem, ticket médio e a evolução por dia.',
+    alt: 'Tela de relatórios do TODAI com faturamento, lucro bruto, margem, ticket médio, o faturamento por dia e os mais vendidos.',
     facts: [
       'Faturamento, lucro, margem e ticket médio por semana, mês ou ano.',
       'Evolução por dia, com o melhor e o pior dia do período.',

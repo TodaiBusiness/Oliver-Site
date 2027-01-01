@@ -95,7 +95,7 @@ export default function Hero() {
             <ThemedShot
               base="/sistema/comandas"
               className="tour__shot"
-              alt="Tela de comandas do TODAI, com a lista de comandas abertas e os itens da comanda selecionada."
+              alt="Tela de vendas do TODAI, com as comandas abertas, os itens da comanda selecionada e as formas de pagamento."
               loading="eager"
               fetchPriority="high"
             />
