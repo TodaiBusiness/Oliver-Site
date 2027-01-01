@@ -48,7 +48,7 @@ export const projects = [
           group: 'Mesas e comandas',
           label: 'Mesas',
           caption: 'O mapa mostra o que está na cozinha, o que está pronto e quem espera há mais tempo.',
-          tap: [50, 53],
+          tap: [50, 58],
         },
         {
           id: 'comanda',
@@ -56,7 +56,7 @@ export const projects = [
           group: 'Mesas e comandas',
           label: 'Comanda',
           caption: 'Adicionais e observações. Ao enviar, o pedido aparece na Cozinha do PDV.',
-          tap: [66, 95.5],
+          tap: [70, 95.5],
         },
         {
           id: 'pix',
@@ -104,7 +104,7 @@ export const projects = [
           group: 'Ponto',
           label: 'Meu ponto',
           caption: 'Cada pessoa registra entrada, intervalo e saída no próprio celular.',
-          tap: [50, 28.5],
+          tap: [50, 95.5],
         },
       ],
     },
@@ -152,7 +152,7 @@ export const projects = [
     technologies: ['C#', 'PostgreSQL', 'PDV', 'Estoque', 'Comandas'],
     image: '/sistema/painel',
     imageAlt:
-      'Painel do TODAI com os filtros do período e a tabela de caixas abertos, com vendas e total por forma de pagamento.',
+      'Painel do TODAI com faturamento, lucro, margem e vendas do período, o que precisa de atenção e as últimas vendas.',
     featured: false,
     gallery: ['/sistema/comandas', '/sistema/caixa', '/sistema/estoque'],
     problem:
@@ -178,7 +178,7 @@ export const projects = [
     technologies: ['HTML', 'CSS', 'JavaScript', 'Netlify'],
     image: '/sistema/site',
     imageAlt:
-      'Página inicial do site da TODAI, com o título, os botões de compra e uma tela do sistema.',
+      'Página inicial do site da TODAI, com o título, os caminhos para a loja e para o projeto sob medida, e o sistema no computador e no celular.',
     featured: false,
     gallery: [],
     problem:
@@ -202,7 +202,7 @@ export const projects = [
     technologies: ['C#', 'APIs', 'iFood', '99Food'],
     image: '/sistema/integracoes',
     imageAlt:
-      'Tela Integrações de delivery do TODAI, com os cartões do iFood e da 99Food e o botão Conectar com código.',
+      'Tela Integrações do TODAI, com os cartões do iFood e da 99Food e o botão Conectar com código.',
     featured: false,
     gallery: [],
     problem:

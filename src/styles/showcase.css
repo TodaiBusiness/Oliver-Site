@@ -130,12 +130,12 @@
   }
 }
 
-/* Pedido que chegou do celular, desenhado sobre a coluna Novos da captura. */
+/* Pedido que chegou do celular, desenhado sobre a coluna Recebido da captura. */
 .desk__ticket {
   position: absolute;
-  top: 24.5%;
-  left: 19.6%;
-  width: 23.2%;
+  top: 24.4%;
+  left: 21.4%;
+  width: 22.9%;
   display: grid;
   gap: 0.15em;
   padding: 0.55em 0.6em;
@@ -168,8 +168,8 @@
 
 .desk__count {
   position: absolute;
-  top: 16.6%;
-  left: 25.4%;
+  top: 19.3%;
+  left: 30.1%;
   display: grid;
   place-items: center;
   width: 2.1%;
