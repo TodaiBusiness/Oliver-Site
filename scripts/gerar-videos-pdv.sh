@@ -4,6 +4,7 @@
 # captura, sem inventar conteúdo) e o poster correspondente:
 #   public/sistema/video/<id>-<tema>.webm  (VP9, 960 px, sem áudio, <= 400 KB)
 #   public/sistema/video/<id>-<tema>.webp  (poster, 1º quadro)
+# O portal da loja (/l/:slug) só tem tema claro: portal-escuro é a mesma captura.
 # Uso: scripts/gerar-videos-pdv.sh [id ...]   (sem argumentos, todas as telas)
 set -euo pipefail
 
@@ -28,14 +29,14 @@ focus() {
     relatorios)  echo "0.55 0.50" ;;
     balanca)     echo "0.60 0.50" ;;
     integracoes) echo "0.35 0.40" ;;
-    site)        echo "0.50 0.55" ;;
+    portal)      echo "0.10 0.45" ;;
     *)           echo "0.55 0.50" ;;
   esac
 }
 
 IDS=("$@")
 if [ ${#IDS[@]} -eq 0 ]; then
-  IDS=(painel caixa comandas estoque financeiro relatorios balanca integracoes site)
+  IDS=(painel caixa comandas estoque financeiro relatorios balanca integracoes portal)
 fi
 
 for id in "${IDS[@]}"; do
